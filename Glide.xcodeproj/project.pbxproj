@@ -25,6 +25,7 @@
 		B00000000000000000000003 /* Keyboard/Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Keyboard/Board.swift */; };
 		B00000000000000000000004 /* Shared/Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Shared/Session.swift */; };
 		B00000000000000000000005 /* words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* words.txt */; };
+		B00000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000003 /* Assets.xcassets */; };
 		B00000000000000000000006 /* casing.txt in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* casing.txt */; };
 /* End PBXBuildFile section */
 
@@ -63,6 +64,7 @@
 		000000000000000000000017 /* Keyboard/Controller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Controller.swift; sourceTree = "<group>"; };
 		000000000000000000000018 /* Keyboard/Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Board.swift; sourceTree = "<group>"; };
 		000000000000000000000019 /* words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = words.txt; sourceTree = "<group>"; };
+		D00000000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D00000000000000000000001 /* casing.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = casing.txt; sourceTree = "<group>"; };
 		00000000000000000000001A /* Keyboard/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Keyboard/Info.plist; sourceTree = "<group>"; };
 		00000000000000000000001B /* DATA.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = DATA.md; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 				000000000000000000000017 /* Keyboard/Controller.swift */,
 				000000000000000000000018 /* Keyboard/Board.swift */,
 				000000000000000000000019 /* words.txt */,
+				D00000000000000000000003 /* Assets.xcassets */,
 				D00000000000000000000001 /* casing.txt */,
 				00000000000000000000001A /* Keyboard/Info.plist */,
 				00000000000000000000001B /* DATA.md */,
@@ -187,6 +190,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000005,
+				B00000000000000000000007 /* Assets.xcassets in Resources */,
 				B00000000000000000000006,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -272,7 +276,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 54;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 55;
 				INFOPLIST_KEY_CFBundleDisplayName = Flourish;
 				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -289,7 +294,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 54;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 55;
 				INFOPLIST_KEY_CFBundleDisplayName = Flourish;
 				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
