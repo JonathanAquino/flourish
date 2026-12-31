@@ -1002,32 +1002,47 @@ import Foundation
         let d = Mock()
         let s = KeyboardSession(document:d,store:store,model:engine)
         let left = CGSize(width:-95,height:4)
+        func release(_ points:CGSize...) {
+            var drag = DeleteDrag()
+            for point in points { drag.track(point) }
+            s.releaseDelete(drag)
+        }
+        let short = CGSize(width:-19,height:8)
+        d.beforeCursor = "one two three"
+        release(short)
+        precondition(d.beforeCursor == "one two ")
+        release(short,CGSize(width:-14,height:25))
+        precondition(d.beforeCursor == "one ")
+        release(left,CGSize(width:-6,height:0))
+        precondition(d.beforeCursor == "one ")
+        release(short,short,left,left)
+        precondition(d.beforeCursor.isEmpty)
         for (input,expected) in [
             ("hello world   ","hello "),("hello world!","hello "),("I can’t","I "),
             ("my mother-in-law","my "),("café",""),("a 👩‍💻 ","a "),("a,b","a,"),
             ("one\ntwo","one\n"),("one\n   ","one\n"),("one\n","one"),("","")
         ] {
             d.beforeCursor = input
-            s.releaseDelete(left,moved:true)
+            release(left)
             precondition(d.beforeCursor == expected)
         }
         d.beforeCursor = "one two"
-        s.releaseDelete(.zero,moved:true)
-        s.releaseDelete(CGSize(width:-34,height:50),moved:true)
-        s.releaseDelete(CGSize(width:40,height:2),moved:true)
+        release(left,.zero)
+        release(CGSize(width:-34,height:50))
+        release(CGSize(width:40,height:2))
         precondition(d.beforeCursor == "one two")
         s.setSwipeDelete(false)
         let disabled = try store.load()
         precondition(!disabled.swipeDeleteEnabled)
-        s.releaseDelete(left,moved:true)
+        release(left)
         precondition(d.beforeCursor == "one two")
-        s.releaseDelete(.zero,moved:false)
+        release(.zero)
         precondition(d.beforeCursor == "one tw")
         s.resetSwipeSettings()
-        s.releaseDelete(left,moved:true)
+        release(left)
         precondition(d.beforeCursor == "one ")
         s.swipe(path)
-        s.releaseDelete(left,moved:true)
+        release(left)
         precondition(d.beforeCursor == "one " && s.history.counts.isEmpty)
         s.close()
         d.beforeCursor = ""

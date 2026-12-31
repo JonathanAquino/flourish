@@ -811,14 +811,65 @@ private struct ScanProgress:View {
     }
 }
 
+#if os(iOS)
+// Keep the original touch even when the finger moves over the letter grid.
+private struct DeleteTouch:UIViewRepresentable {
+    @Binding var armed:Bool
+    let release:(DeleteDrag)->Void
+
+    func makeUIView(context:Context) -> Pad { Pad() }
+    func updateUIView(_ pad:Pad,context:Context) {
+        pad.show = { armed = $0 }
+        pad.release = release
+    }
+
+    final class Pad:UIView {
+        var show:((Bool)->Void)?
+        var release:((DeleteDrag)->Void)?
+        private var origin = CGPoint.zero
+        private var drag = DeleteDrag()
+
+        override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {
+            guard let touch = touches.first else { return }
+            origin = touch.location(in:nil)
+            drag = DeleteDrag()
+            show?(false)
+        }
+        private func track(_ touch:UITouch) {
+            let point = touch.location(in:nil)
+            let previous = drag.armed
+            drag.track(CGSize(width:point.x-origin.x,height:point.y-origin.y))
+            if previous != drag.armed { show?(drag.armed) }
+        }
+        override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?) {
+            if let touch = touches.first { track(touch) }
+        }
+        override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?) {
+            defer { show?(false) }
+            guard let touch = touches.first else { return }
+            track(touch)
+            release?(drag)
+        }
+        override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?) {
+            drag = DeleteDrag()
+            show?(false)
+        }
+    }
+}
+#endif
+
 @MainActor private struct DeleteKey:View {
     @ObservedObject var controller:KeyboardSession
-    @GestureState private var delta = CGSize.zero
+    #if os(iOS)
+    @State private var ready = false
+    #else
     @GestureState private var tracking = false
-    @State private var moved = false
+    @State private var drag = DeleteDrag()
+    private var ready:Bool { drag.armed }
+    #endif
     private var enabled:Bool { controller.mode == .typing && controller.history.swipeDeleteEnabled }
     var body:some View {
-        let armed = controller.wordDrag(delta)
+        let armed = enabled && ready
         HStack(spacing:2) {
             if enabled { Image(systemName:"arrow.left").font(.system(size:11,weight:.bold)) }
             Image(systemName:"delete.left").font(.system(size:19,weight:.medium))
@@ -834,17 +885,19 @@ private struct ScanProgress:View {
                     .offset(y:-34).allowsHitTesting(false)
             }
         }
-        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+        #if os(iOS)
+        .overlay { DeleteTouch(armed:$ready,release:controller.releaseDelete) }
+        #else
+        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.global)
             .updating($tracking) { _,state,_ in state = true }
-            .updating($delta) { value,state,_ in state = value.translation }
-            .onChanged { value in
-                if hypot(value.translation.width,value.translation.height) >= 18 { moved = true }
-            }
+            .onChanged { drag.track($0.translation) }
             .onEnded { value in
-                controller.releaseDelete(value.translation,moved:moved)
-                moved = false
+                drag.track(value.translation)
+                controller.releaseDelete(drag)
+                drag = DeleteDrag()
             })
-        .onChange(of:tracking) { _,active in if !active { moved = false } }
+        .onChange(of:tracking) { _,active in if !active { drag = DeleteDrag() } }
+        #endif
         .accessibilityElement(children:.ignore)
         .accessibilityLabel("Delete").accessibilityAddTraits(.isButton)
         .accessibilityAction { controller.erase() }
