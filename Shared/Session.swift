@@ -771,6 +771,8 @@ struct SwipeReport:Identifiable,Codable {
     }
     // The bar stays in preview order. Undo and learning follow the inserted word.
     @Published private(set) var heldChoice:String?
+    // Early replies can freeze a preview before the user starts cycling.
+    private var pickedDuringCountdown = false
     private var swipeWord:String? { heldChoice ?? choices.first }
     var barItems:[BarItem] {
         let literal = predictionPrefix ?? ""
@@ -849,6 +851,7 @@ struct SwipeReport:Identifiable,Codable {
                 if let (path,wrong,doc,left,right) = undoTrace, doc == d.documentID, left == leading, right == after, !prefix.isEmpty {
                     history.accept(word,after:previous,trace:path,rejected:wrong)
                 } else { history.record(word,after:previous) }
+                if !literal { history.recordPick(word,ai:alternatives.contains(word)) }
                 persist()
             }
             if learn { rememberEnd(word,in:d) }
@@ -1034,6 +1037,7 @@ struct SwipeReport:Identifiable,Codable {
         currentReport = nil
         if learn && intact && !history.paused, let word = swipeWord, !dismissedWords.contains(word) {
             history.accept(word,after:previous,trace:trace)
+            if pickedDuringCountdown { history.recordPick(word,ai:alternatives.contains(word)) }
             persist()
         }
         stopModel()
@@ -1044,6 +1048,7 @@ struct SwipeReport:Identifiable,Codable {
         tappedLetters = 0
         choices = []
         heldChoice = nil
+        pickedDuringCountdown = false
         choiceForms = [:]
         trace = []
         inserted = ""
@@ -1058,7 +1063,7 @@ struct SwipeReport:Identifiable,Codable {
         pendingTheme = nil
         undoTrace = nil
         spaceAnchor = nil
-        finish(false)
+        finish(pickedDuringCountdown)
         mode = .typing
         spelling = ""
         note = ""
@@ -1251,6 +1256,7 @@ struct SwipeReport:Identifiable,Codable {
         let held = frozenPath
         let job = held == nil ? early : nil
         if job != nil { early = nil }
+        let cycling = scanIndex != nil
         let selected = held == nil ? nil : liveGuesses.dropFirst(scanIndex ?? 0).first
         let local = previewRanking
         let ordered = liveGuesses
@@ -1279,6 +1285,7 @@ struct SwipeReport:Identifiable,Codable {
         let ranked = matches.map(\.word)
         if let selected {
             heldChoice = selected
+            pickedDuringCountdown = cycling
             choiceForms = heldForms
             choices = ordered + ranked.filter { !ordered.contains($0) }
         } else { choices = ranked }
@@ -1355,6 +1362,7 @@ struct SwipeReport:Identifiable,Codable {
         updateReport { $0.selection = "Tapped · "+word }
         if !history.paused {
             history.accept(word,after:previous,trace:trace,rejected:dismissedWords.contains(original) ? nil : original)
+            history.recordPick(word,ai:alternatives.contains(word))
             persist()
         }
         spaceAnchor = (d.documentID,d.beforeCursor,d.afterCursor)

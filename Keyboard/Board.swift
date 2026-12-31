@@ -971,11 +971,34 @@ private struct FrequencyBrowser:View {
     private func update(_ row:History.Frequency,restore:Bool) {
         failed = !controller.changeWord(row.id,restore:restore)
     }
+    private var pickSummary:some View {
+        let totals = history.pickTotals
+        return VStack(spacing:4) {
+            HStack {
+                Text("Local · \(totals.local) (\(100-totals.aiPercent)%)")
+                Spacer()
+                Label("AI · \(totals.ai) (\(totals.aiPercent)%)",systemImage:"sparkles")
+            }.font(.subheadline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            GeometryReader { g in
+                ZStack(alignment:.leading) {
+                    Rectangle().fill(palette.accents)
+                    Rectangle().fill(palette.trail)
+                        .frame(width:g.size.width*CGFloat(totals.local)/CGFloat(max(1,totals.total)))
+                }.clipShape(Capsule())
+            }.frame(height:5)
+        }.padding(.horizontal,6)
+    }
+
     private func chartRow(_ row:History.Frequency,peak:Int) -> some View {
         HStack(spacing:8) {
             Text(verbatim:group == .recent ? controller.suggestion(row.id) : row.label).lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength:2)
-            if group == .hidden {
+            if group == .picks, let picks = history.picks?[row.id] {
+                HStack(spacing:12) {
+                    Text("Local \(picks.local)")
+                    Label("AI \(picks.ai)",systemImage:"sparkles")
+                }.fixedSize().font(.caption.bold()).monospacedDigit()
+            } else if group == .hidden {
                 Button("Unhide") { update(row,restore:true) }
                     .font(.subheadline.bold()).padding(.horizontal,10).frame(height:36)
                     .background(palette.accents,in:RoundedRectangle(cornerRadius:7))
@@ -1023,6 +1046,7 @@ private struct FrequencyBrowser:View {
         return VStack(spacing:4) {
             HStack(spacing:4) {
                 tab(.words,count:history.counts.count)
+                tab(.picks,count:history.picks?.count ?? 0)
                 tab(.pairs,count:history.pairs.count)
                 tab(.custom,count:custom.count)
                 tab(.recent,count:history.recentAdditions?.count ?? 0)
@@ -1052,11 +1076,15 @@ private struct FrequencyBrowser:View {
                     } else { Text(String(rows.count)+" found").padding(.trailing,8) }
                 }.font(.subheadline).frame(height:34).background(palette.letters,in:RoundedRectangle(cornerRadius:8))
             }
+            if group == .picks && !editing && history.picks?.isEmpty == false {
+                pickSummary
+            }
             if failed { Text("Couldn’t save. Try again.").font(.caption) }
             if editing {
                 searchKeys
             } else if rows.isEmpty {
                 Text(!query.isEmpty ? "No matches" : group == .hidden ? "No hidden words" :
+                    group == .picks ? (history.paused ? "Learning is paused" : "Tap a suggested word or lift during the countdown to see your picks here.") :
                     group == .recent ? "Newly learned and added words will appear here." :
                     group == .custom ? "No custom words yet" : history.paused ? "Learning is paused" :
                     (group == .pairs ? "No word pairs learned yet" : "No words learned yet"))

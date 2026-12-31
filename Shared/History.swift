@@ -10,6 +10,27 @@ struct History: Codable {
     static let pairLimit = 25_000
     var counts = [String:Int]()
     var pairs = [String:Int]()
+    // Optional so older learning files open with no inferred source history.
+    struct Picks:Codable,Equatable {
+        var local = 0
+        var ai = 0
+        var total:Int { local + ai }
+        var aiPercent:Int { total == 0 ? 0 : Int((100 * Double(ai) / Double(total)).rounded()) }
+    }
+    private(set) var picks:[String:Picks]?
+    var pickTotals:Picks {
+        (picks ?? [:]).values.reduce(into:Picks()) {
+            $0.local += $1.local
+            $0.ai += $1.ai
+        }
+    }
+    mutating func recordPick(_ word:String,ai:Bool) {
+        guard !paused, !isHidden(word), counts[word] != nil else { return }
+        if picks == nil { picks = [:] }
+        if ai { picks?[word,default:Picks()].ai += 1 }
+        else { picks?[word,default:Picks()].local += 1 }
+    }
+
     // Optional for learning files written before hiding was introduced.
     var hidden:Set<String>?
     func isHidden(_ key:String) -> Bool { hidden?.contains(key) == true }
@@ -96,6 +117,7 @@ struct History: Codable {
         if counts[word] == nil, counts.count >= Self.wordLimit,
            let victim = counts.lazy.filter({ $0.key != previous }).min(by:{$0.value<$1.value})?.key {
             counts.removeValue(forKey:victim)
+            picks?[victim] = nil
             if names[victim] == nil { recentAdditions?.removeAll { $0 == victim } }
         }
         noteAddition(word)
@@ -188,6 +210,7 @@ extension History {
         recentAdditions?.removeAll { $0 == word }
         setHidden(word,true)
         counts[word] = nil
+        picks?[word] = nil
         names[word] = nil
         shapes[word] = nil
         rejections[word] = nil
@@ -196,6 +219,7 @@ extension History {
     }
     mutating func eraseLearning() {
         counts.removeAll()
+        picks = nil
         pairs.removeAll()
         names.removeAll()
         hidden = nil
@@ -215,7 +239,7 @@ extension History {
         var displayCount:String { count >= 100 ? "100+" : String(count) }
     }
     enum FrequencyGroup:String,CaseIterable {
-        case words = "Words", pairs = "Pairs", custom = "Custom", recent = "Recent", hidden = "Hidden"
+        case words = "Words", picks = "Picks", pairs = "Pairs", custom = "Custom", recent = "Recent", hidden = "Hidden"
     }
     func customWords(dictionary:Set<String>) -> Set<String> {
         Set(names.keys).union(counts.keys.filter { !dictionary.contains($0) })
@@ -233,6 +257,7 @@ extension History {
                 return Frequency(id:key,label:names[key] ?? key,count:counts[key] ?? 0)
             }
         case .words: entries = counts
+        case .picks: entries = (picks ?? [:]).mapValues(\.total)
         case .pairs: entries = pairs
         case .custom: entries = Dictionary(uniqueKeysWithValues:custom.map { ($0,counts[$0] ?? 0) })
         case .hidden: entries = Dictionary(uniqueKeysWithValues:(hidden ?? []).map { ($0,counts[$0] ?? 0) })

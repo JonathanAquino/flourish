@@ -61,6 +61,7 @@ import Foundation
         precondition(k.aiItems.contains { $0.candidate == "coexample" } && !k.showsNumberRow)
         k.selectBarItem(k.aiItems.first { $0.candidate == "coexample" }!)
         precondition(d.beforeCursor == "very coexample ")
+        precondition(k.history.pickTotals == History.Picks(local:0,ai:1))
         k.close()
         d.beforeCursor = "very "
         k.adjust(.words,by:-4)
@@ -82,6 +83,31 @@ import Foundation
         k.erase()
         precondition(d.beforeCursor == "very " && k.showsNumberRow)
         k.close()
+        precondition(k.history.pickTotals == History.Picks(local:0,ai:1))
+        k.previewSwipe(path)
+        let limit = ContinuousClock.now.advanced(by:.seconds(4))
+        while k.scanIndex != 2 && ContinuousClock.now < limit {
+            try await Task.sleep(for:.milliseconds(15))
+        }
+        precondition(k.scanIndex == 2)
+        let choice = k.liveAlternatives[0]
+        k.swipe(path)
+        k.gear()
+        precondition(k.history.picks?[choice]?.ai == 1 && k.history.pickTotals.ai == 2)
+        k.close()
+        d.beforeCursor = "very "
+        k.swipe(path)
+        let localPick = k.choices[1]
+        k.choose(localPick)
+        var saved = try LocalStore(file:file).load()
+        precondition(saved.pickTotals == History.Picks(local:1,ai:2))
+        saved.paused = true
+        saved.recordPick(localPick,ai:false)
+        precondition(saved.pickTotals.local == 1)
+        saved.forget(localPick)
+        precondition(saved.pickTotals.local == 0)
+        saved.eraseLearning()
+        precondition(saved.pickTotals.total == 0)
         print("Separate local and AI rows, pinned numbers, cycling through both rows, wrap, AI selection and undo passed")
     }
 
