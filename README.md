@@ -53,7 +53,15 @@ Touch a suggestion to highlight it. Hold for half a second as the bar fills, the
 
 ## Delete a word · Build 5
 
-Start on ⌫ and drag left until Delete word appears. Lift to remove one word and any trailing spaces. Slide back before lifting to cancel. Tap to delete one character or undo the most recent provisional swipe. Keyboard settings → Swipe settings → Swipe left on ⌫ to delete a word is on by default. Restoring swipe defaults turns it back on.
+Start on ⌫ and drag left until the key expands across the row and says **Release to delete word**. Lift to remove one word and any trailing spaces. Slide back before lifting to cancel. Tap to delete one character or undo the most recent provisional swipe. Keyboard settings → Swipe settings → Swipe left on ⌫ to delete a word is on by default. Restoring swipe defaults turns it back on.
+
+## Can AI suggest a word missing from the list?
+
+**Yes, with List + swipe path**, the default under Keyboard settings → Swipe settings → Swipe strategy. Suppose you swipe *coffee* after “I take milk in my” and the list sent to AI contains *code* but omits *coffee*. The on-device model can propose *coffee* using the sentence and nearby keys. Flourish compares the proposed word’s path with your actual swipe. A close match can appear in the suggestion bar. Hidden words stay excluded.
+
+**List** restricts the model to the supplied words. The same *coffee* reply would be discarded even if it fit the swipe perfectly. This setting only affects swipes.
+
+With diagnostics enabled, open **••• → Swipe reports**. Compare the words sent to AI with its reply. **AI predictions discarded** shows reasons such as “outside supplied list” or “poor swipe match.”
 
 ## Live guesses and hold selection · Build 4
 
@@ -91,7 +99,7 @@ Flourish uses lowercase keys for matching and learning. Saved custom spellings t
 
 ## Personal word frequencies
 
-Open ••• → Word frequencies on the keyboard. Words and Pairs show personal counts. Custom charts manually added spellings and learned words missing from the built-in dictionary. Recent shows the last 10 distinct additions, newest first, including manually saved spellings and words learned through typing or swiping. It starts empty on upgrade. Reusing a word updates its count without moving it. Straight and curly apostrophes share an entry. Swipe left on a Words, Recent or Custom row and tap Delete to forget the word. Hidden lets you remove exclusions. The most frequent entries appear first, with alphabetical ties. Search matches any part of a word or phrase. Tap Show to view matches. Search text stays inside the browser. Flourish keeps up to 10,000 learned words and 25,000 word pairs. Counts of 100 or more display as 100+. The lists use existing private learning and work with swipe diagnostics off.
+Open ••• → Word frequencies on the keyboard. Words and Pairs show personal counts. Custom charts manually added spellings and learned words missing from the built-in dictionary. Recent shows the last 10 distinct additions, newest first, including manually saved spellings and words learned through typing or swiping. It starts empty on upgrade. Reusing a word updates its count without moving it. Straight and curly apostrophes share an entry. Swipe left anywhere on a Words, Recent or Custom row to reveal **Delete**. Tap the red button to forget and hide the word, or swipe right to cancel. A swipe alone never deletes a word. Hidden lets you remove exclusions. The most frequent entries appear first, with alphabetical ties. Search matches any part of a word or phrase. Tap Show to view matches. Search text stays inside the browser. Flourish keeps up to 10,000 learned words and 25,000 word pairs. Counts of 100 or more display as 100+. The lists use existing private learning and work with swipe diagnostics off.
 
 ## Debug on iPhone
 

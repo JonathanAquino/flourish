@@ -19,20 +19,6 @@ extension Document {
     var allowsWordSpacing:Bool { true }
 }
 
-// Once armed, tolerate thumb drift on lift. A deliberate return cancels
-// the whole gesture, including the ordinary single-character deletion.
-struct DeleteDrag {
-    private(set) var moved = false
-    private(set) var armed = false
-
-    mutating func track(_ delta:CGSize) {
-        let left = -delta.width
-        if hypot(left,delta.height) >= 18 { moved = true }
-        if left < 10 { armed = false }
-        else if left >= 18 && left > abs(delta.height) { armed = true }
-    }
-}
-
 // A single touch can select, open Forget, or page, never more than one.
 struct SuggestionTouch {
     enum Action:Equatable { case tap, forget, page(Int), cancel }
@@ -1191,9 +1177,15 @@ struct SwipeReport:Identifiable,Codable {
         persist()
     }
 
-    func releaseDelete(_ drag:DeleteDrag) {
-        if drag.armed { eraseWord() }
-        else if !drag.moved { erase() }
+    // A left drag must travel most of a key and be predominantly horizontal.
+    // A long drag never repeats. Returning to the key cancels an armed drag.
+    func wordDrag(_ delta:CGSize) -> Bool {
+        mode == .typing && history.swipeDeleteEnabled &&
+            delta.width <= -32 && -delta.width > 1.3 * abs(delta.height)
+    }
+    func releaseDelete(_ delta:CGSize, moved:Bool) {
+        if wordDrag(delta) { eraseWord() }
+        else if !moved && hypot(delta.width,delta.height) < 18 { erase() }
     }
 
     static func backwardWordLength(_ text:String) -> Int {

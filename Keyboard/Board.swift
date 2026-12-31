@@ -79,7 +79,7 @@ struct Board: View {
                 ForEach(Array(KeyboardSession.SymbolPage.common),id:\.self) { mark in
                     key(String(mark),false) { controller.type(String(mark)) }
                 }
-                DeleteKey(controller:controller)
+                DeleteKey(controller:controller,rowWidth:size.width).zIndex(2)
             }.frame(height:height)
         }.frame(width:size.width,height:size.height)
     }
@@ -144,7 +144,7 @@ struct Board: View {
             key(controller.shift ? "⬆" : "⇧") { controller.shift.toggle() }.frame(width:w*1.45,height:h).accessibilityLabel("Shift")
         }
         .overlay(alignment:.bottomTrailing) {
-            DeleteKey(controller:controller).frame(width:w*1.45,height:h)
+            DeleteKey(controller:controller,rowWidth:size.width).frame(width:w*1.45,height:h)
         }
     }
     private var guesses: some View {
@@ -811,65 +811,16 @@ private struct ScanProgress:View {
     }
 }
 
-#if os(iOS)
-// Keep the original touch even when the finger moves over the letter grid.
-private struct DeleteTouch:UIViewRepresentable {
-    @Binding var armed:Bool
-    let release:(DeleteDrag)->Void
-
-    func makeUIView(context:Context) -> Pad { Pad() }
-    func updateUIView(_ pad:Pad,context:Context) {
-        pad.show = { armed = $0 }
-        pad.release = release
-    }
-
-    final class Pad:UIView {
-        var show:((Bool)->Void)?
-        var release:((DeleteDrag)->Void)?
-        private var origin = CGPoint.zero
-        private var drag = DeleteDrag()
-
-        override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {
-            guard let touch = touches.first else { return }
-            origin = touch.location(in:nil)
-            drag = DeleteDrag()
-            show?(false)
-        }
-        private func track(_ touch:UITouch) {
-            let point = touch.location(in:nil)
-            let previous = drag.armed
-            drag.track(CGSize(width:point.x-origin.x,height:point.y-origin.y))
-            if previous != drag.armed { show?(drag.armed) }
-        }
-        override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?) {
-            if let touch = touches.first { track(touch) }
-        }
-        override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?) {
-            defer { show?(false) }
-            guard let touch = touches.first else { return }
-            track(touch)
-            release?(drag)
-        }
-        override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?) {
-            drag = DeleteDrag()
-            show?(false)
-        }
-    }
-}
-#endif
-
 @MainActor private struct DeleteKey:View {
     @ObservedObject var controller:KeyboardSession
-    #if os(iOS)
-    @State private var ready = false
-    #else
+    let rowWidth:CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var delta = CGSize.zero
     @GestureState private var tracking = false
-    @State private var drag = DeleteDrag()
-    private var ready:Bool { drag.armed }
-    #endif
+    @State private var moved = false
     private var enabled:Bool { controller.mode == .typing && controller.history.swipeDeleteEnabled }
     var body:some View {
-        let armed = enabled && ready
+        let armed = controller.wordDrag(delta)
         HStack(spacing:2) {
             if enabled { Image(systemName:"arrow.left").font(.system(size:11,weight:.bold)) }
             Image(systemName:"delete.left").font(.system(size:19,weight:.medium))
@@ -877,27 +828,29 @@ private struct DeleteTouch:UIViewRepresentable {
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(armed ? controller.palette.ink : controller.palette.accents,in:RoundedRectangle(cornerRadius:9))
         .padding(2).contentShape(Rectangle())
-        .overlay(alignment:.topTrailing) {
+        .overlay(alignment:.trailing) {
             if armed {
-                Text("Delete word").font(.caption.bold()).fixedSize().padding(8)
+                Label("Release to delete word",systemImage:"delete.left.fill")
+                    .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(controller.palette.base)
-                    .background(controller.palette.ink,in:Capsule())
-                    .offset(y:-34).allowsHitTesting(false)
+                    .frame(width:max(0,rowWidth-4)).frame(maxHeight:.infinity)
+                    .background(controller.palette.ink,in:RoundedRectangle(cornerRadius:12))
+                    .padding(2).allowsHitTesting(false).accessibilityHidden(true)
+                    .transition(.scale(scale:0.15,anchor:.trailing).combined(with:.opacity))
             }
         }
-        #if os(iOS)
-        .overlay { DeleteTouch(armed:$ready,release:controller.releaseDelete) }
-        #else
-        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.global)
+        .animation(reduceMotion ? nil : .easeOut(duration:0.12),value:armed)
+        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
             .updating($tracking) { _,state,_ in state = true }
-            .onChanged { drag.track($0.translation) }
+            .updating($delta) { value,state,_ in state = value.translation }
+            .onChanged { value in
+                if hypot(value.translation.width,value.translation.height) >= 18 { moved = true }
+            }
             .onEnded { value in
-                drag.track(value.translation)
-                controller.releaseDelete(drag)
-                drag = DeleteDrag()
+                controller.releaseDelete(value.translation,moved:moved)
+                moved = false
             })
-        .onChange(of:tracking) { _,active in if !active { drag = DeleteDrag() } }
-        #endif
+        .onChange(of:tracking) { _,active in if !active { moved = false } }
         .accessibilityElement(children:.ignore)
         .accessibilityLabel("Delete").accessibilityAddTraits(.isButton)
         .accessibilityAction { controller.erase() }
@@ -908,8 +861,55 @@ private struct DeleteTouch:UIViewRepresentable {
 }
 
 
+#if os(iOS)
+// Keep the action inside the row so it also works in the keyboard extension.
+private struct SwipeWordRow<Content:View>:View {
+    let word:String
+    @Binding var revealed:String?
+    let remove:()->Void
+    @ViewBuilder let content:Content
+    @GestureState private var translation:CGFloat = 0
+    private var open:Bool { revealed == word }
+    private let width:CGFloat = 90
+
+    var body:some View {
+        let offset = min(width,max(0,(open ? width : 0) - translation))
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { revealed = nil }
+            .offset(x:-offset)
+            .background(alignment:.trailing) {
+                if offset > 0 {
+                    Button(role:.destructive,action:remove) {
+                        Text("Delete").font(.callout.bold()).foregroundStyle(.white)
+                            .frame(width:width-4).frame(maxHeight:.infinity)
+                            .background(Color(red:0.8,green:0.08,blue:0.14),in:RoundedRectangle(cornerRadius:7))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).allowsHitTesting(open)
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance:10,coordinateSpace:.global)
+                .updating($translation) { value,state,_ in
+                    let d = value.translation
+                    if abs(d.width) > abs(d.height) { state = d.width }
+                }
+                .onEnded { value in
+                    let d = value.translation
+                    guard abs(d.width) > abs(d.height) else { return }
+                    if d.width <= -22 { revealed = word }
+                    else if d.width >= 15 { revealed = nil }
+                })
+            .animation(.easeOut(duration:0.14),value:open)
+            .accessibilityAction(named:"Delete") { remove() }
+    }
+}
+#endif
+
 private struct FrequencyBrowser:View {
     @ObservedObject var controller:KeyboardSession
+    @State private var revealed:String?
     private var history:History { controller.history }
     private var palette:Palette { controller.palette }
     @State private var group = History.FrequencyGroup.words
@@ -988,13 +988,21 @@ private struct FrequencyBrowser:View {
         }
         .background(palette.letters,in:RoundedRectangle(cornerRadius:7))
         .accessibilityElement(children:.contain)
-        .swipeActions(edge:.trailing,allowsFullSwipe:false) {
-            if group == .custom || group == .words || group == .recent {
-                Button(role:.destructive) { update(row,restore:false) } label: {
-                    Label("Delete",systemImage:"trash")
-                }.tint(.red)
-            }
+    }
+
+    @ViewBuilder private func frequencyRow(_ row:History.Frequency,peak:Int) -> some View {
+        #if os(iOS)
+        if group == .words || group == .recent || group == .custom {
+            SwipeWordRow(word:row.id,revealed:$revealed,remove:{
+                revealed = nil
+                update(row,restore:false)
+            }) { chartRow(row,peak:peak) }
+        } else {
+            chartRow(row,peak:peak)
         }
+        #else
+        chartRow(row,peak:peak)
+        #endif
     }
 
     var body:some View {
@@ -1053,7 +1061,7 @@ private struct FrequencyBrowser:View {
                 }
                 #endif
                 List(rows) { row in
-                    chartRow(row,peak:peak)
+                    frequencyRow(row,peak:peak)
                         .listRowInsets(EdgeInsets(top:1,leading:0,bottom:2,trailing:0))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -1063,6 +1071,8 @@ private struct FrequencyBrowser:View {
                 .id(group.rawValue+":"+query)
             }
         }.buttonStyle(.plain).padding(.horizontal,6).padding(.bottom,4)
+        .onChange(of:group) { _,_ in revealed = nil }
+        .onChange(of:editing) { _,_ in revealed = nil }
     }
 }
 

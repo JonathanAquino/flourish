@@ -1002,47 +1002,32 @@ import Foundation
         let d = Mock()
         let s = KeyboardSession(document:d,store:store,model:engine)
         let left = CGSize(width:-95,height:4)
-        func release(_ points:CGSize...) {
-            var drag = DeleteDrag()
-            for point in points { drag.track(point) }
-            s.releaseDelete(drag)
-        }
-        let short = CGSize(width:-19,height:8)
-        d.beforeCursor = "one two three"
-        release(short)
-        precondition(d.beforeCursor == "one two ")
-        release(short,CGSize(width:-14,height:25))
-        precondition(d.beforeCursor == "one ")
-        release(left,CGSize(width:-6,height:0))
-        precondition(d.beforeCursor == "one ")
-        release(short,short,left,left)
-        precondition(d.beforeCursor.isEmpty)
         for (input,expected) in [
             ("hello world   ","hello "),("hello world!","hello "),("I can’t","I "),
             ("my mother-in-law","my "),("café",""),("a 👩‍💻 ","a "),("a,b","a,"),
             ("one\ntwo","one\n"),("one\n   ","one\n"),("one\n","one"),("","")
         ] {
             d.beforeCursor = input
-            release(left)
+            s.releaseDelete(left,moved:true)
             precondition(d.beforeCursor == expected)
         }
         d.beforeCursor = "one two"
-        release(left,.zero)
-        release(CGSize(width:-34,height:50))
-        release(CGSize(width:40,height:2))
+        s.releaseDelete(.zero,moved:true)
+        s.releaseDelete(CGSize(width:-34,height:50),moved:true)
+        s.releaseDelete(CGSize(width:40,height:2),moved:true)
         precondition(d.beforeCursor == "one two")
         s.setSwipeDelete(false)
         let disabled = try store.load()
         precondition(!disabled.swipeDeleteEnabled)
-        release(left)
+        s.releaseDelete(left,moved:true)
         precondition(d.beforeCursor == "one two")
-        release(.zero)
+        s.releaseDelete(.zero,moved:false)
         precondition(d.beforeCursor == "one tw")
         s.resetSwipeSettings()
-        release(left)
+        s.releaseDelete(left,moved:true)
         precondition(d.beforeCursor == "one ")
         s.swipe(path)
-        release(left)
+        s.releaseDelete(left,moved:true)
         precondition(d.beforeCursor == "one " && s.history.counts.isEmpty)
         s.close()
         d.beforeCursor = ""
@@ -1113,6 +1098,12 @@ import Foundation
         limited.tuning = [SwipeSetting.swipeCandidates.rawValue:1]
         let outside = SwipePicks.check("coffee",candidates:["code","coffee"],trace:Recognizer.path("coffee"),history:limited)
         precondition(outside.accepted.isEmpty && outside.rejected == ["coffee (outside supplied list)"])
+        var withPath = limited
+        withPath.strategy = .path
+        let extra = SwipePicks.check("coffee",candidates:["code"],trace:Recognizer.path("coffee"),history:withPath)
+        precondition(extra.accepted == ["coffee"])
+        withPath.setHidden("coffee",true)
+        precondition(SwipePicks.check("coffee",candidates:["code"],trace:Recognizer.path("coffee"),history:withPath).rejected == ["coffee (hidden)"])
         precondition(TapPrompt.matches("cold, coffee, tea",prefix:"co",count:6) == ["cold","coffee"])
         let strictDoc = Mock()
         let strict = KeyboardSession(document:strictDoc,store:LocalStore(file:folder.appendingPathComponent("strict")),model:engine)
