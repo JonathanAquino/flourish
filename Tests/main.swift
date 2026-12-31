@@ -1303,7 +1303,7 @@ import Foundation
         precondition(ai.liveGuesses[1] == "god" && ai.liveGuesses[3] == "guild" && mock.beforeCursor == "very ")
         ai.swipe(moved)
         precondition(mock.beforeCursor == "very god " && ai.reports.first?.accepted.first == "god")
-        precondition(ai.liveModelPick == nil && !ai.swipeLocked && ai.choices.first == "god")
+        precondition(ai.liveModelPick == nil && !ai.swipeLocked && ai.choices.first == "good" && ai.heldChoice == "god" && ai.barItems[1].candidate == "god")
         precondition(ai.barItems.filter { $0.sparkles }.map(\.candidate) == ["guild"])
         print("Sparkles stay with the AI pick through cycling and selecting another word")
         ai.erase()
@@ -1328,18 +1328,23 @@ import Foundation
         var wobble = livePath
         wobble.append(CGPoint(x:livePath.last!.x+0.2,y:livePath.last!.y))
         s.previewSwipe(wobble)
-        for index in [1,2,3,4,5,0,1] {
+        for index in [1,2,3,4,5,0,1,2] {
             let deadline = clock.now.advanced(by:.seconds(4))
             while s.scanIndex != index && clock.now < deadline { try await Task.sleep(for:.milliseconds(20)) }
             precondition(s.scanIndex == index && s.liveGuesses == order && d.beforeCursor.isEmpty)
             print("Highlight",index,"at",scanStart.duration(to:clock.now))
         }
+        let labels = order.map { s.suggestion($0,live:true) }
         s.swipe(wobble)
-        precondition(s.choices.first == order[1] && s.scanIndex == nil && s.liveGuesses.isEmpty)
-        let committedText = d.beforeCursor
+        precondition(s.heldChoice == order[2] && s.scanIndex == nil && s.liveGuesses.isEmpty)
+        precondition(d.beforeCursor == labels[2]+" ")
+        s.refresh()
         s.applyModelPick(order[0],elapsed:100)
-        precondition(d.beforeCursor == committedText && s.choices.first == order[1])
+        precondition(d.beforeCursor == labels[2]+" " && s.heldChoice == order[2])
+        precondition(Array(s.choices.prefix(6)) == order && s.barItems.prefix(6).map(\.label) == labels)
         s.erase()
+        precondition(s.heldChoice == nil && d.beforeCursor.isEmpty)
+        print("Held slot three stays selected and in place through refresh and late AI until undo")
         s.previewSwipe(partial)
         let waitUntil = clock.now.advanced(by:.seconds(2))
         while s.scanIndex == nil && clock.now < waitUntil { try await Task.sleep(for:.milliseconds(10)) }

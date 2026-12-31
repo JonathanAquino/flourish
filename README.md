@@ -45,7 +45,7 @@ Local predictions fill the bar immediately. With six slots, the first three stay
 
 - **Tap typing** keeps your exact spelling in the first local slot. Tap it to add a space.
 - **Quick swipes** keep the inserted word first. Tap an alternative to replace it.
-- **Held swipes** insert the outlined word. An AI reply preserves the active highlight and its countdown.
+- **Held swipes** insert the outlined word and leave it highlighted in its original position. The other suggestions stay in place too. An AI reply preserves the active highlight and its countdown.
 
 ## Forget a suggestion
 

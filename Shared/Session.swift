@@ -769,7 +769,9 @@ struct SwipeReport:Identifiable,Codable {
         history = updated
         return true
     }
-    private var heldOrder:[String]?
+    // The bar stays in preview order. Undo and learning follow the inserted word.
+    @Published private(set) var heldChoice:String?
+    private var swipeWord:String? { heldChoice ?? choices.first }
     var barItems:[BarItem] {
         let literal = predictionPrefix ?? ""
         var items = [BarItem]()
@@ -777,7 +779,7 @@ struct SwipeReport:Identifiable,Codable {
             let matches = modelPick.map { suggestion($0) == literal } ?? false
             items.append(BarItem(label:literal,candidate:nil,sparkles:matches))
         }
-        for word in heldOrder ?? choices where !dismissedWords.contains(word) && !history.isHidden(word) {
+        for word in choices where !dismissedWords.contains(word) && !history.isHidden(word) {
             let label = suggestion(word)
             if label != literal {
                 items.append(BarItem(label:label,candidate:word,sparkles:word == modelPick))
@@ -894,7 +896,7 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         awaitingAlternatives = false
-        // The first slot tracks what is in the document for undo and learning.
+        // Quick swipes reserve the first slot for the inserted word.
         // AI replies can only offer alternatives. Only choose() may replace it.
         choiceForms = Self.acceptedForms(response,words:picks.accepted)
         let result = SuggestionSplit(local:choices,ai:picks.accepted,slots:history.slots)
@@ -1025,7 +1027,7 @@ struct SwipeReport:Identifiable,Codable {
         endPreview()
         cancelReport("Cancelled by edit or keyboard change")
         currentReport = nil
-        if learn && intact && !history.paused, let word = choices.first, !dismissedWords.contains(word) {
+        if learn && intact && !history.paused, let word = swipeWord, !dismissedWords.contains(word) {
             history.accept(word,after:previous,trace:trace)
             persist()
         }
@@ -1036,7 +1038,7 @@ struct SwipeReport:Identifiable,Codable {
         pendingTap = nil
         tappedLetters = 0
         choices = []
-        heldOrder = nil
+        heldChoice = nil
         choiceForms = [:]
         trace = []
         inserted = ""
@@ -1227,7 +1229,7 @@ struct SwipeReport:Identifiable,Codable {
             before == d.beforeCursor && after == d.afterCursor ? tappedLetters - 1 : 0
         let count = intact ? inserted.count : 1
         if intact { updateReport { $0.selection = "Undone" } }
-        if intact, let wrong = choices.first, let id, !history.paused, !dismissedWords.contains(wrong) {
+        if intact, let wrong = swipeWord, let id, !history.paused, !dismissedWords.contains(wrong) {
             undoTrace = (trace,wrong,id,String(before.dropLast(inserted.count)),after)
         } else if predictionPrefix?.isEmpty != false { undoTrace = nil }
         spaceAnchor = nil
@@ -1271,10 +1273,11 @@ struct SwipeReport:Identifiable,Codable {
         let matches = held == nil ? engine.matches(path,history:history,previous:previous) : local
         let ranked = matches.map(\.word)
         if let selected {
+            heldChoice = selected
             choiceForms = heldForms
-            choices = [selected] + ordered.filter { $0 != selected } + ranked.filter { !ordered.contains($0) }
+            choices = ordered + ranked.filter { !ordered.contains($0) }
         } else { choices = ranked }
-        guard let word = choices.first else { job?.cancel(); note = "Try again"; return }
+        guard let word = swipeWord else { job?.cancel(); note = "Try again"; return }
         trace = held ?? path
         capital = shift || Self.startsSentence(prefix)
         shift = false
@@ -1323,7 +1326,6 @@ struct SwipeReport:Identifiable,Codable {
         }
         if selected != nil {
             // Keep the AI preference independent of the word chosen on lift.
-            heldOrder = ordered + ranked.filter { !ordered.contains($0) }
             modelPick = heldModelPick
         } else {
             if !reusable { job?.cancel() }
@@ -1333,7 +1335,7 @@ struct SwipeReport:Identifiable,Codable {
     func choose(_ word:String) {
         touchBegan()
         if let prefix = predictionPrefix { complete(word,prefix:prefix); return }
-        guard intact, let d = document, let original = choices.first, choices.contains(word) else {
+        guard intact, let d = document, let original = swipeWord, choices.contains(word) else {
             finish(false)
             note = "Cursor moved"
             return

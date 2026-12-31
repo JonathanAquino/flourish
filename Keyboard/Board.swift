@@ -216,7 +216,7 @@ struct Board: View {
                     Image(systemName:controller.history.paused ? "pause.circle" : "lock.fill")
                         .frame(width:54).accessibilityLabel(controller.history.paused ? "Learning paused" : "Offline")
                 } else {
-                    SuggestionStrip(controller:controller, ink:ink, items:controller.barItems, first:letters, alternative:accents)
+                    SuggestionStrip(controller:controller, ink:ink, items:controller.barItems, highlight:letters, alternative:accents)
                         .id(controller.barItems.map(\.label))
                 }
             }
@@ -545,7 +545,7 @@ struct Board: View {
     @ObservedObject var controller: KeyboardSession
     let ink: Color
     let items:[KeyboardSession.BarItem]
-    let first: Color
+    let highlight: Color
     let alternative: Color
     @State private var page = 0
     @GestureState private var tracking = false
@@ -559,14 +559,21 @@ struct Board: View {
     var body: some View {
         let words = Array(items.dropFirst(page*controller.history.slots).prefix(controller.history.slots))
         suggestionRows(words) { index,item in
+                let held = controller.heldChoice
+                let selected = held != nil ? item.candidate == held : page == 0 && index == 0
                 SuggestionLabel(word:item.label,preferred:item.sparkles)
-                        .font(.system(size:15,weight:.semibold,design:.rounded))
+                        .font(.system(size:held != nil && selected ? 17 : 15,
+                                      weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))
                         .foregroundStyle(ink)
                         .lineLimit(1).minimumScaleFactor(0.55)
-                        .padding(.horizontal,2)
-                        .frame(maxWidth:.infinity,maxHeight:.infinity)
-                        .background(page == 0 && index == 0 ? first : alternative,
-                                    in:RoundedRectangle(cornerRadius:9))
+                        .padding(.horizontal,held == nil ? 2 : 3)
+                        .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
+                        .background(selected ? highlight : alternative,in:RoundedRectangle(cornerRadius:9))
+                        .overlay {
+                            if held != nil && selected {
+                                RoundedRectangle(cornerRadius:9).strokeBorder(controller.palette.trail,lineWidth:3)
+                            }
+                        }
                         .overlay {
                             if pressing == item {
                                 HoldFeedback(ink:ink, duration:SuggestionTouch.hold)
@@ -594,10 +601,11 @@ struct Board: View {
                                 case .cancel: break
                                 }
                             })
-                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAddTraits(held != nil && selected ? [.isButton,.isSelected] : .isButton)
                         .accessibilityAction { controller.selectBarItem(item) }
                         .accessibilityAction(named:Text("Forget word")) { controller.requestForget(item) }
         }
+        .padding(controller.heldChoice == nil ? 0 : 1)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .contentShape(Rectangle())
         .onChange(of:tracking) { _,active in
