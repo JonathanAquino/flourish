@@ -1,0 +1,366 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+        E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
+        E00000000000000000000003 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
+		F00000000000000000000003 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
+		F00000000000000000000002 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
+		00000000000000000000003D /* App/Glide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* App/Glide.swift */; };
+		000000000000000000000044 /* GlideKeys.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* GlideKeys.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		000000000000000000000047 /* Shared/History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* Shared/History.swift */; };
+		000000000000000000000048 /* Shared/Recognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* Shared/Recognizer.swift */; };
+		000000000000000000000049 /* Keyboard/Controller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* Keyboard/Controller.swift */; };
+		00000000000000000000004A /* Keyboard/Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Keyboard/Board.swift */; };
+		00000000000000000000004F /* words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* words.txt */; };
+		D00000000000000000000002 /* casing.txt in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* casing.txt */; };
+		000000000000000000000078 /* Shared/Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Shared/Session.swift */; };
+		B00000000000000000000001 /* Shared/History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* Shared/History.swift */; };
+		B00000000000000000000002 /* Shared/Recognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* Shared/Recognizer.swift */; };
+		B00000000000000000000003 /* Keyboard/Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Keyboard/Board.swift */; };
+		B00000000000000000000004 /* Shared/Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Shared/Session.swift */; };
+		B00000000000000000000005 /* words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* words.txt */; };
+		B00000000000000000000006 /* casing.txt in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* casing.txt */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000000000005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000007;
+			remoteInfo = GlideKeys;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		000000000000000000000043 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				000000000000000000000044 /* GlideKeys.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+        E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Preferences.swift; sourceTree = "<group>"; };
+		F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Palette.swift; sourceTree = "<group>"; };
+		000000000000000000000008 /* Glide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Glide.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000009 /* GlideKeys.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = GlideKeys.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000014 /* App/Glide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Glide.swift; sourceTree = "<group>"; };
+		000000000000000000000015 /* Shared/History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/History.swift; sourceTree = "<group>"; };
+		000000000000000000000016 /* Shared/Recognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Recognizer.swift; sourceTree = "<group>"; };
+		000000000000000000000017 /* Keyboard/Controller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Controller.swift; sourceTree = "<group>"; };
+		000000000000000000000018 /* Keyboard/Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Board.swift; sourceTree = "<group>"; };
+		000000000000000000000019 /* words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = words.txt; sourceTree = "<group>"; };
+		D00000000000000000000001 /* casing.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = casing.txt; sourceTree = "<group>"; };
+		00000000000000000000001A /* Keyboard/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Keyboard/Info.plist; sourceTree = "<group>"; };
+		00000000000000000000001B /* DATA.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = DATA.md; sourceTree = "<group>"; };
+		00000000000000000000001C /* Shared/Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Session.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000041 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00000000000000000000004B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000014 /* App/Glide.swift */,
+				000000000000000000000015 /* Shared/History.swift */,
+				000000000000000000000016 /* Shared/Recognizer.swift */,
+				000000000000000000000017 /* Keyboard/Controller.swift */,
+				000000000000000000000018 /* Keyboard/Board.swift */,
+				000000000000000000000019 /* words.txt */,
+				D00000000000000000000001 /* casing.txt */,
+				00000000000000000000001A /* Keyboard/Info.plist */,
+				00000000000000000000001B /* DATA.md */,
+				00000000000000000000001C /* Shared/Session.swift */,
+				F00000000000000000000001,
+                E00000000000000000000001,
+				000000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000008 /* Glide.app */,
+				000000000000000000000009 /* GlideKeys.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000006 /* Glide */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000064 /* Build configuration list for PBXNativeTarget "Glide" */;
+			buildPhases = (
+				00000000000000000000003C /* Sources */,
+				000000000000000000000041 /* Frameworks */,
+				000000000000000000000042 /* Resources */,
+				000000000000000000000043 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00000000000000000000000A /* PBXTargetDependency */,
+			);
+			name = Glide;
+			productName = Glide;
+			productReference = 000000000000000000000008 /* Glide.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000007 /* GlideKeys */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000006E /* Build configuration list for PBXNativeTarget "GlideKeys" */;
+			buildPhases = (
+				000000000000000000000046 /* Sources */,
+				00000000000000000000004B /* Frameworks */,
+				00000000000000000000004C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GlideKeys;
+			productName = GlideKeys;
+			productReference = 000000000000000000000009 /* GlideKeys.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+			};
+			buildConfigurationList = 00000000000000000000005A /* Build configuration list for PBXProject "Glide" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000003;
+			productRefGroup = 000000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000006 /* Glide */,
+				000000000000000000000007 /* GlideKeys */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000042 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000005,
+				B00000000000000000000006,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00000000000000000000004C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00000000000000000000004F /* words.txt in Resources */,
+				D00000000000000000000002 /* casing.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000003C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000001,
+				B00000000000000000000002,
+				B00000000000000000000003,
+				B00000000000000000000004,
+				00000000000000000000003D /* App/Glide.swift in Sources */,
+				F00000000000000000000002,
+                E00000000000000000000002,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000046 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000047 /* Shared/History.swift in Sources */,
+				000000000000000000000048 /* Shared/Recognizer.swift in Sources */,
+				000000000000000000000049 /* Keyboard/Controller.swift in Sources */,
+				00000000000000000000004A /* Keyboard/Board.swift in Sources */,
+				000000000000000000000078 /* Shared/Session.swift in Sources */,
+				F00000000000000000000003,
+                E00000000000000000000003,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		00000000000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000007 /* GlideKeys */;
+			targetProxy = 000000000000000000000005 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		00000000000000000000005B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		00000000000000000000005C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		000000000000000000000065 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 54;
+				INFOPLIST_KEY_CFBundleDisplayName = Flourish;
+				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.jona.GlideOffline;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000000000066 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 54;
+				INFOPLIST_KEY_CFBundleDisplayName = Flourish;
+				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.jona.GlideOffline;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		00000000000000000000006F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.jona.GlideOffline.GlideKeys;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000000000070 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Glide.entitlements;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.jona.GlideOffline.GlideKeys;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00000000000000000000005A /* Build configuration list for PBXProject "Glide" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00000000000000000000005B /* Debug */,
+				00000000000000000000005C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000064 /* Build configuration list for PBXNativeTarget "Glide" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000065 /* Debug */,
+				000000000000000000000066 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00000000000000000000006E /* Build configuration list for PBXNativeTarget "GlideKeys" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00000000000000000000006F /* Debug */,
+				000000000000000000000070 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

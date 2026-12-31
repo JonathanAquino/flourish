@@ -1,0 +1,1080 @@
+import SwiftUI
+
+@MainActor
+private func suggestionRows<Item,Cell:View>(_ words:[Item], @ViewBuilder cell:@escaping (Int,Item)->Cell) -> some View {
+    let rows = words.count > 6 ? 2 : 1
+    let columns = (words.count + rows - 1) / rows
+    return VStack(spacing:0) {
+        ForEach(0..<rows,id:\.self) { row in
+            HStack(spacing:0) {
+                ForEach((row*columns)..<min(words.count,(row+1)*columns),id:\.self) { index in
+                    cell(index,words[index])
+                }
+            }
+        }
+    }
+}
+
+private struct SuggestionLabel:View {
+    let word:String
+    let preferred:Bool
+
+    var body:some View {
+        Text(verbatim:word)
+            .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.55)
+            .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
+            .overlay(alignment:.topTrailing) {
+                if preferred {
+                    Image(systemName:"sparkles")
+                        .font(.system(size:9,weight:.semibold))
+                        .padding(.top,3).padding(.trailing,1)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(Text(verbatim:preferred ? word+", AI pick" : word))
+    }
+}
+
+@MainActor
+struct Board: View {
+    @ObservedObject var controller: KeyboardSession
+    @State private var points = [CGPoint]()
+    @GestureState private var dragging = false
+    @State private var tracing = false
+    @State private var confirm = false
+    @State private var help:Guide?
+    private func question(_ item:Guide) -> some View {
+        Button { confirm = false; help = item } label: {
+            Image(systemName:"questionmark.circle").font(.system(size:18,weight:.medium))
+                .frame(width:34,height:40).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Help for "+item.title)
+    }
+    private var ink: Color { controller.palette.ink }
+    private var letters: Color { controller.palette.letters }
+    private var accents: Color { controller.palette.accents }
+    private func tile(_ label:String,_ special:Bool = false) -> some View {
+        Text(label).font(.system(size:label.count > 2 ? 15 : 22,weight:.medium,design:.rounded))
+            .minimumScaleFactor(0.6).lineLimit(1).frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(special ? accents : letters,in:RoundedRectangle(cornerRadius:9))
+            .padding(2).contentShape(Rectangle())
+    }
+    private func key(_ label:String,_ special:Bool = true,_ action:@escaping ()->Void) -> some View {
+        Button(action:action) { tile(label,special) }.buttonStyle(.plain)
+    }
+    private func symbolGrid(_ page:KeyboardSession.SymbolPage, size:CGSize) -> some View {
+        let height = size.height/3
+        return VStack(spacing:0) {
+            ForEach([KeyboardSession.SymbolPage.brackets,page.middle],id:\.self) { row in
+                HStack(spacing:0) {
+                    ForEach(Array(row),id:\.self) { mark in
+                        key(String(mark),false) { controller.type(String(mark)) }
+                            .frame(width:size.width/10)
+                    }
+                }.frame(height:height)
+            }
+            HStack(spacing:0) {
+                key(page.switchLabel) { controller.switchSymbols() }
+                    .accessibilityLabel(page == .punctuation ? "More symbols" : "Punctuation")
+                ForEach(Array(KeyboardSession.SymbolPage.common),id:\.self) { mark in
+                    key(String(mark),false) { controller.type(String(mark)) }
+                }
+                DeleteKey(controller:controller)
+            }.frame(height:height)
+        }.frame(width:size.width,height:size.height)
+    }
+    private func grid(_ size:CGSize) -> some View {
+        let w = size.width/10, h = size.height/3
+        let rows = Recognizer.rows
+        return ZStack(alignment:.topLeading) {
+            ForEach(0..<3,id:\.self) { y in
+                let row = Array(rows[y])
+                ForEach(row.indices,id:\.self) { x in
+                    let letter = String(row[x])
+                    tile(controller.shift ? letter.uppercased() : letter)
+                        .frame(width:w,height:h)
+                        .position(x:(CGFloat(x)+[0.5,1,2][y])*w,y:(CGFloat(y)+0.5)*h)
+                        .accessibilityAddTraits(.isButton).accessibilityAction { controller.type(letter) }
+                }
+            }
+            if controller.mode == .practice {
+                let path = Recognizer.path(controller.target).map { CGPoint(x:$0.x*w,y:$0.y*h) }
+                Path { p in p.addLines(path) }
+                    .stroke(controller.palette.trail.opacity(0.65),style:StrokeStyle(lineWidth:3,dash:[5,4]))
+                    .allowsHitTesting(false)
+                if let first = path.first {
+                    Circle().stroke(Color.teal,lineWidth:3).frame(width:31,height:31).position(first)
+                }
+            }
+            Path { p in p.addLines(points) }.stroke(controller.palette.trail.opacity(0.78),style:StrokeStyle(lineWidth:6,lineCap:.round,lineJoin:.round))
+                .allowsHitTesting(false)
+        }
+        .frame(width:size.width,height:size.height).contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance:0)
+        .updating($dragging) { _, active, _ in active = true }
+        .onChanged { value in
+            guard !controller.swipeLocked else { return }
+            if points.isEmpty || points.first != value.startLocation { points = [value.startLocation] }
+            guard w > 0, h > 0, Recognizer.distance(points.last!,value.location) > 2 else { return }
+            if points.count >= 1000 { points = stride(from:0,to:points.count,by:2).map { points[$0] } }
+            points.append(value.location)
+            if !tracing {
+                tracing = Recognizer.distance(value.startLocation,value.location) > w*(controller.history.steadier ? 0.86 : 0.62)
+            }
+            if tracing && controller.mode != .add {
+                controller.previewSwipe(points.map { CGPoint(x:$0.x/w,y:$0.y/h) })
+            }
+        }.onEnded { value in
+            defer { points = []; tracing = false; controller.endPreview() }
+            let start = value.startLocation
+            let y = max(0,min(2,Int(start.y/h)))
+            let x = max(0,min(rows[y].count-1,Int(start.x/w-[0,0.5,1.5][y])))
+            if controller.mode == .add || !points.contains(where:{ Recognizer.distance($0,start) > w*(controller.history.steadier ? 0.86 : 0.62) }) {
+                controller.type(String(Array(rows[y])[x]))
+            } else {
+                let path = controller.swipeLocked ? points : points+[value.location]
+                controller.swipe(path.map { CGPoint(x:$0.x/w,y:$0.y/h) })
+            }
+        })
+        .onChange(of:dragging) { _,active in
+            if !active { points = []; tracing = false; controller.endPreview() }
+        }
+        .onDisappear { controller.endPreview() }
+        .overlay(alignment:.bottomLeading) {
+            key(controller.shift ? "⬆" : "⇧") { controller.shift.toggle() }.frame(width:w*1.45,height:h).accessibilityLabel("Shift")
+        }
+        .overlay(alignment:.bottomTrailing) {
+            DeleteKey(controller:controller).frame(width:w*1.45,height:h)
+        }
+    }
+    private var guesses: some View {
+        suggestionRows(controller.liveGuesses) { index,word in
+                SuggestionLabel(word:controller.suggestion(word,live:true),preferred:word == controller.liveModelPick)
+                    .font(.system(size:index == (controller.scanIndex ?? 0) ? 17 : 15,weight:index == (controller.scanIndex ?? 0) ? .bold : .medium,design:.rounded))
+                    .padding(.horizontal,3)
+                    .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
+                    .background(index == (controller.scanIndex ?? 0) ? letters : accents,in:RoundedRectangle(cornerRadius:9))
+                    .overlay(alignment:.bottom) {
+                        if controller.scanIndex == index {
+                            ScanProgress(color:controller.palette.trail,seconds:controller.history.interval).id(index)
+                                .frame(height:3).padding(.horizontal,7).padding(.bottom,3)
+                        }
+                    }
+                    .overlay {
+                        if index == (controller.scanIndex ?? 0) {
+                            RoundedRectangle(cornerRadius:9).strokeBorder(controller.palette.trail,lineWidth:controller.scanIndex == nil ? 2 : 3)
+                        }
+                    }
+                .padding(1)
+        }.padding(1).allowsHitTesting(false)
+    }
+    private var header: some View {
+        HStack(spacing:0) {
+            if controller.mode != .typing {
+                key("Done") {
+                    controller.gear()
+                    confirm = false
+                }.frame(width:48)
+            }
+            if controller.recording {
+                Text("REC").font(.system(size:10,weight:.heavy)).foregroundStyle(.white)
+                    .padding(4).background(Color(red:0.73,green:0,blue:0.09),in:Capsule())
+                    .accessibilityLabel("Recording swipe diagnostics")
+            }
+            switch controller.mode {
+            case .frequencies:
+                Text("Word frequencies").bold().frame(maxWidth:.infinity)
+                question(.frequencies)
+            case .reports: Text("Swipe reports").bold().frame(maxWidth:.infinity)
+            case .tuning: Text("Swipe settings").bold().frame(maxWidth:.infinity)
+            case .themes: Text("Themes").frame(maxWidth:.infinity)
+            case .model: Text("On-device language model").frame(maxWidth:.infinity)
+            case .settings:
+                Text("Flourish  ·  \(controller.history.counts.count) learned")
+                    .frame(maxWidth:.infinity)
+            case .practice, .review:
+                Text("Swipe  \(controller.suggestion(controller.target))").bold()
+                    .frame(maxWidth:.infinity)
+                Text("\(controller.hits)/\(controller.attempts)").monospacedDigit().padding(.trailing,12)
+            case .add:
+                Text(controller.spelling.isEmpty ? "Tap letters" : controller.spelling)
+                    .frame(maxWidth:.infinity)
+                key("Save",false) { controller.addName() }.frame(width:66)
+            case .typing:
+                if !controller.liveGuesses.isEmpty {
+                    guesses
+                } else if let item = controller.pendingForget {
+                    key("Cancel") { controller.cancelForget() }.frame(width:78)
+                    key(controller.forgetFailed ? "Save failed · Retry" : "Forget “"+item.label+"”",false) {
+                        controller.confirmForget()
+                    }
+                } else if let theme = controller.pendingTheme {
+                    key("Apply "+theme.name,false) { controller.apply(theme) }
+                } else if controller.barItems.isEmpty {
+                    Text(controller.note.isEmpty ? "Flourish" : controller.note)
+                        .font(.headline).frame(maxWidth:.infinity)
+                    Image(systemName:controller.history.paused ? "pause.circle" : "lock.fill")
+                        .frame(width:54).accessibilityLabel(controller.history.paused ? "Learning paused" : "Offline")
+                } else {
+                    SuggestionStrip(controller:controller, ink:ink, items:controller.barItems, first:letters, alternative:accents)
+                        .id(controller.barItems.map(\.label))
+                }
+            }
+        }.lineLimit(1).minimumScaleFactor(0.6)
+    }
+    #if os(iOS)
+    private func sampleRow(_ title:String,_ text:String) -> some View {
+        VStack(alignment:.leading,spacing:3) {
+            Text(title).font(.caption.bold()).opacity(0.8)
+            Text(verbatim:text).font(.callout).fixedSize(horizontal:false,vertical:true)
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .padding(.horizontal,10).padding(.vertical,7)
+        .background(letters,in:RoundedRectangle(cornerRadius:10))
+        .accessibilityElement(children:.combine)
+    }
+    private var sampleScreen:some View {
+        VStack(spacing:4) {
+            HStack(spacing:4) {
+                Text(controller.sampleResult?.summary ?? controller.modelStatus)
+                    .font(.callout.bold()).lineLimit(2).minimumScaleFactor(0.75)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                key("Run again") { controller.testModel() }.frame(width:94)
+                question(.sample)
+            }.frame(height:42)
+            if let result = controller.sampleResult {
+                ScrollView {
+                    VStack(spacing:5) {
+                        sampleRow("Swipe strategy",result.route == nil ? SwipeStrategy.list.title : SwipeStrategy.path.title)
+                        if !result.reason.isEmpty { sampleRow("Model status",result.reason) }
+                        sampleRow("Raw AI reply",result.raw.isEmpty ? "No reply" : result.raw)
+                        sampleRow("Accepted",result.accepted.isEmpty ? "None" : result.accepted.joined(separator:", "))
+                        sampleRow("Rejected",result.rejected.isEmpty ? "None" : result.rejected.joined(separator:"\n"))
+                        sampleRow("Text sent",result.context.isEmpty ? "No preceding words" : result.context+" ___")
+                        if let route = result.route { sampleRow("Swipe path · Nearest key first",route) }
+                        sampleRow("Match scores · Requested "+String(result.requested)+" suggestions",result.candidates.joined(separator:", "))
+                    }
+                }
+            } else {
+                Text("Testing a simulated swipe for “coffee”").font(.callout)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+            }
+        }.padding(.horizontal,6).padding(.bottom,4)
+    }
+    private var settings: some View {
+        ScrollView {
+            VStack(spacing:4) {
+                HStack(spacing:0) {
+                    key("Word frequencies",false) { confirm = false; controller.mode = .frequencies }
+                    question(.frequencies)
+                }.frame(height:44)
+                HStack(spacing:0) {
+                    key("Swipe reports · "+String(controller.reports.count),false) { controller.mode = .reports }
+                    question(.diagnostics)
+                }.frame(height:44)
+                HStack(spacing:0) {
+                    key("Practice",false) { controller.practice() }
+                        .disabled(controller.history.paused).opacity(controller.history.paused ? 0.45 : 1)
+                    question(.practice)
+                    key("Add a word",false) { controller.mode = .add }
+                    question(.add)
+                }.frame(height:46)
+                HStack(spacing:0) {
+                    key("Run AI sample",false) { controller.mode = .model; controller.testModel() }
+                    question(.sample)
+                }.frame(height:44)
+                Text(controller.modelStatus).font(.callout.bold())
+                HStack(spacing:0) {
+                    key(confirm ? "Tap again to erase learning" : "Erase learning") {
+                        if confirm { controller.eraseLearning() }
+                        confirm.toggle()
+                    }
+                    question(.reset)
+                }.frame(height:44)
+                Text(controller.storageWarning ? "Storage unavailable" :
+                    controller.preferenceStatus + (controller.history.paused ? " · Learning paused" : ""))
+                    .font(.caption).multilineTextAlignment(.center)
+                Text("Edit preferences in the Flourish app.").font(.caption)
+            }.padding(4)
+        }
+    }
+    #else
+    private var settings: some View {
+        VStack(spacing:0) {
+            HStack(spacing:0) {
+                key("Word frequencies",false) { confirm = false; controller.mode = .frequencies }
+                question(.frequencies)
+            }
+            HStack(spacing:0) {
+                key("Themes",false) { controller.mode = .themes }
+                question(.theme)
+                key("Apple AI",false) { controller.mode = .model }
+            }
+            HStack(spacing:0) {
+                key("Swipe settings",false) { controller.mode = .tuning }
+                key(controller.history.paused ? "Resume learning" : "Pause learning",false) { controller.toggleLearning() }
+                question(.learning)
+            }
+            HStack(spacing:0) {
+                key("Practice",false) { controller.practice() }.disabled(controller.history.paused)
+                    .opacity(controller.history.paused ? 0.45 : 1)
+                question(.practice)
+                key("Add a word",false) { controller.mode = .add }
+                question(.add)
+            }
+            HStack(spacing:0) {
+                key(controller.history.steadier ? "Tap tolerance  ·  Higher" : "Tap tolerance  ·  Standard",false) {
+                    controller.toggleSteady()
+                }
+                question(.steady)
+            }
+            HStack(spacing:0) {
+                key(confirm ? "Tap again to erase learning and settings" : "Reset Flourish") {
+                    if confirm { controller.clear() }
+                    confirm.toggle()
+                }
+                question(.reset)
+            }
+            Text(controller.storageWarning ? "Storage unavailable. Changes may be temporary." :
+                    "\(controller.history.names.count) custom words  ·  Stored on this device")
+                .font(.caption).frame(maxWidth:.infinity,maxHeight:.infinity)
+        }
+    }
+    private var tuning: some View {
+        ScrollView {
+            VStack(spacing:0) {
+                HStack(spacing:0) {
+                    Toggle("Swipe left on ⌫ to delete a word",isOn:Binding(
+                        get:{ controller.history.swipeDeleteEnabled },
+                        set:{ controller.setSwipeDelete($0) }
+                    )).toggleStyle(.switch).font(.system(size:15,weight:.semibold))
+                        .padding(.horizontal,10).frame(minHeight:46)
+                        .background(letters,in:RoundedRectangle(cornerRadius:9)).padding(2)
+                        .accessibilityLabel("Swipe left on Delete to delete a word")
+                    question(.delete)
+                }
+                HStack(spacing:0) {
+                    key(controller.history.cycleEnabled == false ? "Cycle on pause · Off" : "Cycle on pause · On",false) {
+                        controller.toggleCycle()
+                    }.frame(height:44)
+                    question(.cycle)
+                }
+                HStack(spacing:0) {
+                    key("Swipe strategy · "+controller.history.swipeStrategy.title,false) {
+                        controller.setStrategy(controller.history.swipeStrategy == .list ? .path : .list)
+                    }.frame(height:44)
+                    question(.strategy)
+                }
+                ForEach(SwipeSetting.allCases) { setting in adjustment(setting) }
+                HStack(spacing:0) {
+                    key("Restore swipe defaults") { controller.resetSwipeSettings() }.frame(height:44)
+                    question(.defaults)
+                }
+                Text("Swipe lock delay begins with the first countdown. Restoring defaults keeps your words and theme.")
+                    .font(.caption).multilineTextAlignment(.center).padding(8)
+            }
+        }
+    }
+    private var themes: some View {
+        ScrollView {
+            LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:5) {
+                ForEach(Palette.all) { item in
+                    Button { controller.apply(item) } label: {
+                        HStack(spacing:5) {
+                            Circle().fill(item.accents).frame(width:15,height:15)
+                            Text(item.name).font(.system(size:14,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            if item.id == controller.palette.id { Image(systemName:"checkmark") }
+                        }.foregroundStyle(item.ink).frame(maxWidth:.infinity,minHeight:44)
+                        .background(item.letters,in:RoundedRectangle(cornerRadius:10))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(5)
+        }
+    }
+    private func adjustment(_ setting:SwipeSetting) -> some View {
+        let value = controller.history.value(setting)
+        return HStack(spacing:4) {
+            Text(setting.spec.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength:0)
+            question(.setting(setting))
+            key("−",false) { controller.adjust(setting,by:-1) }.frame(width:44)
+                .disabled(value == setting.spec.range.lowerBound)
+                .accessibilityLabel("Decrease "+setting.spec.title)
+            Text(setting.label(value)).monospacedDigit().font(.callout)
+                .lineLimit(1).minimumScaleFactor(0.65).frame(width:77)
+            key("+",false) { controller.adjust(setting,by:1) }.frame(width:44)
+                .disabled(value == setting.spec.range.upperBound)
+                .accessibilityLabel("Increase "+setting.spec.title)
+        }.padding(.leading,7).frame(height:44)
+    }
+    private var model: some View {
+        ScrollView {
+            VStack(spacing:3) {
+                HStack(spacing:0) {
+                    key("Run sample",false) { controller.testModel() }
+                question(.sample)
+                    key(controller.history.useModel != false ? "AI · On" : "AI · Off") { controller.toggleModel() }
+                question(.live)
+                }.frame(height:44)
+                Text(controller.modelStatus).bold().lineLimit(1).minimumScaleFactor(0.65)
+                Text("Flourish checks Apple’s suggestions against your swipe. Sparkles mark the AI’s top accepted word. Adjust candidate words, previous words and After lift in Swipe settings.")
+                    .font(.caption).multilineTextAlignment(.center).padding(.horizontal,6)
+                Text("The sample uses a coffee swipe.")
+                    .font(.caption).multilineTextAlignment(.center).padding(6)
+            }
+        }
+    }
+    #endif
+    private var review: some View {
+        VStack(spacing:6) {
+            Text(controller.guess == controller.target ? "First choice matched" : "First choice")
+                .font(.subheadline)
+            Text(controller.guess.isEmpty ? "No match" : controller.suggestion(controller.guess))
+                .font(.title.bold()).lineLimit(1).minimumScaleFactor(0.6)
+            Text("Save this swipe as an example of “\(controller.suggestion(controller.target))”?")
+                .lineLimit(1).minimumScaleFactor(0.6)
+            HStack {
+                key("Redo") { controller.review(false) }
+                key("Save swipe",false) { controller.review(true) }
+            }.frame(maxHeight:56)
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
+    private func bottom(_ width:CGFloat) -> some View {
+        let picker = PunctuationPicker(controller.history.punctuation)
+        return HStack(spacing:0) {
+            key(controller.symbols ? "abc" : "123") { controller.toggleSymbols() }
+            Button {
+                confirm = false
+                controller.gear()
+            } label: {
+                Image(systemName:"ellipsis")
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Keyboard tools")
+            if controller.needsGlobe {
+                Button { controller.nextKeyboard() } label: {
+                    Image(systemName:"globe").frame(maxWidth:.infinity,maxHeight:.infinity)
+                        .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+                }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
+            }
+            key(controller.history.shortcutLabel) {
+                controller.shift = false
+                controller.type(controller.history.shortcutLabel)
+            }
+            key("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
+            PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
+                .frame(width:width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
+            key("↵") { controller.type("\n") }.accessibilityLabel("Return")
+        }
+    }
+    var body: some View {
+        GeometryReader { g in
+            let bar = controller.history.slots > 6 && controller.mode == .typing ? min(80,g.size.height*0.30) : min(40,g.size.height*0.16)
+            let h = (g.size.height-bar)/5
+            VStack(spacing:0) {
+                header.frame(height:bar)
+                switch controller.mode {
+                #if os(iOS)
+                case .tuning, .themes: settings
+                case .model: sampleScreen
+                #else
+                case .tuning: tuning
+                case .themes: themes
+                case .model: model
+                #endif
+                case .frequencies: FrequencyBrowser(controller:controller)
+                case .reports: ReportBrowser(controller:controller)
+                case .settings: settings
+                case .review: review
+                default:
+                    if controller.showsNumberRow {
+                        HStack(spacing:0) {
+                            ForEach(Array("1234567890"),id:\.self) { n in
+                                key(String(n),false) { controller.type(String(n)) }
+                            }
+                        }.frame(height:h)
+                    } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
+                        guesses.frame(height:h)
+                    } else if controller.mode != .typing {
+                        Text(controller.mode == .practice ? "Start at the ring and follow the line" :
+                                controller.note.isEmpty ? "2 to 24 letters  ·  Shift for capitals" : controller.note)
+                            .font(.callout).frame(height:h)
+                    }
+                    if let page = controller.symbolPage, controller.mode == .typing {
+                        symbolGrid(page,size:CGSize(width:g.size.width,height:3*h))
+                    } else {
+                        grid(CGSize(width:g.size.width,height:(controller.mode == .typing && !controller.showsNumberRow ? 4 : 3)*h))
+                    }
+                    if controller.mode == .typing {
+                        bottom(g.size.width).frame(height:h)
+                    } else if controller.mode == .practice {
+                        key("Skip word",false) { controller.skip() }.frame(height:h)
+                    } else {
+                        key("Cancel") { controller.close() }.frame(height:h)
+                    }
+                }
+            }
+        }.foregroundStyle(ink)
+        .background(controller.palette.base)
+        .allowsHitTesting(help == nil).accessibilityHidden(help != nil)
+        .overlay {
+            if let item = help {
+                VStack(spacing:0) {
+                    HStack {
+                        Button("Back") { help = nil }.buttonStyle(.plain)
+                            .padding(.horizontal,12).frame(height:40)
+                            .background(accents,in:RoundedRectangle(cornerRadius:9))
+                        Text(item.title).font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                    }.padding(5)
+                    ScrollView {
+                        Text(item.detail).font(.callout).fixedSize(horizontal:false,vertical:true)
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .foregroundStyle(ink).background(controller.palette.base)
+            }
+        }
+    }
+}
+
+// Keep suggestions out of the scroll-edge blur applied to scrollable content
+// near the system keyboard accessory bar. Page through the same candidates.
+@MainActor private struct SuggestionStrip: View {
+    @ObservedObject var controller: KeyboardSession
+    let ink: Color
+    let items:[KeyboardSession.BarItem]
+    let first: Color
+    let alternative: Color
+    @State private var page = 0
+    @GestureState private var tracking = false
+    @State private var touch:SuggestionTouch?
+    @State private var pressing:KeyboardSession.BarItem?
+
+    private var lastPage: Int { max(0,(items.count-1)/controller.history.slots) }
+    private func move(_ delta:Int) {
+        page = min(lastPage,max(0,page+delta))
+    }
+    var body: some View {
+        let words = Array(items.dropFirst(page*controller.history.slots).prefix(controller.history.slots))
+        suggestionRows(words) { index,item in
+                SuggestionLabel(word:item.label,preferred:item.sparkles)
+                        .font(.system(size:15,weight:.semibold,design:.rounded))
+                        .foregroundStyle(ink)
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                        .padding(.horizontal,2)
+                        .frame(maxWidth:.infinity,maxHeight:.infinity)
+                        .background(page == 0 && index == 0 ? first : alternative,
+                                    in:RoundedRectangle(cornerRadius:9))
+                        .overlay {
+                            if pressing == item {
+                                HoldFeedback(ink:ink, duration:SuggestionTouch.hold)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
+                        .padding(1).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance:0)
+                            .updating($tracking) { _,active,_ in active = true }
+                            .onChanged { value in
+                                if touch == nil {
+                                    touch = SuggestionTouch(start:value.time)
+                                    pressing = item
+                                }
+                                touch?.track(value.translation)
+                                if touch?.moved == true { pressing = nil }
+                            }
+                            .onEnded { value in
+                                defer { touch = nil; pressing = nil }
+                                guard let touch else { return }
+                                switch touch.release(value.translation,at:value.time) {
+                                case .tap: controller.selectBarItem(item)
+                                case .forget: controller.requestForget(item)
+                                case .page(let delta): move(delta)
+                                case .cancel: break
+                                }
+                            })
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { controller.selectBarItem(item) }
+                        .accessibilityAction(named:Text("Forget word")) { controller.requestForget(item) }
+        }
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
+        .contentShape(Rectangle())
+        .onChange(of:tracking) { _,active in
+            if !active { touch = nil; pressing = nil }
+        }
+        .task(id:touch?.start) {
+            guard let start = touch?.start, let item = pressing else { return }
+            do { try await Task.sleep(for:.seconds(SuggestionTouch.hold)) } catch { return }
+            guard !Task.isCancelled, tracking, touch?.start == start, pressing == item else { return }
+            touch = nil
+            pressing = nil
+            controller.requestForget(item)
+        }
+        .accessibilityElement(children:.contain)
+        .accessibilityScrollAction { direction in
+            switch direction {
+            case .leading: move(-1)
+            case .trailing: move(1)
+            default: break
+            }
+        }
+        .overlay(alignment:.bottom) {
+            if lastPage > 0 {
+                HStack(spacing:4) {
+                    ForEach(max(0,min(page-4,lastPage-8))...min(lastPage,max(page+4,8)),id:\.self) { i in
+                        Capsule().fill(ink.opacity(i == page ? 0.8 : 0.25))
+                            .frame(width:i == page ? 9 : 4,height:3)
+                    }
+                }.padding(.bottom,2).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+private struct HoldFeedback:View {
+    let ink:Color
+    let duration:Double
+    @State private var filling = false
+    var body:some View {
+        let tile = RoundedRectangle(cornerRadius:9)
+        tile.fill(ink.opacity(0.14))
+            .overlay(tile.strokeBorder(ink.opacity(0.7),lineWidth:1.5))
+            .overlay(alignment:.bottom) {
+                Capsule().fill(ink)
+                    .scaleEffect(x:filling ? 1 : 0,y:1,anchor:.leading)
+                    .frame(height:3).padding(.horizontal,6).padding(.bottom,3)
+            }
+            .onAppear { withAnimation(.linear(duration:duration)) { filling = true } }
+    }
+}
+
+private struct PunctuationKey:View {
+    let palette:Palette
+    let picker:PunctuationPicker
+    let send:(String)->Void
+    #if os(macOS)
+    @GestureState private var location:CGPoint?
+    #endif
+    var body:some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            VStack(spacing:0) {
+                Text(verbatim:picker.hint).font(.system(size:12,weight:.semibold))
+                Text(".").font(.system(size:21,weight:.bold)).frame(height:15)
+            }.frame(width:w-4,height:h-4)
+            .background(palette.accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+            .contentShape(Rectangle())
+            #if os(iOS)
+            .overlay { PunctuationTouch(picker:picker,palette:palette,send:send) }
+            #else
+            .overlay(alignment:.bottomLeading) {
+                if let location {
+                    HStack(spacing:0) {
+                        ForEach(picker.options.indices,id:\.self) { i in
+                            Text(verbatim:picker.options[i]).font(.system(size:23,weight:.medium))
+                                .padding(.top,9).frame(width:w,height:2.35*h,alignment:.top)
+                                .background(picker.index(location,in:g.size) == i ? palette.accents : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                        }
+                    }.padding(3).background(palette.letters,in:RoundedRectangle(cornerRadius:14))
+                        .offset(x:-CGFloat(picker.tap)*w-3,y:0).allowsHitTesting(false)
+                }
+            }
+            .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+                .updating($location) { value,state,_ in state = value.location }
+                .onEnded { value in
+                    if let i = picker.index(value.location,in:g.size) { send(picker.options[i]) }
+                })
+            #endif
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel("Period").accessibilityAddTraits(.isButton)
+            .accessibilityAction { send(".") }
+            .accessibilityActions {
+                ForEach(picker.options,id:\.self) { option in Button(option) { send(option) } }
+            }
+        }
+    }
+}
+
+#if os(iOS)
+import UIKit
+
+// Keep the labels laid out between presses. Touch down only reveals the panel.
+private struct PunctuationTouch:UIViewRepresentable {
+    let picker:PunctuationPicker
+    let palette:Palette
+    let send:(String)->Void
+    func makeUIView(context:Context) -> Pad { Pad() }
+    func updateUIView(_ pad:Pad,context:Context) {
+        pad.send = send
+        pad.configure(picker,palette)
+    }
+    static func dismantleUIView(_ pad:Pad,coordinator:()) { pad.detach() }
+
+    final class Pad:UIView {
+        private var picker = PunctuationPicker()
+        private var theme:Int?
+        private let popup = UIView()
+        private let highlight = UIView()
+        private var labels = [UILabel]()
+        var send:((String)->Void)?
+        func configure(_ next:PunctuationPicker,_ palette:Palette) {
+            guard next != picker || theme != palette.id else { return }
+            picker = next
+            theme = palette.id
+            popup.isHidden = true
+            popup.isUserInteractionEnabled = false
+            popup.accessibilityElementsHidden = true
+            popup.backgroundColor = UIColor(palette.letters)
+            popup.layer.cornerRadius = 14
+            popup.layer.borderWidth = 1
+            popup.layer.borderColor = UIColor(palette.ink).withAlphaComponent(0.25).cgColor
+            highlight.layer.cornerRadius = 10
+            highlight.backgroundColor = UIColor(palette.accents)
+            popup.addSubview(highlight)
+            labels.forEach { $0.removeFromSuperview() }
+            labels = picker.options.map { mark in
+                let label = UILabel()
+                label.text = mark
+                label.textAlignment = .center
+                label.textColor = UIColor(palette.ink)
+                label.font = .systemFont(ofSize:25,weight:.semibold)
+                popup.addSubview(label)
+                return label
+            }
+            setNeedsLayout()
+        }
+        func detach() { popup.isHidden = true; popup.removeFromSuperview() }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            // Present inside the keyboard above the adjacent letter keys.
+            var node:UIResponder? = next
+            while let current = node, !(current is UIInputViewController) { node = current.next }
+            let host = (node as? UIInputViewController)?.view ?? self
+            host.addSubview(popup)
+            setNeedsLayout()
+        }
+        private func positionPanel() {
+            guard let host = popup.superview else { return }
+            let w = bounds.width, h = bounds.height
+            popup.frame = convert(CGRect(x:-CGFloat(picker.tap)*w-3,y:-1.35*h-3,
+                                         width:CGFloat(labels.count)*w+6,height:2.35*h+6),to:host)
+            for (i,label) in labels.enumerated() {
+                label.frame = CGRect(x:3+CGFloat(i)*w,y:4,width:w,height:min(44,h))
+            }
+        }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            positionPanel()
+        }
+        private func track(_ point:CGPoint) {
+            let index = picker.index(point,in:bounds.size)
+            highlight.isHidden = index == nil
+            if let index {
+                highlight.frame = CGRect(x:3+CGFloat(index)*bounds.width,y:3,width:bounds.width,height:popup.bounds.height-6)
+            }
+        }
+        override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {
+            guard let touch = touches.first else { return }
+            UIView.performWithoutAnimation {
+                positionPanel()
+                track(touch.location(in:self))
+                popup.superview?.bringSubviewToFront(popup)
+                popup.isHidden = false
+            }
+        }
+        override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?) {
+            if let touch = touches.first { track(touch.location(in:self)) }
+        }
+        override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?) {
+            guard !popup.isHidden else { return }
+            popup.isHidden = true
+            if let touch = touches.first, let i = picker.index(touch.location(in:self),in:bounds.size) {
+                send?(picker.options[i])
+            }
+        }
+        override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?) { popup.isHidden = true }
+    }
+}
+#endif
+
+private struct ScanProgress:View {
+    let color:Color
+    let seconds:Double
+    @State private var running = false
+    var body:some View {
+        Capsule().fill(color)
+            .scaleEffect(x:running ? 0 : 1,y:1,anchor:.leading)
+            .onAppear { withAnimation(.linear(duration:seconds)) { running = true } }
+    }
+}
+
+@MainActor private struct DeleteKey:View {
+    @ObservedObject var controller:KeyboardSession
+    @GestureState private var delta = CGSize.zero
+    @GestureState private var tracking = false
+    @State private var moved = false
+    private var enabled:Bool { controller.mode == .typing && controller.history.swipeDeleteEnabled }
+    var body:some View {
+        let armed = controller.wordDrag(delta)
+        HStack(spacing:2) {
+            if enabled { Image(systemName:"arrow.left").font(.system(size:11,weight:.bold)) }
+            Image(systemName:"delete.left").font(.system(size:19,weight:.medium))
+        }.foregroundStyle(armed ? controller.palette.base : controller.palette.ink)
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
+        .background(armed ? controller.palette.ink : controller.palette.accents,in:RoundedRectangle(cornerRadius:9))
+        .padding(2).contentShape(Rectangle())
+        .overlay(alignment:.topTrailing) {
+            if armed {
+                Text("Delete word").font(.caption.bold()).fixedSize().padding(8)
+                    .foregroundStyle(controller.palette.base)
+                    .background(controller.palette.ink,in:Capsule())
+                    .offset(y:-34).allowsHitTesting(false)
+            }
+        }
+        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+            .updating($tracking) { _,state,_ in state = true }
+            .updating($delta) { value,state,_ in state = value.translation }
+            .onChanged { value in
+                if hypot(value.translation.width,value.translation.height) >= 18 { moved = true }
+            }
+            .onEnded { value in
+                controller.releaseDelete(value.translation,moved:moved)
+                moved = false
+            })
+        .onChange(of:tracking) { _,active in if !active { moved = false } }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Delete").accessibilityAddTraits(.isButton)
+        .accessibilityAction { controller.erase() }
+        .accessibilityActions {
+            if enabled { Button("Delete word") { controller.eraseWord() } }
+        }
+    }
+}
+
+
+private struct FrequencyBrowser:View {
+    @ObservedObject var controller:KeyboardSession
+    private var history:History { controller.history }
+    private var palette:Palette { controller.palette }
+    @State private var group = History.FrequencyGroup.words
+    @State private var query = ""
+    @State private var editing = false
+    @State private var failed = false
+
+    private func tab(_ kind:History.FrequencyGroup,count:Int) -> some View {
+        let selected = group == kind
+        return Button { group = kind } label: {
+            VStack(spacing:0) {
+                Text(kind.rawValue).font(.system(size:14,weight:.semibold))
+                Text(String(count)).font(.caption).monospacedDigit()
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(selected ? palette.letters : palette.base,in:RoundedRectangle(cornerRadius:9))
+            .overlay(alignment:.bottom) {
+                if selected { Capsule().fill(palette.ink).frame(width:26,height:2).padding(.bottom,2) }
+            }
+            .contentShape(Rectangle())
+        }.accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // A keyboard extension cannot rely on another keyboard to enter its search.
+    // Keep every search key local to this view, away from the document proxy.
+    private var searchKeys:some View {
+        VStack(spacing:3) {
+            ForEach(["qwertyuiop","asdfghjkl'","zxcvbnm ⌫"],id:\.self) { row in
+                HStack(spacing:3) {
+                    ForEach(Array(row),id:\.self) { c in
+                        Button {
+                            if c == "⌫" { if !query.isEmpty { query.removeLast() } }
+                            else if query.count < 49 { query.append(c) }
+                        } label: {
+                            Text(verbatim:c == " " ? "␣" : String(c))
+                                .font(.system(size:17,weight:.medium,design:.rounded))
+                                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                                .background(c == "⌫" || c == " " ? palette.accents : palette.letters,
+                                            in:RoundedRectangle(cornerRadius:7))
+                        }.accessibilityLabel(c == " " ? "Space" : c == "⌫" ? "Delete" : String(c))
+                    }
+                }
+            }
+        }
+    }
+
+    private func update(_ row:History.Frequency,restore:Bool) {
+        failed = !controller.changeWord(row.id,restore:restore)
+    }
+    private func chartRow(_ row:History.Frequency,peak:Int) -> some View {
+        HStack(spacing:8) {
+            Text(verbatim:group == .recent ? controller.suggestion(row.id) : row.label).lineLimit(2).minimumScaleFactor(0.8)
+            Spacer(minLength:2)
+            if group == .hidden {
+                Button("Unhide") { update(row,restore:true) }
+                    .font(.subheadline.bold()).padding(.horizontal,10).frame(height:36)
+                    .background(palette.accents,in:RoundedRectangle(cornerRadius:7))
+                    .accessibilityLabel("Unhide "+row.label)
+            } else {
+                Text(row.displayCount).fontWeight(.bold).monospacedDigit()
+                #if os(macOS)
+                if group != .pairs {
+                    Button("Delete",role:.destructive) { update(row,restore:false) }
+                        .foregroundStyle(.white).padding(6).background(.red,in:RoundedRectangle(cornerRadius:6))
+                }
+                #endif
+            }
+        }
+        .font(.callout).padding(.horizontal,10).frame(minHeight:42)
+        .background {
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius:7).fill(palette.trail.opacity(0.32))
+                    .frame(width:g.size.width*CGFloat(row.count)/CGFloat(max(1,peak)))
+            }
+        }
+        .background(palette.letters,in:RoundedRectangle(cornerRadius:7))
+        .accessibilityElement(children:.contain)
+        .swipeActions(edge:.trailing,allowsFullSwipe:false) {
+            if group == .custom || group == .words || group == .recent {
+                Button(role:.destructive) { update(row,restore:false) } label: {
+                    Label("Delete",systemImage:"trash")
+                }.tint(.red)
+            }
+        }
+    }
+
+    var body:some View {
+        let custom = controller.customWords
+        let rows = history.frequencies(group,matching:query,custom:custom)
+        let peak = group == .recent ? (rows.map(\.count).max() ?? 1) : (rows.first?.count ?? 1)
+        return VStack(spacing:4) {
+            HStack(spacing:4) {
+                tab(.words,count:history.counts.count)
+                tab(.pairs,count:history.pairs.count)
+                tab(.custom,count:custom.count)
+                tab(.recent,count:history.recentAdditions?.count ?? 0)
+                tab(.hidden,count:history.hidden?.count ?? 0)
+                Button { editing.toggle() } label: {
+                    Image(systemName:editing ? "keyboard.chevron.compact.down" : "magnifyingglass")
+                        .frame(width:42,height:36).background(palette.accents,in:RoundedRectangle(cornerRadius:9))
+                }.accessibilityLabel(editing ? "Hide search keys" : "Search frequencies")
+            }.frame(height:36)
+            if editing || !query.isEmpty {
+                HStack(spacing:4) {
+                    Button { editing = true } label: {
+                        Text(verbatim:query.isEmpty ? "Search words or pairs" : query)
+                            .lineLimit(1).truncationMode(.head)
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,8)
+                            .contentShape(Rectangle())
+                    }
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName:"xmark.circle.fill").frame(width:32,height:34)
+                        }.accessibilityLabel("Clear search")
+                    }
+                    if editing {
+                        Button("Show "+String(rows.count)) { editing = false }
+                            .fontWeight(.semibold).padding(.horizontal,10).frame(height:34)
+                            .background(palette.accents,in:RoundedRectangle(cornerRadius:8))
+                    } else { Text(String(rows.count)+" found").padding(.trailing,8) }
+                }.font(.subheadline).frame(height:34).background(palette.letters,in:RoundedRectangle(cornerRadius:8))
+            }
+            if failed { Text("Couldn’t save. Try again.").font(.caption) }
+            if editing {
+                searchKeys
+            } else if rows.isEmpty {
+                Text(!query.isEmpty ? "No matches" : group == .hidden ? "No hidden words" :
+                    group == .recent ? "Newly learned and added words will appear here." :
+                    group == .custom ? "No custom words yet" : history.paused ? "Learning is paused" :
+                    (group == .pairs ? "No word pairs learned yet" : "No words learned yet"))
+                    .font(.callout).frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else {
+                #if os(iOS)
+                if group == .recent {
+                    Text("Last 10 additions · Newest first · Swipe left to delete")
+                        .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                } else if group == .words || group == .custom {
+                    Text("Swipe left to delete learning and hide a word.")
+                        .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                #endif
+                List(rows) { row in
+                    chartRow(row,peak:peak)
+                        .listRowInsets(EdgeInsets(top:1,leading:0,bottom:2,trailing:0))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain).scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight,42)
+                .id(group.rawValue+":"+query)
+            }
+        }.buttonStyle(.plain).padding(.horizontal,6).padding(.bottom,4)
+    }
+}
+
+private struct ReportBrowser:View {
+    @ObservedObject var controller:KeyboardSession
+    @State private var index = 0
+    @State private var destination:UUID?
+    @State private var failed = false
+    var body:some View {
+        VStack(spacing:4) {
+            if controller.reportStorageError {
+                Text("Couldn’t access saved reports. Reopen the keyboard to retry.").font(.caption)
+            }
+            if controller.recording && controller.reports.indices.contains(index) {
+                let entry = controller.reports[index]
+                if let destination {
+                    Text("Insert this report, including private text, into the current app? That app can read it immediately.")
+                        .font(.callout.bold()).multilineTextAlignment(.center)
+                    HStack {
+                        Button("Cancel") { self.destination = nil }
+                        Button("Confirm insert") {
+                            failed = !controller.insertReport(entry.id,into:destination)
+                            self.destination = nil
+                        }
+                    }.buttonStyle(.bordered).tint(controller.palette.ink)
+                } else {
+                    HStack {
+                        Button("Newer") { index -= 1 }.disabled(index == 0)
+                        Spacer()
+                        Text("\(index+1) of \(controller.reports.count)").monospacedDigit()
+                        Spacer()
+                        Button("Older") { index += 1 }.disabled(index+1 >= controller.reports.count)
+                    }.frame(height:36)
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:14) {
+                            ForEach(entry.sections) { section in
+                                VStack(alignment:.leading,spacing:9) {
+                                    Text(verbatim:section.title).font(.headline)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ForEach(section.fields.indices,id:\.self) { i in
+                                        let field = section.fields[i]
+                                        VStack(alignment:.leading,spacing:2) {
+                                            Text(verbatim:field.label).font(.caption.bold()).opacity(0.82)
+                                            Text(verbatim:field.value).font(.callout)
+                                                .fixedSize(horizontal:false,vertical:true)
+                                        }.accessibilityElement(children:.combine)
+                                    }
+                                }.frame(maxWidth:.infinity,alignment:.leading)
+                            }
+                        }.padding(10)
+                    }.id(entry.id).background(controller.palette.letters,in:RoundedRectangle(cornerRadius:10))
+                    if failed { Text("Select an insertion point and try again.").font(.caption) }
+                    HStack {
+                        Button("Clear all") { controller.clearReports() }
+                        Spacer()
+                        Button("Insert report…") {
+                            destination = controller.reportField
+                            failed = destination == nil
+                        }
+                    }.frame(height:40)
+                }
+            } else {
+                Text(controller.recording ? "Recording is on. Swipe a word and lift to create a report. Tapping letters doesn’t create one." : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
+                    .multilineTextAlignment(.center)
+            }
+        }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)
+    }
+}

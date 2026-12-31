@@ -1,0 +1,1540 @@
+import CoreGraphics
+import Foundation
+
+@MainActor final class Mock: Document {
+    var beforeCursor = ""
+    var afterCursor = ""
+    var documentID = UUID()
+    var selected = false
+    var allowsWordSpacing = true
+    var delayInsert = false
+    var pending = ""
+    func insert(_ text:String) {
+        if delayInsert { pending += text } else { beforeCursor += text }
+    }
+    func flushInsert() { beforeCursor += pending; pending = "" }
+    func delete() { if !beforeCursor.isEmpty { beforeCursor.removeLast() } }
+    func nextKeyboard() {}
+}
+
+@main struct Suite {
+    @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
+        let local = ["a","b","c","d","e","f","g","h","i","j"]
+        precondition(SwipePrompt.make("word",scored(local),6).contains("Already visible: a, b, c."))
+        precondition(!SwipePrompt.make("word",scored(local),6,sample:true).contains("Already visible:"))
+        for n in 2...10 {
+            let left = (n+1)/2
+            let split = SuggestionSplit(local:local,ai:["a","b","c","j","i","h","g","f"],slots:n)
+            precondition(split.words.prefix(left) == local.prefix(left))
+            precondition(split.words[left] == split.pick && Set(split.words).count == local.count)
+        }
+        let mixed = SuggestionSplit(local:local,ai:["a","b","x","x","j","y"],slots:6)
+        precondition(mixed.words.prefix(6) == ["a","b","c","x","j","y"] && mixed.pick == "x")
+        let duplicate = SuggestionSplit(local:local,ai:["b","a","c"],slots:6)
+        precondition(duplicate.pick == nil && duplicate.words == local)
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        let path = Recognizer.path("good")
+        k.modelRunner = { _,_,_,_,_ in ("good, god, guild, gold, gild","") }
+        d.beforeCursor = "very "
+        k.swipe(path)
+        let first = k.choices.prefix(3)
+        try await Task.sleep(for:.milliseconds(80))
+        precondition(k.choices.prefix(3) == first && k.choices[3...5] == ["guild","gold","gild"])
+        precondition(k.barItems[3].sparkles && k.modelPick == "guild" && d.beforeCursor == "very good ")
+        k.erase()
+        k.tapRunner = { _,_,_,_ in ("co, coffee, coexample, comore, colast","") }
+        k.type("c")
+        k.type("o")
+        let tapped = k.barItems.prefix(3)
+        try await Task.sleep(for:.milliseconds(80))
+        precondition(k.barItems.prefix(3) == tapped && k.barItems[3].sparkles && k.barItems[0].label == "co")
+        precondition(k.barItems.filter(\.sparkles).count == 1)
+        k.close()
+        d.beforeCursor = "very "
+        k.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(125))
+        precondition(k.liveGuesses.prefix(3) == first && k.liveModelPick == "guild")
+        k.close()
+        print("Immediate tap and swipe alternatives, local prefix, unique picks, odd counts and paging passed")
+    }
+
+    static func scored(_ words:[String]) -> [SwipeMatch] {
+        words.enumerated().map { SwipeMatch(word:$0.element,cost:Double($0.offset)*0.1,best:0) }
+    }
+    static func testReportSections() throws {
+        let words = ["names","name","newness","nannie's","necks","makes","makers","maker's","naked","named"]
+        var report = SwipeReport(context:"Can you come up with clearer",local:words,inserted:"names ",
+            order:Array(words.prefix(6)),selection:"Held · names",pageSize:6)
+        report.status = "AI off"
+        precondition(report.sections.count == 3 && report.text.contains("Words sent to on-device AI: None"))
+        precondition(report.text.contains("AI response time: No request"))
+        report.recordRequest(report.context,scored(words),6)
+        report.started = .now
+        precondition(report.text.contains("AI response time: Pending"))
+        report.finish("Model guardrail triggered",ms:261)
+        precondition(report.text.hasPrefix("Flourish swipe report") && report.text.contains("Non-AI predictions"))
+        precondition(report.sections.map(\.title) == ["1. Before AI","2. AI processing","3. Result","Technical details"])
+        for field in ["AI status: Model guardrail triggered","AI response time: 261 ms","AI’s predictions: No reply",
+                      "AI predictions kept: None","AI predictions discarded: None","Word inserted: names",
+                      "How you selected it: Held · names","Words sent to on-device AI: "+scored(words).map(\.label).joined(separator:", ")] {
+            precondition(report.text.contains(field))
+        }
+        report.recordRequest(report.context,scored(["name","names"]),6)
+        precondition(report.text.contains("Words sent to on-device AI: name 100, names 90\n"))
+        let data = try JSONEncoder().encode(report)
+        var old = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+        old["sent"] = nil
+        old["instructions"] = nil
+        old["prompt"] = "Text so far: hello ___\nSwipe candidates: name, names"
+        let legacy = try JSONDecoder().decode(SwipeReport.self,from:JSONSerialization.data(withJSONObject:old))
+        precondition(legacy.text.contains("Words sent to on-device AI: name, names\n"))
+        print("Report sections, skipped AI, guardrail, exact sent order and legacy reports passed")
+    }
+    @MainActor static func testCapacity(_ file:URL) throws {
+        let store = LocalStore(file:file)
+        var full = History()
+        full.record("milk",after:"")
+        full.record("tea",after:"milk")
+        try store.save(full)
+        full = try store.load()
+        precondition(full.counts["milk"] == 1 && full.pairs["milk tea"] == 1)
+        for i in 2..<10000 { full.counts["word"+String(i)] = 3 }
+        for i in 1..<25000 { full.pairs["milk word"+String(i)] = 2 }
+        full.record("milk",after:"")
+        full.record("tea",after:"milk")
+        store.saveLater(full) { _ in }
+        full = try store.load()
+        precondition(full.counts.count == 10000 && full.pairs.count == 25000)
+        full.record("coffee",after:"milk")
+        precondition(full.counts.count == 10000 && full.pairs.count == 25000)
+        precondition(full.counts["coffee"] == 1 && full.pairs["milk coffee"] == 1)
+        store.saveLater(full) { _ in }
+        full.forget("coffee")
+        try store.save(full)
+        let forgotten = try store.load()
+        precondition(forgotten.counts["coffee"] == nil && forgotten.pairs["milk coffee"] == nil)
+        store.saveLater(full) { _ in }
+        try store.erase()
+        let erased = try store.load()
+        precondition(erased.counts.isEmpty && erased.pairs.isEmpty)
+        print("10,000 words, 25,000 pairs, replacement, queued save, Forget and Erase passed")
+    }
+    @MainActor static func testForget(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let store = LocalStore(file:file)
+        var h = History()
+        h.useModel = false
+        precondition(h.add("Zelviox"))
+        h.record("word",after:"")
+        h.accept("zelviox",after:"word",trace:Recognizer.path("zelviox"))
+        h.record("word",after:"zelviox")
+        h.record("word",after:"word")
+        h.rejections["zelviox"] = Recognizer.path("word")
+        try store.save(h)
+        let k = KeyboardSession(document:d,store:store,model:engine)
+        for c in "zelvio" { k.type(String(c)) }
+        let item = k.barItems.first { $0.label == "Zelviox" }!
+        k.requestForget(item)
+        k.cancelForget()
+        precondition(k.history.names["zelviox"] != nil && d.beforeCursor == "zelvio")
+        k.requestForget(item)
+        k.confirmForget()
+        let saved = try store.load()
+        precondition(saved.names["zelviox"] == nil && saved.counts["zelviox"] == nil && saved.shapes["zelviox"] == nil)
+        precondition(saved.rejections["zelviox"] == nil && saved.recent.isEmpty && saved.pairs == ["word word":1])
+        precondition(saved.counts["word"] == 3 && !k.barItems.contains(item) && d.beforeCursor == "zelvio")
+        precondition(!engine.predictions(prefix:"zelvio",previous:"",history:saved).contains("zelviox"))
+        k.close()
+        d.beforeCursor = ""
+        for c in "typozz" { k.type(String(c)) }
+        k.requestForget(k.barItems[0])
+        k.confirmForget()
+        k.type(" ")
+        precondition(k.history.counts["typozz"] == nil && d.beforeCursor == "typozz ")
+        k.close()
+        d.beforeCursor = "very "
+        k.swipe(Recognizer.path("good"))
+        k.requestForget(k.barItems[0])
+        k.confirmForget()
+        precondition(d.beforeCursor == "very good " && !k.barItems.contains { $0.candidate == "good" })
+        k.choose("god")
+        precondition(d.beforeCursor == "very god " && k.history.rejections["good"] == nil)
+        precondition(k.history.isHidden("good"))
+        precondition(!engine.rank(Recognizer.path("good"),history:k.history,previous:"very").contains("good"))
+        precondition(k.changeWord("good",restore:true))
+        k.close()
+        d.beforeCursor = "very "
+        k.swipe(Recognizer.path("good"))
+        k.requestForget(k.barItems[0])
+        k.confirmForget()
+        k.type("a")
+        precondition(k.history.counts["good"] == nil && d.beforeCursor == "very good a")
+        print("Forget confirmation, cancellation, persistence, literal and swipe guards passed")
+    }
+    @MainActor static func testHiddenWords(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let store = LocalStore(file:file)
+        var h = History()
+        precondition(h.add("CustomQ") && h.add("Coffee"))
+        h.record("tea",after:"")
+        h.record("customz",after:"tea")
+        h.record("customz",after:"")
+        h.record("coffee",after:"tea")
+        let custom = h.customWords(dictionary:engine.dictionary)
+        precondition(custom == ["customz","customq","coffee"])
+        let chart = h.frequencies(.custom,matching:"CUST",custom:custom)
+        precondition(chart.map(\.label) == ["customz","CustomQ"] && chart.map(\.count) == [2,0])
+        try store.save(h)
+        let k = KeyboardSession(document:d,store:store,model:engine)
+        precondition(k.changeWord("Coffee",restore:false))
+        precondition(k.changeWord("customz",restore:false))
+        var hidden = try store.load()
+        precondition(hidden.pairs.isEmpty && hidden.names["coffee"] == nil && hidden.counts["customz"] == nil)
+        precondition(hidden.frequencies(.hidden,matching:"").map(\.id) == ["coffee","customz"])
+        precondition(!engine.predictions(prefix:"coff",previous:"",history:hidden).contains("coffee"))
+        let picks = SwipePicks.check("coffee",candidates:["code"],trace:Recognizer.path("coffee"),history:hidden)
+        precondition(picks.accepted.isEmpty && picks.rejected == ["coffee (hidden)"])
+        k.tapRunner = { _,_,_,_ in ("coffee, coffin, coffeemaker","") }
+        for c in "coff" { k.type(String(c)) }
+        try await Task.sleep(for:.milliseconds(320))
+        precondition(!k.choices.contains("coffee") && k.modelPick == "coffin" && k.choices.contains("coffeemaker"))
+        k.close()
+        d.beforeCursor = "coffee"
+        k.refresh()
+        k.type(" ")
+        precondition(k.history.isHidden("coffee"))
+        k.toggleLearning()
+        for c in "coffee " { k.type(String(c)) }
+        precondition(k.history.isHidden("coffee"))
+        k.toggleLearning()
+        for c in "coffee " { k.type(String(c)) }
+        precondition(!k.history.isHidden("coffee") && k.history.counts["coffee"] == 1)
+        for end in ["literal","punctuation","swipe"] {
+            precondition(k.changeWord("coffee",restore:false))
+            k.close()
+            d.beforeCursor = ""
+            for c in "coffee" { k.type(String(c)) }
+            precondition(k.history.isHidden("coffee") && k.barItems.first?.label == "coffee")
+            if end == "literal" { k.selectBarItem(k.barItems[0]) }
+            else if end == "swipe" { k.swipe(Recognizer.path("good")) }
+            else { k.type("!") }
+            precondition(!k.history.isHidden("coffee") && k.history.counts["coffee"] == 1)
+        }
+        hidden.paused = true
+        precondition(hidden.add("CoFfee") && !hidden.isHidden("coffee"))
+        hidden.eraseLearning()
+        precondition(hidden.hidden == nil)
+        print("Custom chart, deletion, hidden local and AI picks, retyping and restoration passed")
+    }
+    @MainActor static func testSwipeEndings(_ folder:URL) throws {
+        for method in ["cursor","deleteSpace","acceptSpace","undo","suggestion","unrelated","paused"] {
+            let d = Mock()
+            let store = LocalStore(file:folder.appendingPathComponent(method))
+            let engine = Recognizer(method == "suggestion" ? "ellipse 20\nellipses 1" : "ellipse 20")
+            let k = KeyboardSession(document:d,store:store,model:engine)
+            k.toggleModel()
+            d.beforeCursor = "long words "
+            k.swipe(Recognizer.path("ellipse"))
+            precondition(d.beforeCursor == "long words ellipse ")
+            switch method {
+            case "suggestion":
+                k.choose("ellipses")
+            case "undo":
+                k.erase()
+                for letter in "ellipses?" { k.type(String(letter)) }
+            case "deleteSpace", "acceptSpace":
+                if method == "acceptSpace" { k.type(" ") } else { k.choose("ellipse") }
+                k.erase()
+                k.type("s")
+                k.type("?")
+            default:
+                if method == "paused" { k.toggleLearning() }
+                if method == "unrelated" { d.documentID = UUID() }
+                d.beforeCursor.removeLast()
+                d.afterCursor = " "
+                k.refresh()
+                k.type("s")
+                k.type("?")
+            }
+            let learn = method != "unrelated" && method != "paused"
+            precondition(k.history.counts["ellipses"] == (learn ? 1 : nil),method)
+            k.close()
+            let next = KeyboardSession(document:d,store:store,model:engine)
+            d.beforeCursor = "different text "
+            d.afterCursor = ""
+            for letter in "ellipse" { next.type(String(letter)) }
+            precondition(next.choices.contains("ellipses") == learn,method)
+        }
+        print("Swipe ending edits, undo, suggestion, privacy and tap recall passed")
+    }
+
+    @MainActor static func testRecentAdditions(_ engine:Recognizer,_ file:URL) throws {
+        let d = Mock()
+        let store = LocalStore(file:file)
+        let k = KeyboardSession(document:d,store:store,model:engine)
+        k.toggleModel()
+        for c in "Martin's coffee Martin’s " { k.type(String(c)) }
+        precondition(k.history.counts["martin's"] == 2)
+        precondition(k.history.recentAdditions == ["coffee","martin's"])
+        precondition(k.suggestion("martin's") == "Martin's")
+        for c in "Martin’" { k.type(String(c)) }
+        precondition(k.choices.contains("martin's"))
+        k.choose("martin's")
+        precondition(k.history.frequencies(.recent,matching:"N’").first?.count == 3)
+        var h = try store.load()
+        precondition(h.recentAdditions == ["coffee","martin's"])
+        h.accept("tea",after:"",trace:Recognizer.path("tea"))
+        precondition(h.add("O’Brien") && h.add("Martin’s"))
+        precondition(!h.add("abc'") && !h.add("'abc") && !h.add("a''b"))
+        precondition(h.frequencies(.recent,matching:"").map(\.label) == ["O’Brien","tea","coffee","Martin’s"])
+        h.paused = true
+        h.record("paused",after:"")
+        precondition(h.recentAdditions?.first == "o'brien")
+        h.paused = false
+        let words = ["one","two","three","four","five","six","seven","eight","nine","ten","eleven"]
+        for word in words { h.record(word,after:"") }
+        h.record("one",after:"")
+        precondition(h.recentAdditions == Array(words.suffix(10).reversed()))
+        h.forget("ten")
+        precondition(h.frequencies(.recent,matching:"ten").isEmpty)
+        precondition(h.add("Ten") && h.recentAdditions?.first == "ten")
+        h.eraseLearning()
+        precondition(h.frequencies(.recent,matching:"").isEmpty)
+        let scratch = Mock()
+        let session = KeyboardSession(document:scratch,store:.playground,model:engine)
+        session.toggleModel()
+        session.mode = .add
+        for c in "Martin’s" { session.type(String(c)) }
+        session.addName()
+        precondition(session.history.names["martin's"] == "Martin’s")
+        session.close()
+        session.swipe(Recognizer.path("martin"))
+        precondition(scratch.beforeCursor.lowercased() == "martin ")
+        for c in "'s " { session.type(String(c)) }
+        precondition(session.history.counts["martin's"] == 1)
+        print("Recent additions, first-use order, case, apostrophes, persistence, deletion and reset passed")
+    }
+    @MainActor static func testWordLearning(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let store = LocalStore(file:file)
+        let k = KeyboardSession(document:d,store:store,model:engine)
+        k.toggleModel()
+        d.delayInsert = true
+        for c in "veloritax " {
+            k.type(String(c))
+            d.flushInsert()
+            k.refresh()
+        }
+        d.delayInsert = false
+        precondition(k.history.counts["veloritax"] == 1, "Delayed taps should learn the complete word")
+        d.beforeCursor = "other words "
+        for c in "velorit" { k.type(String(c)) }
+        precondition(k.choices.contains("veloritax"))
+        d.beforeCursor = ""
+        d.delayInsert = true
+        k.type("z")
+        d.flushInsert()
+        d.beforeCursor = "pastedz"
+        k.refresh()
+        d.delayInsert = false
+        k.type(" ")
+        precondition(k.history.counts["pastedz"] == nil)
+        k.eraseLearning()
+        k.close()
+        d.beforeCursor = "configurable configurab"
+        k.refresh()
+        precondition(!k.choices.contains("configurable"))
+        precondition(k.history.counts.isEmpty)
+        k.close()
+        d.beforeCursor = ""
+        d.delayInsert = true
+        for c in "configurable " {
+            k.type(String(c))
+            d.flushInsert()
+            k.refresh()
+        }
+        d.delayInsert = false
+        for c in "a few times now and it doesn't appear when i tap configurab" { k.type(String(c)) }
+        precondition(k.barItems.prefix(2).map(\.label) == ["configurab","configurable"])
+        let saved = try store.load()
+        precondition(saved.counts["configurable"] == 1 && saved.counts["configurab"] == nil)
+        precondition(engine.rank(Recognizer.path("configurable"),history:saved,previous:"").contains("configurable"))
+        let next = KeyboardSession(document:d,store:store,model:engine)
+        d.beforeCursor = "fully "
+        for c in "configurab" { next.type(String(c)) }
+        precondition(next.barItems.prefix(2).map(\.label) == ["configurab","configurable"])
+        next.choose("configurable")
+        precondition(d.beforeCursor == "fully configurable ")
+        for c in "florbinx" { next.type(String(c)) }
+        next.erase()
+        next.type("z")
+        next.selectBarItem(next.barItems[0])
+        precondition(next.history.counts["florbinz"] == 1)
+        for c in "zermino!" { next.type(String(c)) }
+        precondition(next.history.counts["zermino"] == 1)
+        next.close()
+        d.beforeCursor = "pastedterm"
+        next.refresh()
+        next.type(" ")
+        precondition(next.history.counts["pastedterm"] == nil)
+        d.allowsWordSpacing = false
+        for c in "fieldtest " { next.type(String(c)) }
+        precondition(next.history.counts["fieldtest"] == nil)
+        d.allowsWordSpacing = true
+        next.toggleLearning()
+        for c in "pausedterm " { next.type(String(c)) }
+        precondition(next.history.counts["pausedterm"] == nil)
+        next.toggleLearning()
+        next.eraseLearning()
+        next.toggleModel()
+        var requested = 0
+        next.tapRunner = { _,prefix,hints,count in
+            guard prefix == "configurab", hints.isEmpty else { return ("","") }
+            requested = count
+            return ("configurable","")
+        }
+        d.beforeCursor = "fully "
+        for c in "configurab" { next.type(String(c)) }
+        precondition(next.barItems.count == 1)
+        try await Task.sleep(for:.milliseconds(320))
+        precondition(requested == 1 && next.barItems.last?.label == "configurable" && next.modelPick == "configurable")
+        next.choose("configurable")
+        precondition(next.history.counts["configurable"] == 1)
+        print("Configurable, no repetition shortcut, tap and swipe recall, restart, privacy guards and one-word model stub passed")
+    }
+    @MainActor static func testLiteral(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        k.tapRunner = { _,_,_,_ in ("MD","") }
+        for typed in ["md","mD","MD","zZqXx","abcdefghijklmnopqrstuvwxyz"] {
+            k.close()
+            d.beforeCursor = "Add to "
+            for c in typed {
+                k.shift = c.isUppercase
+                k.type(c.lowercased())
+            }
+            precondition(k.barItems.first?.label == typed)
+            try await Task.sleep(for:.milliseconds(260))
+            precondition(k.barItems.first?.label == typed && k.barItems.filter { $0.label == typed }.count == 1)
+            if typed.lowercased() == "md" {
+                precondition(k.barItems.allSatisfy { !$0.sparkles })
+            }
+            k.selectBarItem(k.barItems[0])
+            precondition(d.beforeCursor == "Add to "+typed+" ")
+        }
+        k.close()
+        d.beforeCursor = "Add to md"
+        k.refresh()
+        k.selectBarItem(k.barItems.first { $0.label == "MD" }!)
+        precondition(d.beforeCursor == "Add to MD ")
+        k.close()
+        d.beforeCursor = "thursday"
+        k.refresh()
+        let exact = k.barItems[0]
+        precondition(exact.label == "thursday")
+        d.beforeCursor = "changed"
+        k.selectBarItem(exact)
+        precondition(d.beforeCursor == "changed")
+        print("Literal tap choices, casing, AI refresh, duplicates, unknown words and stale field passed")
+    }
+    @MainActor static func testSpelling(_ engine:Recognizer,_ file:URL) async throws {
+        let field = Mock()
+        let k = KeyboardSession(document:field,store:LocalStore(file:file),model:engine)
+        for leading in ["","Done. ","Why? ","Yes! ","First line\n","   "] {
+            k.close()
+            field.beforeCursor = leading
+            k.refresh()
+            for key in ["the","it","can","you","how"] {
+                precondition(k.suggestion(key) == key.capitalized)
+            }
+            let first = k.choices.first!
+            let label = k.suggestion(first)
+            k.choose(first)
+            precondition(field.beforeCursor == leading+label+" ")
+        }
+        k.close()
+        field.beforeCursor = "Done. "
+        k.previewSwipe(Recognizer.path("hello"))
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(k.suggestion("hello",live:true) == "Hello")
+        k.swipe(Recognizer.path("hello"))
+        precondition(field.beforeCursor == "Done. Hello " && k.suggestion("hello") == "Hello")
+        k.close()
+        field.beforeCursor = "say "
+        k.refresh()
+        precondition(k.suggestion("hello") == "hello")
+        k.shift = true
+        k.type("h")
+        precondition(k.suggestion("hello") == "Hello")
+        print("Suggestion bar matches insertion at sentence starts, after punctuation, during swipes and for shifted prefixes")
+        for spelling in ["Thursday","Thursdays","Thursday's","Vancouver","Canada","English","John","iPhone","YouTube","March","May"] {
+            let key = spelling.lowercased()
+            k.close()
+            field.beforeCursor = "in "
+            for c in key+" " { k.type(String(c)) }
+            precondition(field.beforeCursor == "in "+spelling+" ", "Unexpected spelling "+field.beforeCursor)
+        }
+        for phrase in ["we march ","we may ","please mark ","we will ","an apple ","a cookie ","a tHursday ","@thursday ","example.thursday "] {
+            k.close()
+            field.beforeCursor = ""
+            for c in phrase { k.type(String(c)) }
+            precondition(field.beforeCursor == phrase,"Changed "+phrase)
+        }
+        k.close()
+        field.beforeCursor = "on thursday"
+        k.refresh()
+        k.type(" ")
+        precondition(field.beforeCursor == "on thursday ")
+        k.close()
+        field.beforeCursor = "on "
+        let trace = Recognizer.path("thursday")
+        k.previewSwipe(trace)
+        try await Task.sleep(for:.milliseconds(110))
+        precondition(k.liveGuesses.contains("thursday") && k.suggestion("thursday",live:true) == "Thursday")
+        let priorThursday = k.history.counts["thursday"] ?? 0
+        k.swipe(trace)
+        precondition(field.beforeCursor == "on Thursday " && k.choices.first == "thursday")
+        k.choose("thursday")
+        precondition(k.history.counts["thursday"] == priorThursday + 1 && k.history.counts["Thursday"] == nil)
+        k.close()
+        k.tapRunner = { _,_,_,_ in ("OpenAI, ocean","") }
+        field.beforeCursor = "ask "
+        for c in "open" { k.type(String(c)) }
+        try await Task.sleep(for:.milliseconds(280))
+        precondition(k.suggestion("openai") == "OpenAI")
+        k.choose("openai")
+        precondition(field.beforeCursor == "ask OpenAI ")
+        k.close()
+        field.beforeCursor = "call "
+        k.modelRunner = { _,_,_,_,_ in ("Mark","") }
+        let mark = Recognizer.path("mark")
+        k.previewSwipe(mark)
+        try await Task.sleep(for:.milliseconds(350))
+        precondition(k.suggestion("mark",live:true) == "Mark")
+        k.swipe(mark)
+        precondition(field.beforeCursor == "call Mark ")
+        k.close()
+        field.beforeCursor = "please "
+        k.swipe(mark)
+        let unchanged = field.beforeCursor
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(field.beforeCursor == unchanged && k.suggestion("mark") == "Mark")
+        k.choose("mark")
+        precondition(field.beforeCursor == "please Mark ")
+        k.close()
+        k.toggleLearning()
+        k.spelling = "YouTUBE"
+        k.addName()
+        precondition(k.suggestion("youtube") == "YouTUBE")
+        print("Usual case, contextual spelling, typed words, protected text, swipe preview, model casing and custom spelling passed")
+    }
+
+    @MainActor static func testTapAI(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        var calls = [(String,String,[String],Int)]()
+        k.tapRunner = { context,prefix,hints,count in
+            calls.append((context,prefix,hints,count))
+            return ("coffee, Coffee, tea, coffee beans, 123, coffin","")
+        }
+        k.setRecording(UUID())
+        let phrase = "i take milk in my "
+        for c in phrase { k.type(String(c)) }
+        precondition(!k.choices.isEmpty && calls.isEmpty && k.modelPick == nil)
+        try await Task.sleep(for:.milliseconds(290))
+        precondition(calls.count == 1 && calls[0].0 == "i take milk in my" && calls[0].1.isEmpty)
+        precondition(k.modelPick == "coffee" && k.choices[3...4] == ["coffee","tea"] && d.beforeCursor == phrase)
+        k.choose("coffee")
+        precondition(d.beforeCursor == phrase+"coffee ")
+        k.close()
+        d.beforeCursor = phrase
+        k.adjust(.context,by:-9)
+        k.adjust(.candidates,by:-99)
+        k.adjust(.words,by:-4)
+        for c in "cof" { k.type(String(c)) }
+        let local = k.choices
+        precondition(!local.isEmpty && k.modelPick == nil)
+        try await Task.sleep(for:.milliseconds(290))
+        precondition(calls.count == 2 && calls[1].0 == "milk in my" && calls[1].1 == "cof")
+        precondition(calls[1].2.count == 1 && calls[1].3 == 2)
+        precondition(k.barItems.prefix(2).map(\.label) == ["cof","coffee"] && k.barItems[1].sparkles && k.choices.contains("coffin") && Set(k.choices).count == k.choices.count)
+        precondition(k.choices.allSatisfy { $0.hasPrefix("cof") } && d.beforeCursor == phrase+"cof")
+        k.choose("coffee")
+        precondition(d.beforeCursor == phrase+"coffee " && k.reports.isEmpty)
+        k.close()
+        k.adjust(.context,by:-99)
+        k.refresh()
+        try await Task.sleep(for:.milliseconds(250))
+        precondition(calls.count == 2)
+        k.type("c")
+        try await Task.sleep(for:.milliseconds(250))
+        precondition(calls.last?.0 == "" && calls.last?.1 == "c")
+        k.toggleModel()
+        k.type("o")
+        try await Task.sleep(for:.milliseconds(240))
+        precondition(calls.count == 3 && k.modelPick == nil)
+        k.toggleModel()
+        k.toggleLearning()
+        k.type("f")
+        try await Task.sleep(for:.milliseconds(240))
+        precondition(calls.count == 3 && k.modelPick == nil)
+        k.toggleLearning()
+        k.resetSwipeSettings()
+        k.tapRunner = { _,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(190))
+            return ("coffeecake","")
+        }
+        for reason in ["typing","field","touch","cursor","selection","swipe"] {
+            k.close()
+            d.selected = false
+            d.beforeCursor = phrase
+            k.type("c")
+            try await Task.sleep(for:.milliseconds(60))
+            switch reason {
+            case "typing": k.type("a")
+            case "field": d.documentID = UUID()
+            case "touch": k.touchBegan()
+            case "cursor": d.afterCursor = "suffix"
+            case "selection": d.selected = true
+            default: k.previewSwipe(Recognizer.path("hello"))
+            }
+            let text = d.beforeCursor
+            try await Task.sleep(for:.milliseconds(190))
+            precondition(k.modelPick == nil && d.beforeCursor == text && !k.choices.contains("coffeecake"))
+            d.afterCursor = ""
+        }
+        k.close()
+        print("Tap AI next word, completion, filtering, limits, no edits, cancellation, privacy and stale reply guards passed")
+    }
+
+    @MainActor static func main() async throws {
+        let gate = ModelGate()
+        var attempts = 0
+        let result = await gate.run {
+            attempts += 1
+            if attempts == 1 { throw ModelIssue("Interrupted",retry:true) }
+            return "left"
+        }
+        precondition(attempts == 2 && result.text == "left" && result.reason.contains("Interrupted"))
+        let denied = await gate.run { attempts += 1; throw ModelIssue("Rate limited") }
+        precondition(attempts == 3 && denied.reason == "Rate limited")
+        let failed = await gate.run { attempts += 1; throw ModelIssue("Busy",retry:true) }
+        precondition(attempts == 5 && failed.reason.contains("Retry failed"))
+        var running = false
+        let gatedFirst = Task { @MainActor in await gate.run {
+            running = true
+            try? await Task.sleep(for:.milliseconds(100))
+            running = false
+            return "old"
+        } }
+        while !running { await Task.yield() }
+        let second = await gate.run { precondition(!running); return "new" }
+        _ = await gatedFirst.value
+        precondition(second.text == "new")
+        let stale = Task { @MainActor in await gate.run { attempts += 1; return "stale" } }
+        stale.cancel()
+        let cancelled = await stale.value
+        precondition(cancelled.text.isEmpty && attempts == 5)
+        print("Serialized requests, cancellation, permanent failures and bounded retry passed")
+        let down = Date(timeIntervalSince1970:100)
+        var contact = SuggestionTouch(start:down)
+        contact.track(CGSize(width:3,height:4))
+        precondition(contact.release(.zero,at:down.addingTimeInterval(0.12)) == .tap)
+        precondition(contact.release(.zero,at:down.addingTimeInterval(0.5)) == .forget)
+        contact.track(CGSize(width:25,height:1))
+        precondition(contact.release(.zero,at:down.addingTimeInterval(0.3)) == .cancel)
+        precondition(contact.release(CGSize(width:-30,height:1),at:down) == .page(1))
+        precondition(contact.release(CGSize(width:30,height:1),at:down) == .page(-1))
+        print("Suggestion taps, holds, cancelled drags and paging passed")
+        var stats = History()
+        precondition(stats.frequencies(pairs:false,matching:"").isEmpty)
+        stats.counts = ["milk":6,"coffee":6,"flourish":100,"tea":4]
+        stats.names = ["flourish":"Flourish"]
+        stats.pairs = ["my coffee":6,"milk tea":7,"coffee milk":4]
+        let wordsByCount = stats.frequencies(pairs:false,matching:"")
+        precondition(wordsByCount.map(\.label) == ["Flourish","coffee","milk","tea"])
+        precondition(wordsByCount.first?.displayCount == "100+")
+        precondition(stats.frequencies(pairs:true,matching:"MILK").map(\.label) == ["milk tea","coffee milk"])
+        precondition(stats.frequencies(pairs:true,matching:"y co").first?.count == 6)
+        precondition(stats.frequencies(pairs:false,matching:"my coffee").isEmpty)
+        stats.forget("coffee")
+        precondition(stats.frequencies(pairs:true,matching:"").map(\.label) == ["milk tea"])
+        stats.eraseLearning()
+        precondition(stats.frequencies(pairs:false,matching:"").isEmpty && stats.frequencies(pairs:true,matching:"").isEmpty)
+        print("Word and pair frequency sorting, ties, caps, search, forgetting and reset passed")
+        let keySize = CGSize(width:42,height:50)
+        var picker = PunctuationPicker()
+        precondition(picker.options == ["$","'","!","@","#",",",".","?"])
+        precondition(Set(PunctuationPicker.palette).count == PunctuationPicker.palette.count)
+        precondition(picker.index(CGPoint(x:-189,y:25),in:keySize).map { picker.options[$0] } == "'")
+        precondition(picker.index(CGPoint(x:-231,y:25),in:keySize).map { picker.options[$0] } == "$")
+        precondition(picker.index(CGPoint(x:43,y:25),in:keySize) == 7)
+        precondition(picker.index(CGPoint(x:-21,y:25),in:keySize).map { picker.options[$0] } == ",")
+        let legacy = PunctuationPicker(":.?")
+        precondition(legacy.index(CGPoint(x:63,y:25),in:keySize) == 2)
+        picker.remove(0)
+        picker.replace(0,with:";")
+        picker.replace(1,with:"?")
+        picker.replace(picker.tap,with:"!")
+        precondition(picker.text == ";?@#,.!")
+        picker.add()
+        picker.add()
+        precondition(picker.options.count == 8)
+        let custom = picker.text
+        for size in (2...8).reversed() {
+            precondition(picker.options.count == size && picker.options[picker.tap] == ".")
+            precondition(PunctuationPicker(picker.text) == picker)
+            for (index,mark) in picker.options.enumerated() {
+                let point = CGPoint(x:(CGFloat(index-picker.tap)+0.5)*keySize.width,y:-26)
+                precondition(picker.index(point,in:keySize).map { picker.options[$0] } == mark)
+            }
+            for x in [0,21,41] {
+                precondition(picker.index(CGPoint(x:x,y:25),in:keySize) == picker.tap)
+            }
+            for point in [CGPoint(x:-CGFloat(picker.tap)*keySize.width-2,y:0),CGPoint(x:90,y:0),CGPoint(x:20,y:-130),CGPoint(x:20,y:82)] {
+                precondition(picker.index(point,in:keySize) == nil)
+            }
+            picker.remove(0)
+        }
+        precondition(picker.options.count == 2 && PunctuationPicker("bad") == PunctuationPicker())
+        print("Period tap, apostrophe, all popup sizes, replacement, swap and cancellation passed")
+        let prefsFolder = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:prefsFolder) }
+        let file = prefsFolder.appending(path:"Preferences/keyboard.plist")
+        let absent = try KeyboardPreferences.load(from:file)
+        precondition(absent == nil)
+        try KeyboardPreferences(punctuation:"@#$!?',.",popupVersion:3).save(to:file)
+        let migrated = try KeyboardPreferences.load(from:file)
+        precondition(migrated?.punctuation == PunctuationPicker.standard)
+        for (old,expected) in [("!@#,'.?",PunctuationPicker.standard),("$!@#,'.?",PunctuationPicker.standard),(":.?","$:.?"),("$.?","$.?"),(custom,custom)] {
+            try KeyboardPreferences(punctuation:old,popupVersion:nil).save(to:file)
+            var upgraded = try KeyboardPreferences.load(from:file)!
+            precondition(upgraded.punctuation == expected)
+            upgraded.punctuation = old
+            try upgraded.save(to:file)
+            let saved = try KeyboardPreferences.load(from:file)
+            precondition(saved?.punctuation == old)
+        }
+        print("Dollar key, old layouts, full popup and manual removal passed")
+        var prefs = KeyboardPreferences(theme:3,paused:true,live:false,steady:true,delete:false,cycle:false)
+        precondition(prefs.value(.words) == 6 && History().shortcutLabel == ",")
+        for invalid in ["","ab"," ","\n"] { precondition(KeyboardPreferences.keyLabel(invalid) == ",") }
+        for key in ["@", "é", "👨‍👦", "🇨🇦", "7", "’"] {
+            precondition(KeyboardPreferences.keyLabel(key) == key)
+        }
+        prefs.shortcut = "👨‍👦"
+        prefs.punctuation = custom
+        let groupedSettings = [SwipeSetting.words] + SwipeSetting.timing + SwipeSetting.aiOptions
+        precondition(groupedSettings == SwipeSetting.allCases && Set(groupedSettings).count == groupedSettings.count)
+        for setting in SwipeSetting.allCases { prefs.numbers[setting.rawValue] = setting.spec.range.upperBound }
+        try prefs.save(to:file)
+        let loaded = try KeyboardPreferences.load(from:file)!
+        precondition(loaded == prefs)
+        var prior = History()
+        prior.accept("word",after:"my",trace:Recognizer.path("word"),rejected:"ward")
+        func oldSave<T:Codable>(_ value:T) throws -> T {
+            let data = try PropertyListEncoder().encode(value)
+            var fields = try PropertyListSerialization.propertyList(from:data,format:nil) as! [String:Any]
+            fields["strategy"] = "path"
+            let legacy = try PropertyListSerialization.data(fromPropertyList:fields,format:.binary,options:0)
+            return try PropertyListDecoder().decode(T.self,from:legacy)
+        }
+        let legacyPrefs = try oldSave(prefs)
+        precondition(legacyPrefs.strategy == .path && legacyPrefs.numbers == prefs.numbers)
+        precondition(History().swipeStrategy == .path && KeyboardPreferences().effectiveStrategy == .path)
+        var explicitList = KeyboardPreferences(strategy:.list)
+        try explicitList.save(to:file)
+        let savedList = try KeyboardPreferences.load(from:file)
+        precondition(savedList?.effectiveStrategy == .list)
+        explicitList.resetSwipes()
+        precondition(explicitList.effectiveStrategy == .path)
+        let original = prior
+        prior = try oldSave(prior)
+        prior.use(loaded)
+        precondition(prior.shortcutLabel == "👨‍👦")
+        prior.use(KeyboardPreferences(shortcut:";",punctuationOnly:true))
+        precondition(prior.shortcutLabel == ";" && prior.paused)
+        precondition(prior.punctuation == custom)
+        prior.use(KeyboardPreferences(punctuationOnly:true,punctuation:".!"))
+        precondition(prior.punctuation == ".!" && prior.themeID == 3 && prior.paused)
+
+        precondition(prior.counts == original.counts && prior.rejections == original.rejections && prior.shapes == original.shapes)
+        precondition(prior.paused && prior.steadier && prior.useModel == false && !prior.swipeDeleteEnabled && prior.cycleEnabled == false && prior.themeID == 3)
+        for setting in SwipeSetting.allCases { precondition(prior.value(setting) == setting.spec.range.upperBound) }
+        let arcade = KeyboardPreferences(themeOnly:true,theme:16)
+        try arcade.save(to:file)
+        prior.use(try KeyboardPreferences.load(from:file)!)
+        precondition(Palette.lookup(prior.themeID).name == "Arcade" && prior.paused && prior.useModel == false && prior.slots == 10)
+        precondition(prior.counts == original.counts)
+        prior.eraseLearning()
+        precondition(prior.counts.isEmpty && prior.rejections.isEmpty && prior.shapes.isEmpty && prior.paused && prior.themeID == 16)
+        prefs.resetSwipes()
+        try prefs.save(to:file)
+        let resetPrefs = try KeyboardPreferences.load(from:file)!
+        precondition(resetPrefs.numbers.isEmpty && resetPrefs.delete && resetPrefs.cycle && resetPrefs.theme == 3 && !resetPrefs.live)
+        print("Shared settings, private learning, erase and swipe defaults passed")
+        let engine = Recognizer(try String(contentsOfFile:"words.txt",encoding:.utf8),casing:try String(contentsOfFile:"casing.txt",encoding:.utf8))
+        precondition(SwipeTrial.suite.count == 40)
+        for trial in SwipeTrial.suite {
+            let previous = String(trial.text.split(separator:" ").last!).lowercased()
+            let matches = engine.matches(trial.trace,history:History(),previous:previous)
+            let ranked = matches.map(\.word)
+            precondition(!ranked.isEmpty && trial.score(ranked).first == ranked.first)
+            precondition(trial.score([trial.target]).rank == 1 && trial.score([]).rank == 0)
+            precondition(trial.score(Array(repeating:"wrong",count:6)+[trial.target]).rank == 0)
+            let noReply = SwipePicks.check("",candidates:ranked,trace:trial.trace,history:History())
+            precondition(noReply.ranked == ranked && noReply.accepted.isEmpty)
+            if ranked.first != trial.target { print("Trial miss",trial.target,ranked.prefix(4)) }
+        }
+        let words = "hello tomorrow please keyboard thanks lunch sorry tonight swipe typing you the good dinner world morning home work school friend coffee family favourite happy groceries colour today yesterday pickup phone late soon park book busy question weather call appointment ready".split(separator:" ").map(String.init)
+        var first = 0, three = 0
+        let timer = Date()
+        for word in words {
+            let path = Recognizer.path(word).enumerated().map { i,p in
+                CGPoint(x:p.x+0.27*sin(Double(i)+1),y:p.y+0.24*cos(Double(i)*2))
+            }
+            let results = engine.rank(path,history:History(),previous:"")
+            if results.first == word { first += 1 } else { print(word,results.prefix(3)) }
+            if results.prefix(3).contains(word) { three += 1 }
+        }
+        print("Synthetic swipes: first \(first)/\(words.count), top three \(three)/\(words.count), \(Int(Date().timeIntervalSince(timer)*1000)) ms total")
+        precondition(three >= 33)
+        let path = Recognizer.path("good")
+        var h = History()
+        precondition(engine.rank(path,history:h,previous:"very").first == "good")
+        precondition(engine.rank(path,history:h,previous:"my").first == "god")
+        precondition(engine.rank([],history:h,previous:"").isEmpty)
+        precondition(h.add("Zelvio") && !h.add("bad123"))
+        let offset = Recognizer.path("zelvio").map { CGPoint(x:$0.x+0.6,y:$0.y+0.4) }
+        h.accept("zelvio",after:"",trace:offset)
+        precondition(h.offset.x > 0 && h.shapes["zelvio"]?.count == 24)
+        precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        try await testSplit(engine,folder.appendingPathComponent("delay-test"))
+        try testReportSections()
+        try testCapacity(folder.appendingPathComponent("capacity"))
+        try await testForget(engine,folder.appendingPathComponent("forget"))
+        try await testHiddenWords(engine,folder.appendingPathComponent("hidden-words"))
+        do {
+            let testStore = LocalStore.playground
+            let draft = Mock()
+            let debug = KeyboardSession(document:draft,store:testStore,model:engine)
+            debug.toggleModel()
+            debug.setRecording(UUID())
+            for c in "configurable " { debug.type(String(c)) }
+            debug.swipe(Recognizer.path("coffee"))
+            precondition(debug.history.counts["configurable"] == 1 && debug.reports.count == 1)
+            debug.reloadSettings()
+            precondition(debug.history.counts["configurable"] == 1)
+            precondition(!FileManager.default.fileExists(atPath:testStore.file.path))
+            precondition(!FileManager.default.fileExists(atPath:testStore.file.appendingPathExtension("reports").path))
+            let fresh = KeyboardSession(document:draft,store:testStore,model:engine)
+            precondition(fresh.history.counts.isEmpty && fresh.reports.isEmpty)
+            print("Playground uses isolated test learning and reports with no files")
+        }
+        try testSwipeEndings(folder)
+        try testRecentAdditions(engine,folder.appendingPathComponent("recent"))
+        try await testWordLearning(engine,folder.appendingPathComponent("word-learning"))
+        try await testLiteral(engine,folder.appendingPathComponent("literal-test"))
+        try await testSpelling(engine,folder.appendingPathComponent("case-test"))
+        try await testTapAI(engine,folder.appendingPathComponent("tap-ai"))
+        let field = Mock()
+        let symbols = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("symbols")),model:engine)
+        precondition(symbols.showsNumberRow)
+        var numberPrefs = KeyboardPreferences()
+        precondition(numberPrefs.showsNumbers)
+        numberPrefs.showsNumbers = false
+        try numberPrefs.save(to:file)
+        let readback = try KeyboardPreferences.load(from:file)!
+        precondition(!readback.showsNumbers)
+        let symbolStore = LocalStore(file:folder.appendingPathComponent("symbols"))
+        var hidden = History()
+        hidden.use(readback)
+        try symbolStore.save(hidden)
+        symbols.reloadSettings()
+        precondition(!symbols.showsNumberRow)
+        symbols.shift = true
+        symbols.toggleSymbols()
+        precondition(!symbols.shift && symbols.symbolPage == .punctuation)
+        for page in KeyboardSession.SymbolPage.allCases {
+            precondition(symbols.symbolPage == page && symbols.showsNumberRow)
+            let rows = [KeyboardSession.SymbolPage.brackets,page.middle,KeyboardSession.SymbolPage.common]
+            precondition(rows.map { $0.count } == [10,10,5])
+            precondition(Set(rows.joined()).count == 25)
+            for mark in rows.joined() {
+                field.beforeCursor = ""
+                symbols.type(String(mark))
+                precondition(field.beforeCursor == String(mark))
+            }
+            symbols.switchSymbols()
+        }
+        precondition(symbols.symbolPage == .punctuation)
+        symbols.switchSymbols()
+        symbols.toggleSymbols()
+        precondition(!symbols.symbols && !symbols.showsNumberRow)
+        symbols.toggleSymbols()
+        precondition(symbols.symbolPage == .punctuation)
+        symbols.close()
+        field.beforeCursor = ""
+        print("Both symbol pages, 50 symbol positions and return to letters passed")
+        let mixed = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("mixed")),model:engine)
+        for letter in "hello" { mixed.type(String(letter)) }
+        mixed.swipe(Recognizer.path("world"))
+        precondition(field.beforeCursor == "hello world ")
+        mixed.erase()
+        precondition(field.beforeCursor == "hello")
+        mixed.swipe(Recognizer.path("good"))
+        mixed.choose("god")
+        precondition(field.beforeCursor == "hello god ")
+        mixed.type("!")
+        precondition(field.beforeCursor == "hello god!")
+        mixed.swipe(Recognizer.path("hello"))
+        precondition(field.beforeCursor == "hello god! Hello ")
+        mixed.erase()
+        for prefix in ["hello ","hello  ","hello\n","(","hello-","we'","@"] {
+            mixed.close()
+            field.beforeCursor = prefix
+            mixed.swipe(Recognizer.path("world"))
+            precondition(field.beforeCursor.lowercased() == prefix+"world ")
+            mixed.erase()
+            precondition(field.beforeCursor == prefix)
+        }
+        field.beforeCursor = "mail"
+        field.allowsWordSpacing = false
+        mixed.swipe(Recognizer.path("world"))
+        precondition(field.beforeCursor == "mailworld ")
+        mixed.close()
+        field.allowsWordSpacing = true
+        field.beforeCursor = ""
+        print("Tap to swipe spacing, correction, punctuation, no duplicate space and undo passed")
+        let logged = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("report-test")),model:engine)
+        logged.modelRunner = { _,_,_,_,_ in ("god, good, god, x, 45","") }
+        field.beforeCursor = "test very "
+        logged.swipe(path)
+        logged.erase()
+        precondition(logged.reports.isEmpty && !logged.recording)
+        let reportSession = UUID()
+        let archiveStore = LocalStore(file:folder.appendingPathComponent("report-test"))
+        let archiveURL = archiveStore.file.appendingPathExtension("reports")
+        func reopened(_ end:UUID?) -> KeyboardSession {
+            let session = KeyboardSession(document:field,store:archiveStore,model:engine)
+            session.setRecording(end)
+            return session
+        }
+        logged.setRecording(reportSession)
+        logged.swipe(path)
+        try await Task.sleep(for:.milliseconds(70))
+        let firstReport = logged.reports[0]
+        precondition(firstReport.context == "test very" && firstReport.prompt.contains("test very ___") && firstReport.prompt.contains("Swipe path:"))
+        precondition(firstReport.raw.hasPrefix("god") && firstReport.accepted == ["god","good"] && firstReport.rejected.count == 3)
+        precondition(firstReport.local.first == "good" && firstReport.order.prefix(2) == ["good","god"])
+        precondition(firstReport.sent?.first == "good 100" && firstReport.prompt.contains("good 100"))
+        precondition(firstReport.elapsed != nil && firstReport.text.contains(SwipePrompt.instructions))
+        logged.choose("god")
+        precondition(logged.reports[0].selection == "Tapped · god")
+        let restored = reopened(reportSession)
+        precondition(restored.reports.first?.text == logged.reports[0].text && !restored.reportStorageError)
+        precondition(restored.reports.first?.id == firstReport.id)
+        logged.mode = .reports
+        let initialField = field.documentID
+        field.documentID = UUID()
+        precondition(!logged.insertReport(firstReport.id,into:initialField))
+        field.selected = true
+        precondition(!logged.insertReport(firstReport.id,into:field.documentID))
+        field.selected = false
+        field.beforeCursor = ""
+        precondition(logged.insertReport(firstReport.id,into:field.documentID))
+        precondition(field.beforeCursor == logged.reports[0].text)
+        field.beforeCursor = "very "
+        logged.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(820))
+        logged.swipe(path)
+        precondition(logged.reports.first?.selection.hasPrefix("Held") == true && logged.reports[0].raw.hasPrefix("god"))
+        logged.erase()
+        precondition(logged.reports[0].selection == "Undone")
+        logged.swipe(path)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(logged.reports[0].raw.hasPrefix("god") && logged.reports[0].status == "AI matched")
+        logged.touchBegan()
+        precondition(logged.reports[0].status == "AI matched" && logged.modelPick == nil)
+        logged.erase()
+        logged.adjust(.lift,by:-99)
+        logged.modelRunner = { _,_,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(400))
+            return ("coffee","")
+        }
+        logged.swipe(path)
+        try await Task.sleep(for:.milliseconds(180))
+        precondition(logged.reports[0].status.contains("Timed out"))
+        logged.erase()
+        logged.swipe(path)
+        logged.touchBegan()
+        precondition(logged.reports[0].status.contains("Cancelled"))
+        logged.erase()
+        logged.toggleModel()
+        for n in 0...51 {
+            field.beforeCursor = "test \(n) "
+            logged.swipe(path)
+            logged.erase()
+        }
+        precondition(logged.reports.count == 50 && logged.reports.last?.context == "test 2")
+        precondition(reopened(reportSession).reports.count == 50)
+        logged.clearReports()
+        precondition(reopened(reportSession).reports.isEmpty && !FileManager.default.fileExists(atPath:archiveURL.path))
+        precondition(logged.reports.isEmpty && logged.recording)
+        logged.swipe(path)
+        precondition(logged.reports.count == 1 && reopened(reportSession).reports.count == 1)
+        logged.setRecording(nil)
+        precondition(logged.reports.isEmpty && !logged.recording)
+        precondition(!FileManager.default.fileExists(atPath:archiveURL.path))
+        logged.setRecording(reportSession)
+        logged.swipe(path)
+        precondition(reopened(UUID()).reports.isEmpty)
+        precondition(!FileManager.default.fileExists(atPath:archiveURL.path))
+        let legacyDiagnostics = try PropertyListEncoder().encode(["end":Date()])
+        let old = try PropertyListDecoder().decode(DiagnosticSettings.self,from:legacyDiagnostics)
+        precondition(old.recordingID == nil)
+        print("Private archive, restart, selection, 50 cap, clear, disable, new recording and old settings passed")
+        print("Swipe diagnostics, response and rejection detail, held and tapped choices, undo, cancellation, timeout and consent passed")
+        let store = LocalStore(file:folder.appendingPathComponent("history"))
+        let d = Mock()
+        let s = KeyboardSession(document:d,store:store,model:engine)
+        let left = CGSize(width:-95,height:4)
+        for (input,expected) in [
+            ("hello world   ","hello "),("hello world!","hello "),("I can’t","I "),
+            ("my mother-in-law","my "),("café",""),("a 👩‍💻 ","a "),("a,b","a,"),
+            ("one\ntwo","one\n"),("one\n   ","one\n"),("one\n","one"),("","")
+        ] {
+            d.beforeCursor = input
+            s.releaseDelete(left,moved:true)
+            precondition(d.beforeCursor == expected)
+        }
+        d.beforeCursor = "one two"
+        s.releaseDelete(.zero,moved:true)
+        s.releaseDelete(CGSize(width:-34,height:50),moved:true)
+        s.releaseDelete(CGSize(width:40,height:2),moved:true)
+        precondition(d.beforeCursor == "one two")
+        s.setSwipeDelete(false)
+        let disabled = try store.load()
+        precondition(!disabled.swipeDeleteEnabled)
+        s.releaseDelete(left,moved:true)
+        precondition(d.beforeCursor == "one two")
+        s.releaseDelete(.zero,moved:false)
+        precondition(d.beforeCursor == "one tw")
+        s.resetSwipeSettings()
+        s.releaseDelete(left,moved:true)
+        precondition(d.beforeCursor == "one ")
+        s.swipe(path)
+        s.releaseDelete(left,moved:true)
+        precondition(d.beforeCursor == "one " && s.history.counts.isEmpty)
+        s.close()
+        d.beforeCursor = ""
+        print("Delete gesture, cancellation, word boundaries, toggle, tap and swipe undo passed")
+        let livePath = Recognizer.path("hello")
+        let partial = Array(livePath.prefix(2))
+        let clock = ContinuousClock()
+        let begin = clock.now
+        s.previewSwipe(partial)
+        for _ in 0..<100 where s.liveGuesses.isEmpty { try await Task.sleep(for:.milliseconds(5)) }
+        let firstTime = begin.duration(to:clock.now)
+        let initial = s.liveGuesses
+        precondition(!initial.isEmpty && initial.count == 6 && initial.first != "hello")
+        for n in 3...livePath.count { s.previewSwipe(Array(livePath.prefix(n))) }
+        for _ in 0..<100 where s.liveGuesses.first != "hello" { try await Task.sleep(for:.milliseconds(5)) }
+        precondition(s.liveGuesses.first == "hello" && s.choices.isEmpty)
+        print("Preview", initial.first!, "→", s.liveGuesses.first!, "first visible to test",firstTime,"total",begin.duration(to:clock.now))
+        precondition(d.beforeCursor.isEmpty && s.history.counts.isEmpty)
+        s.previewSwipe(path)
+        s.endPreview()
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(s.liveGuesses.isEmpty && d.beforeCursor.isEmpty)
+        s.previewSwipe(livePath)
+        s.swipe(path)
+        let committed = s.choices
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(s.liveGuesses.isEmpty && s.choices == committed && d.beforeCursor == "Good ")
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(s.liveGuesses.first == "hello" && s.choices == committed && s.history.counts.isEmpty)
+        s.endPreview()
+        s.erase()
+        precondition(d.beforeCursor.isEmpty)
+        let localOrder = ["proceeded","processed","private","primate","processes","prelate","prized","porridge","pfizer","protege"]
+        let shortReply = ["porridge","primate","protege"]
+        let merged = SwipePicks.merge(accepted:shortReply,local:localOrder)
+        precondition(merged.prefix(6) == shortReply + ["proceeded","processed","private"])
+        precondition(merged.count == localOrder.count && Set(merged) == Set(localOrder))
+        let prompt = SwipePrompt.make("Can you make a",scored(localOrder),6)
+        precondition(prompt.contains("Can you make a ___") && prompt.hasSuffix(scored(localOrder).map(\.label).joined(separator:", ")))
+        print("Unfinished phrase prompt and short AI reply preserve private in slot six")
+        let added = SwipePicks.check("coffee, planet, coffee, 121, hello",candidates:["code","cope"],trace:Recognizer.path("coffee"),history:History())
+        precondition(added.accepted == ["coffee"] && added.ranked == ["coffee","code","cope"])
+        let checked = SwipePicks.check("god,good,home,cheese,hat",candidates:["good","god"],trace:path,history:History())
+        precondition(checked.accepted == ["god","good"])
+        var corrected = History()
+        corrected.accept("good",after:"very",trace:path,rejected:"god")
+        precondition(corrected.penalty("god",Recognizer.sample(Recognizer.smooth(path))) > 0.32)
+        precondition(SwipePicks.check("god,good",candidates:["good","god"],trace:path,history:corrected).accepted == ["god","good"])
+        let milkTrace = [(241,1059),(282,1026),(351,990),(440,942),(421,942),(353,966),(296,983),(239,981),(186,963),(165,933),(132,917)].map {
+            CGPoint(x:Double($0.0)/58.8,y:(Double($0.1)-865)/73)
+        }
+        let milkWords = engine.rank(milkTrace,history:History(),previous:"my")
+        let milkScores = engine.matches(milkTrace,history:History(),previous:"my")
+        precondition(milkScores.first?.score == 100 && milkScores.map(\.word) == milkWords)
+        precondition(milkScores.map(\.score) == milkScores.map(\.score).sorted(by:>))
+        var boosted = History()
+        boosted.counts["coffee"] = 90
+        boosted.pairs["my coffee"] = 20
+        let personal = engine.matches(milkTrace,history:boosted,previous:"my")
+        precondition(personal.first?.word == "coffee" && personal.first?.score == 100 && personal != milkScores)
+        precondition(SwipeMatch(word:"tie",cost:-1,best:-1).score == 100)
+        precondition(SwipeMatch(word:"near",cost:-0.98,best:-1).score == 98)
+        precondition(SwipeMatch(word:"far",cost:30,best:-1).score == 0)
+        precondition(engine.matches([],history:History(),previous:"").isEmpty)
+        print("Combined match scores, personal boosts, ties and distance gaps passed",milkScores.map(\.label))
+        var limited = History(strategy:.list)
+        limited.tuning = [SwipeSetting.swipeCandidates.rawValue:1]
+        let outside = SwipePicks.check("coffee",candidates:["code","coffee"],trace:Recognizer.path("coffee"),history:limited)
+        precondition(outside.accepted.isEmpty && outside.rejected == ["coffee (outside supplied list)"])
+        precondition(TapPrompt.matches("cold, coffee, tea",prefix:"co",count:6) == ["cold","coffee"])
+        let strictDoc = Mock()
+        let strict = KeyboardSession(document:strictDoc,store:LocalStore(file:folder.appendingPathComponent("strict")),model:engine)
+        strict.adjust(.candidates,by:-99)
+        strict.tapRunner = { _,_,hints,_ in
+            precondition(hints.count == 1 && hints[0].hasSuffix(" 100"))
+            return ("tea, coexample, "+String(hints[0].split(separator:" ")[0]),"")
+        }
+        strict.setStrategy(.list)
+        strictDoc.beforeCursor = "co"
+        strict.refresh()
+        try await Task.sleep(for:.milliseconds(300))
+        precondition(strict.barItems.first?.label == "co" && strict.modelPick == "coexample")
+        precondition(strict.choices.contains("coexample") && !strict.choices.contains("tea"))
+        strict.close()
+        strict.modelRunner = { _,matches,_,_,_ in
+            precondition(matches.contains { $0.word == "coffee" })
+            return ("coffee","")
+        }
+        strict.testModel()
+        try await Task.sleep(for:.milliseconds(90))
+        precondition(strict.sampleResult?.accepted == ["coffee"] && strict.sampleResult?.route == nil)
+        print("Independent tap completions and strict swipe list, prefix filtering, sample passed")
+        let milkPicks = SwipePicks.check("coffee,code",candidates:milkWords,trace:milkTrace,history:History())
+        precondition(milkPicks.accepted.first == "coffee")
+        print("Candidate limits, duplicate removal and correction without a veto passed")
+        var ten = History()
+        ten.tuning = ["words":10]
+        let tenth = "x,x,x,x,x,x,x,x,x,good"
+        precondition(SwipePicks.check(tenth,candidates:["good"],trace:path,history:ten).accepted == ["good"])
+        precondition(SwipePicks.check(tenth,candidates:["good"],trace:path,history:History()).accepted.isEmpty)
+        let sampleDoc = Mock()
+        sampleDoc.beforeCursor = "unrelated personal text"
+        let sampleSession = KeyboardSession(document:sampleDoc,store:LocalStore(file:folder.appendingPathComponent("sample")),model:engine)
+        sampleSession.setRecording(UUID())
+        sampleSession.adjust(.context,by:-10)
+        let settingsFile = folder.appendingPathComponent("shared/keyboard.plist")
+        let selection = KeyboardPreferences(theme:16)
+        try selection.immediateSettings(includeTheme:false).save(to:settingsFile)
+        var beforeSetup = History()
+        beforeSetup.paused = true
+        beforeSetup.themeID = 3
+        beforeSetup.use(try KeyboardPreferences.load(from:settingsFile)!)
+        precondition(beforeSetup.paused && beforeSetup.themeID == 3)
+        try selection.immediateSettings(includeTheme:true).save(to:settingsFile)
+        beforeSetup.use(try KeyboardPreferences.load(from:settingsFile)!)
+        precondition(beforeSetup.paused && beforeSetup.themeID == 16)
+        sampleSession.adjust(.swipeCandidates,by:-98)
+        sampleSession.modelRunner = { _,_,_,_,_ in ("Coffee, coffee, 42, planet","") }
+        sampleSession.testModel()
+        try await Task.sleep(for:.milliseconds(80))
+        let detail = sampleSession.sampleResult!
+        precondition(detail.route == Recognizer.route(Recognizer.path("coffee")))
+        precondition(detail.raw == "Coffee, coffee, 42, planet" && detail.accepted == ["coffee"])
+        precondition(detail.rejected == ["coffee (duplicate)","42 (invalid word)","planet (poor swipe match)"])
+        precondition(detail.context == "in my" && detail.candidates.count == 2 && detail.candidates.first?.hasSuffix(" 100") == true && detail.candidates.contains(where: { $0.hasPrefix("coffee ") }) && detail.requested == 6)
+        precondition(detail.summary.contains("coffee") && detail.elapsed >= 0)
+        sampleSession.readStrategy = { .list }
+        sampleSession.modelRunner = { _,matches,_,_,_ in
+            precondition(matches.contains { $0.word == "coffee" })
+            return ("planet","")
+        }
+        sampleSession.testModel()
+        precondition(sampleSession.sampleResult == nil)
+        try await Task.sleep(for:.milliseconds(80))
+        precondition(sampleSession.sampleResult?.summary.contains("No accepted words") == true && sampleSession.sampleResult?.route == nil)
+        sampleSession.modelRunner = { _,_,_,_,_ in ("","Model unavailable") }
+        sampleSession.testModel()
+        try await Task.sleep(for:.milliseconds(80))
+        precondition(sampleSession.sampleResult?.reason == "Model unavailable" && sampleSession.sampleResult?.raw == "")
+        precondition(sampleSession.reports.isEmpty && sampleDoc.beforeCursor == "unrelated personal text")
+        sampleSession.close()
+        precondition(sampleSession.sampleResult == nil)
+        print("AI sample raw reply, filtering, input limits, rerun, failure and isolation passed")
+
+        // Both paths end on D, so the second preview keeps the first request alive.
+        let delayedDoc = Mock()
+        let delayed = KeyboardSession(document:delayedDoc,store:LocalStore(file:folder.appendingPathComponent("late-rank")),model:engine)
+        delayed.setRecording(UUID())
+        delayed.modelRunner = { _,words,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(250))
+            return (words[0].word,"")
+        }
+        delayed.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(220))
+        let firstLocal = delayed.liveGuesses
+        let changedPath = Recognizer.path("food")
+        delayed.previewSwipe(changedPath)
+        try await Task.sleep(for:.milliseconds(100))
+        let latestLocal = delayed.liveGuesses
+        precondition(firstLocal.first == "good" && latestLocal.first == "food")
+        try await Task.sleep(for:.milliseconds(200))
+        precondition(delayed.liveModelPick == "good" && delayed.liveGuesses.prefix(4) == ["food","ford","for","good"])
+        delayed.swipe(changedPath)
+        precondition(delayed.reports.first?.local.first == "food" && delayed.choices.prefix(4) == ["food","ford","for","good"])
+        precondition(delayed.reports.first?.sent?.first == "good 100")
+        print("Held AI reply uses latest preview for local alternatives")
+        var calls = [(String,[SwipeMatch],Int)]()
+        let mock = Mock()
+        let ai = KeyboardSession(document:mock,store:store,model:engine)
+        ai.modelRunner = { context,words,count,_,_ in
+            calls.append((context,words,count))
+            return ("god, good, guild, shoes, nonsense","")
+        }
+        mock.beforeCursor = "one two three four five six seven eight nine ten eleven twelve thirteen very "
+        ai.toggleCycle()
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(300))
+        precondition(calls.count == 1 && calls[0].0.split(separator:" ").count == 12 && calls[0].1.count == 100 && calls[0].2 == 6)
+        ai.swipe(path)
+        try await Task.sleep(for:.milliseconds(60))
+        precondition(calls.count == 1 && ai.modelPick == "guild" && mock.beforeCursor.hasSuffix("good ") && ai.choices.prefix(2) == ["good","god"])
+        ai.erase()
+        ai.toggleCycle()
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(300))
+        precondition(ai.scanUsesModel && ai.scanIndex == nil && ai.liveGuesses.first == "good" && ai.liveGuesses[3] == "guild")
+        ai.swipe(path)
+        precondition(mock.beforeCursor.hasSuffix("good "))
+        ai.erase()
+        ai.adjust(.words,by:-99)
+        ai.adjust(.context,by:-99)
+        ai.adjust(.swipeCandidates,by:99)
+        let stored = try store.load()
+        precondition(stored.value(.context) == 0 && stored.value(.swipeCandidates) == 100)
+        ai.swipe(path)
+        try await Task.sleep(for:.milliseconds(70))
+        precondition(calls.last?.0 == "" && calls.last?.1.count == 100 && calls.last?.2 == 2)
+        ai.erase()
+        ai.adjust(.words,by:99)
+        ai.adjust(.context,by:99)
+        ai.setStrategy(.list)
+        ai.adjust(.swipeCandidates,by:-99)
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(850))
+        precondition(ai.liveGuesses.first == "good" && calls.last?.1.count == 1 && calls.last?.2 == 10 && ai.liveGuesses.count == 10)
+        ai.swipe(path)
+        precondition(ai.modelPick == nil)
+        ai.testModel()
+        try await Task.sleep(for:.milliseconds(80))
+        precondition(calls.last?.2 == 10 && calls.last?.1.count == 1 && calls.last?.1.first?.score == 100 && calls.last?.1.first?.word == "coffee")
+        ai.adjust(.lift,by:99)
+        let savedLimits = try store.load()
+        precondition(savedLimits.value(.lift) == 50)
+        ai.resetSwipeSettings()
+        precondition(ai.history.value(.lift) == 20)
+        precondition(ai.history.swipeStrategy == .path && ai.history.value(.swipeCandidates) == 100 && ai.history.value(.context) == 12)
+        ai.erase()
+        ai.modelRunner = { _,_,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(500))
+            return ("god,good,guild","")
+        }
+        ai.adjust(.lift,by:-19)
+        ai.swipe(path)
+        try await Task.sleep(for:.milliseconds(650))
+        precondition(ai.modelPick == nil && ai.modelStatus.contains("Timed out"))
+        ai.erase()
+        ai.adjust(.lift,by:8)
+        ai.swipe(path)
+        try await Task.sleep(for:.milliseconds(650))
+        precondition(ai.modelPick == "guild")
+        ai.erase()
+        ai.adjust(.pause,by:-3)
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(420))
+        precondition(ai.scanIndex == 0 && !ai.scanUsesModel && ai.liveGuesses.first == "good")
+        ai.swipe(path)
+        try await Task.sleep(for:.milliseconds(450))
+        precondition(mock.beforeCursor.hasSuffix("good ") && ai.modelPick == nil)
+        ai.erase()
+        ai.swipe(path)
+        ai.choose("good")
+        try await Task.sleep(for:.milliseconds(550))
+        precondition(mock.beforeCursor.hasSuffix("good ") && ai.modelPick == nil)
+        mock.beforeCursor = "very "
+        ai.close()
+        print("Late AI cannot overwrite a frozen preview or tapped choice")
+        ai.modelRunner = { _,_,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(1740))
+            return ("god,good,guild","")
+        }
+        ai.setRecording(UUID())
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(450))
+        precondition(ai.scanIndex == 0 && !ai.scanUsesModel)
+        try await Task.sleep(for:.milliseconds(1170))
+        precondition(ai.scanIndex == 1 && !ai.scanUsesModel && ai.liveModelPick == nil)
+        let locked = ai.liveGuesses
+        let moved = Recognizer.path("hello")
+        precondition(ai.swipeLocked)
+        ai.previewSwipe(moved)
+        precondition(ai.liveGuesses == locked && ai.scanIndex == 1)
+        try await Task.sleep(for:.milliseconds(450))
+        precondition(ai.scanIndex == 1 && ai.liveModelPick == "guild" && ai.liveGuesses.first == "good")
+        precondition(ai.swipeLocked)
+        ai.previewSwipe(moved)
+        precondition(ai.liveGuesses[1] == "god" && ai.liveGuesses[3] == "guild" && mock.beforeCursor == "very ")
+        ai.swipe(moved)
+        precondition(mock.beforeCursor == "very god " && ai.reports.first?.accepted.first == "god")
+        precondition(ai.liveModelPick == nil && !ai.swipeLocked && ai.choices.first == "god")
+        precondition(ai.barItems.filter { $0.sparkles }.map(\.candidate) == ["guild"])
+        print("Sparkles stay with the AI pick through cycling and selecting another word")
+        ai.erase()
+        ai.modelRunner = { _,_,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(400))
+            return ("unrelated","")
+        }
+        ai.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(710))
+        precondition(ai.scanIndex == 0 && !ai.scanUsesModel && ai.liveGuesses.first == "good")
+        ai.endPreview()
+        ai.clear()
+        print("Immediate early AI, local countdown, 1740 ms AI handoff, locked movement before and after AI, rejection and lift passed")
+        print("Early request reuse, context limits, candidate limits, persistence, hold and reset passed")
+        precondition(s.history.value(.lockDelay) == SwipeSetting.lockDelay.spec.initial)
+        precondition(s.history.slots == 6 && s.history.interval == 1)
+        let scanStart = clock.now
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(850))
+        let order = s.liveGuesses
+        precondition(order.count == 6 && s.scanIndex == 0)
+        var wobble = livePath
+        wobble.append(CGPoint(x:livePath.last!.x+0.2,y:livePath.last!.y))
+        s.previewSwipe(wobble)
+        for index in [1,2,3,4,5,0,1] {
+            let deadline = clock.now.advanced(by:.seconds(4))
+            while s.scanIndex != index && clock.now < deadline { try await Task.sleep(for:.milliseconds(20)) }
+            precondition(s.scanIndex == index && s.liveGuesses == order && d.beforeCursor.isEmpty)
+            print("Highlight",index,"at",scanStart.duration(to:clock.now))
+        }
+        s.swipe(wobble)
+        precondition(s.choices.first == order[1] && s.scanIndex == nil && s.liveGuesses.isEmpty)
+        let committedText = d.beforeCursor
+        s.applyModelPick(order[0],elapsed:100)
+        precondition(d.beforeCursor == committedText && s.choices.first == order[1])
+        s.erase()
+        s.previewSwipe(partial)
+        let waitUntil = clock.now.advanced(by:.seconds(2))
+        while s.scanIndex == nil && clock.now < waitUntil { try await Task.sleep(for:.milliseconds(10)) }
+        precondition(s.scanIndex == 0 && !s.swipeLocked)
+        s.previewSwipe(livePath)
+        precondition(s.scanIndex == nil)
+        s.endPreview()
+        s.previewSwipe(partial)
+        try await Task.sleep(for:.milliseconds(850))
+        precondition(s.scanIndex == 0 && s.swipeLocked)
+        let partialOrder = s.liveGuesses
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(s.scanIndex == 0 && s.liveGuesses == partialOrder)
+        s.endPreview()
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(s.scanIndex == nil && s.liveGuesses.first == "hello")
+        s.endPreview()
+        try await Task.sleep(for:.milliseconds(700))
+        precondition(s.scanIndex == nil && s.liveGuesses.isEmpty && d.beforeCursor.isEmpty)
+        s.adjust(.seconds,by:-999)
+        s.adjust(.words,by:999)
+        s.adjust(.pause,by:-999)
+        precondition(SwipeSetting.lockDelay.label(s.history.value(.lockDelay)) == "150 ms")
+        s.adjust(.lockDelay,by:-999)
+        let changed = try store.load()
+        precondition(changed.value(.lockDelay) == 0)
+        precondition(changed.interval == 0.5 && changed.slots == 10 && changed.value(.pause) == 3)
+        s.previewSwipe(livePath)
+        let immediateDeadline = clock.now.advanced(by:.seconds(2))
+        while s.scanIndex == nil && clock.now < immediateDeadline { try await Task.sleep(for:.milliseconds(10)) }
+        precondition(s.scanIndex == 0 && s.swipeLocked)
+        try await Task.sleep(for:.milliseconds(600))
+        precondition(s.scanIndex == 1 && s.liveGuesses.count == 10)
+        s.endPreview()
+        s.adjust(.lockDelay,by:999)
+        precondition(SwipeSetting.lockDelay.label(s.history.value(.lockDelay)) == "500 ms")
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(600))
+        precondition(s.scanIndex == 0 && !s.swipeLocked)
+        try await Task.sleep(for:.milliseconds(300))
+        precondition(s.swipeLocked)
+        s.endPreview()
+        s.toggleCycle()
+        s.previewSwipe(livePath)
+        try await Task.sleep(for:.milliseconds(550))
+        precondition(s.scanIndex == nil && !s.liveGuesses.isEmpty)
+        s.endPreview()
+        s.resetSwipeSettings()
+        precondition(s.history.value(.lockDelay) == SwipeSetting.lockDelay.spec.initial)
+        precondition(s.history.slots == 6 && s.history.interval == 1)
+        print("Settings range, persistence, ten suggestions, faster cycle, disable and reset passed")
+        print("Preview updates, cancellation, untouched document and release races passed")
+        s.swipe(path)
+        precondition(d.beforeCursor=="Good ")
+        s.erase()
+        precondition(d.beforeCursor.isEmpty && s.history.counts.isEmpty)
+        s.swipe(path)
+        s.choose("god")
+        precondition(d.beforeCursor=="God " && s.history.counts["god"]==1)
+        let fresh = KeyboardSession(document:d,store:store,model:engine)
+        precondition(engine.rank(path,history:fresh.history,previous:"").first=="god")
+        fresh.swipe(Recognizer.path("morning"))
+        fresh.type(",")
+        precondition(fresh.history.pairs["god morning"] == 1 && d.beforeCursor=="God morning,")
+        fresh.swipe(path)
+        d.documentID = UUID()
+        let snapshot = d.beforeCursor
+        fresh.choose("good")
+        precondition(d.beforeCursor == snapshot)
+        fresh.practice()
+        fresh.swipe(path)
+        fresh.review(false)
+        precondition(fresh.attempts == 0)
+        fresh.swipe(Recognizer.path("hello"))
+        fresh.review(true)
+        precondition(fresh.attempts == 1 && fresh.hits == 1 && snapshot == d.beforeCursor)
+        fresh.toggleLearning()
+        fresh.close()
+        let counts = fresh.history.counts
+        fresh.swipe(path)
+        fresh.type(" ")
+        precondition(counts == fresh.history.counts)
+        fresh.clear()
+        let cleared = try store.load()
+        precondition(cleared.shapes.isEmpty && cleared.counts.isEmpty && cleared.pairs.isEmpty)
+        precondition(Set(Palette.all.map { $0.id }).count == 20)
+        d.beforeCursor = Palette.all[7].invitation
+        fresh.refresh()
+        precondition(fresh.pendingTheme?.id == 7)
+        fresh.apply(Palette.all[7])
+        let saved = try store.load()
+        precondition(saved.themeID == 7)
+        d.beforeCursor = ""
+        fresh.close()
+        for c in "hel" { fresh.type(String(c)) }
+        precondition(fresh.choices.prefix(5).contains("hello"))
+        fresh.choose("hello")
+        precondition(d.beforeCursor == "Hello " && fresh.history.counts["hello"] == 1)
+        fresh.type("!")
+        precondition(d.beforeCursor == "Hello!")
+        d.beforeCursor = ""
+        fresh.close()
+        fresh.swipe(Recognizer.path("hello"))
+        fresh.type("'")
+        precondition(d.beforeCursor == "Hello'")
+        d.beforeCursor = "good "
+        fresh.refresh()
+        precondition(fresh.choices.first == "morning")
+        fresh.choose("morning")
+        precondition(d.beforeCursor == "good morning ")
+        fresh.type("w")
+        fresh.type("o")
+        fresh.erase()
+        precondition(d.beforeCursor == "good morning w" && fresh.choices.allSatisfy { $0.hasPrefix("w") })
+        fresh.close()
+        d.beforeCursor = ""
+        fresh.swipe(path)
+        fresh.erase()
+        for c in "god " { fresh.type(String(c)) }
+        precondition(fresh.history.shapes["god"] != nil && fresh.history.rejections["good"] != nil)
+        fresh.toggleModel()
+        precondition(fresh.history.useModel == false)
+        fresh.toggleModel()
+        precondition(fresh.history.useModel == true)
+        fresh.clear()
+        for trial in ["apply","late","touch","moved","chosen","typed"] {
+            fresh.clear()
+            d.beforeCursor = "very "
+            fresh.swipe(path)
+            precondition(d.beforeCursor == "very good ")
+            if trial == "touch" { fresh.touchBegan() }
+            if trial == "moved" { d.documentID = UUID() }
+            if trial == "chosen" { fresh.choose("good") }
+            if trial == "typed" { fresh.type("x") }
+            fresh.applyModelPick("guild",elapsed:trial == "late" ? 2001 : 450)
+            if trial == "apply" {
+                precondition(d.beforeCursor == "very good " && fresh.modelPick == "guild")
+                precondition(fresh.choices.prefix(2) == ["good","god"])
+                fresh.choose("god")
+                precondition(d.beforeCursor == "very god " && fresh.history.rejections["good"] != nil)
+            } else {
+                precondition(d.beforeCursor == (trial == "typed" ? "very good x" : "very good "))
+            }
+        }
+        print("Model application, latency limit, touch, document change, choice and typing guards passed")
+        print("Palette transfer, tap completions, next word, punctuation, retyping and model switch passed")
+        print("Context, custom words, undo, correction, persistence, training, pause and reset passed")
+    }
+}
+
+struct SwipeTrial {
+    let text:String
+    let target:String
+    let trace:[CGPoint]
+    static let suite:[Self] = {
+        let lines = [
+            "I take milk with my coffee", "Can you make a private", "A couple of gift ideas",
+            "Can you come up with clearer names", "Oh the change affects tap typing",
+            "Put other punctuation to the left", "I take milk in my coffee", "Good morning",
+            "Are you coming home", "Turn off the light", "I will see you tomorrow",
+            "I am running late", "It's going to rain", "Meet you after school",
+            "Let's grab lunch", "Give me a call", "I'm on my way to work",
+            "Please send me a message", "What time is dinner", "Have a nice weekend",
+            "Can you pick up groceries", "He is my best friend", "Happy birthday",
+            "The weather is good", "I'll be there", "They took their", "Turn right",
+            "Send me the photos", "I have a meeting", "I need to see a doctor",
+            "Can you bring milk", "Don't miss the train", "Leave me a voicemail",
+            "I forgot my headphones", "Take a quick selfie", "Open iPhone mirroring",
+            "Make the delay configurable", "Three dots are called ellipses",
+            "The layout is customizable", "Automate repetitive workflows"
+        ]
+        return lines.enumerated().map { i,line in
+            let word = String(line.split(separator:" ").last!)
+            let context = String(line.dropLast(word.count+1))
+            var trace = [CGPoint]()
+            if i == 0 {
+                // Approximate centreline from the supplied coffee screenshot.
+                for (x,y) in [(241,1059),(282,1026),(351,990),(440,942),(421,942),(353,966),(296,983),(239,981),(186,963),(165,933),(132,917)] {
+                    trace.append(CGPoint(x:Double(x)/58.8,y:(Double(y)-865)/73))
+                }
+            } else {
+                let jitter = [0.16,0.34,0.55,0.70][i%4]
+                for (j,point) in Recognizer.path(word).enumerated() {
+                    let seed = Double(i*13+j)
+                    trace.append(CGPoint(x:point.x+jitter*sin(seed*1.73),y:point.y+jitter*cos(seed*2.21)))
+                }
+            }
+            return Self(text:context,target:word,trace:trace)
+        }
+    }()
+    struct Score {
+        let first:String
+        let rank:Int
+        let ms:Int
+        let fallback:Bool
+        let issue:String
+    }
+    func score(_ words:[String],ms:Int = 0,fallback:Bool = false,issue:String = "") -> Score {
+        let rank = words.prefix(6).firstIndex(of:target).map { $0+1 } ?? 0
+        return Score(first:words.first ?? "—",rank:rank,ms:ms,fallback:fallback,issue:issue)
+    }
+}

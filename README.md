@@ -1,0 +1,104 @@
+# Flourish
+
+An offline English swipe keyboard for iPhone, with a separate Apple silicon Mac practice window. The two use the same SwiftUI board, recognizer and learning code. No server, API key, account, analytics, clipboard or external package is needed. The keyboard sets RequestsOpenAccess to false.
+
+## Try the Mac app
+
+Extract Flourish-Practice.zip and open Flourish Practice. It runs on Apple silicon and targets macOS 15 or newer. Drag from letter to letter with the mouse or trackpad. This is a practice window only. It does not replace the system keyboard. To rebuild locally, run `bash Tools/mac.sh` from this directory. The Mac build is signed locally and has no notarization.
+
+## Install on an iPhone
+
+1. Install full Xcode on the Mac, launch it and add your Apple Account under Xcode Settings → Accounts.
+2. Open Glide.xcodeproj. In Signing & Capabilities select your Personal Team and automatic signing for both Glide and GlideKeys. If needed give the app a unique bundle ID and append .GlideKeys to that ID for the extension. For another team, replace group.ca.jona.GlideOffline with a unique App Group in Glide.entitlements and Shared/Preferences.swift and register it for both targets.
+3. Connect the unlocked iPhone, trust the Mac, enable Developer Mode if requested and select the iPhone as the destination. Choose the Glide app scheme and press Run. Free Personal Team installs require periodic rebuilding, typically every seven days.
+4. On iPhone go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Flourish. Leave Full Access off. Hold the globe in a text field and choose Flourish.
+5. Try the same timed sentence with your current keyboard and Flourish. Start each round with the desired keyboard already selected. Finish calculates words per minute and the minimum word edits still needed, ignoring case and whitespace. Scores are in memory only. Repeat a few rounds in alternating order.
+
+## Preferences on iPhone
+
+Open Flourish → Keyboard settings. Swipe strategy, themes, the comma key and popup symbols save immediately. For other settings, on first use review the defaults and tap Apply to keyboard. Older controls stay active until then. The app cannot import them. Further edits save automatically. Reopen the keyboard and tap ••• to check for App settings and your theme name. The app writes only preferences to an App Group file that the keyboard reads on appearance. History stays in the extension. The standalone Mac practice window keeps its own controls.
+
+## Learn and correct
+
+- Swipe to insert the first suggestion plus a space. After a typed word, number or closing punctuation Flourish adds the separating space automatically. Undo removes that extra space with the swipe. Swipe left or right through suggestion pages and tap to correct or confirm. Continuing to type accepts an intact swipe. Immediately deleting discards it. If a text field hides its context or changes the insertion, Flourish may decline to replace or learn.
+- In the bottom-row ••• menu choose Practice. Start at the ring. Confirm your intent to train or redo to discard. Training never inserts practice text. The score counts first choices that matched before teaching.
+- Add a word by tapping its letters, using Shift for capitals. Save starts a training swipe when learning is enabled. Names are limited to 2–24 English letters.
+- Increase tap tolerance if small movements cause accidental swipes. Pause learning stops automatic updates while retaining existing personalization. Explicit custom word additions still save. Tap Erase learning twice in the ••• menu to clear learning and keep preferences.
+
+## Swipe diagnostics
+
+In Flourish → Keyboard settings → Troubleshooting, turn on Swipe diagnostics. The switch works independently of Apply to keyboard. It starts off. Recording stays on until you turn it off. Reopen the keyboard with learning enabled. Look for REC. Use harmless sample text because the keyboard can include nearby words across apps during this window. Tap ? for details. Only a recording ID is shared. Only completed swipes create reports. Up to 50 reports are stored in a private keyboard file with complete file protection and backup exclusion. Reports survive keyboard restarts during the same recording window. Turning off diagnostics or pausing learning clears reports on the next settings refresh. A new recording window starts empty.
+
+For a reproducible test, open Review and share swipe reports in Flourish, type a sentence and swipe the last word. After the result settles, tap ••• → Swipe reports. Before AI compares non-AI predictions with the words sent to on-device AI. AI processing shows the raw reply, timing and which predictions Flourish kept or discarded. Result shows the final suggestions and your selection. Technical details includes the instructions and prompt when a request was made. Clear all removes the current keyboard’s reports. To export, review one report and confirm Insert report in a trusted field. Inserting discloses it to that app. Edit private details out before using Copy report or Share. The app writes to the local clipboard only on request with a ten-minute expiry. The keyboard never accesses the clipboard. Reports you export are unaffected by clearing or stopping diagnostics.
+
+## Privacy and limitations
+
+The extension processes nearby text in memory to check the cursor and use the previous word. It stores accepted word and pair counts, up to 500 custom spellings, 256 averaged paths, 96 rejected paths, a movement offset and settings. These can reveal personal information. No chronological transcript is written. The iOS file uses complete file protection in the extension's Application Support directory and requests backup exclusion. The Mac copy uses ~/Library/Application Support/Glide Practice/learning.plist separately. Reset each separately. Use Apple's keyboard for sensitive entries.
+
+The first guess uses English word pairs, swipe geometry and personal examples. AI is on by default. Flourish asks Apple’s on-device model for the selected number of suggestions in one request as soon as a current swipe ranking is ready. By default, List + swipe path includes groups of nearby letters with the scored candidates. AI can suggest missing words that fit the gesture. Select List under Keyboard settings → Swipe settings → Swipe strategy to restrict swipe predictions to supplied candidates. Corrections influence ranking without blocking a later suggestion. Sparkles mark the first distinct AI alternative. Practice, paused learning, an unavailable model, a timeout or an unusable reply leave Flourish’s own predictions in place. Keyboard settings has the AI switch. The ••• menu offers a timed sample with a simulated coffee swipe.
+
+Keyboard settings → Swipe settings → AI candidates and timing includes Swipe candidates and Tap candidates (each 1–100, default 100) and Previous words (0–30, default 12, up to 480 preceding characters). Suggestions appear as soon as they arrive. After lift limits how long AI has to reply after release and defaults to 2 seconds. A new touch cancels pending alternatives. The After lift limit ranges from 0.1 to 5 seconds in tenths. Tap ? next to each control for details. Settings and learning stay local. No Full Access or iCloud sync is used.
+
+## Reading the suggestion bar
+
+Local predictions fill the bar immediately. With six slots, the first three stay local. AI can fill the last three with different words as soon as it replies. **Sparkles** mark the first distinct AI alternative. If every AI choice duplicates a reserved word, the bar stays local and shows no sparkles. Local words fill gaps. Odd counts give the extra slot to local suggestions.
+
+- **Tap typing** keeps your exact spelling in the first local slot. Tap it to add a space.
+- **Quick swipes** keep the inserted word first. Tap an alternative to replace it.
+- **Held swipes** insert the outlined word. An AI reply preserves the active highlight and its countdown.
+
+## Forget a suggestion
+
+Touch a suggestion to highlight it. Hold for half a second as the bar fills, then tap **Forget** or **Cancel**. With VoiceOver, use the **Forget word** action. Forget removes the word from the current list and deletes its saved spelling, counts, word pairs and swipe corrections across apps. Your document stays unchanged. Flourish stores the lowercase spelling in Hidden in the keyboard’s private storage to suppress both local and AI suggestions. Add a word or finish typing it in full with learning enabled to bring it back. Unhide clears the exclusion without recovering old learning. Erase learning clears Hidden too. Swipe diagnostics are separate.
+
+## Delete a word · Build 5
+
+Start on ⌫ and drag left until Delete word appears. Lift to remove one word and any trailing spaces. Slide back before lifting to cancel. Tap to delete one character or undo the most recent provisional swipe. Keyboard settings → Swipe settings → Swipe left on ⌫ to delete a word is on by default. Restoring swipe defaults turns it back on.
+
+## Live guesses and hold selection · Build 4
+
+Flourish sends swipe candidates with a relative match score in local rank order. The score combines path fit, general and personal frequencies, word pairs and corrections. The best candidate gets 100. Others get 100 times the exponential of the negative cost gap, rounded to the nearest integer. Scores are relative within the swipe and are independent of list length. Both options include preceding text and scored words. List + swipe path also includes up to 24 groups of three nearby keys in the prompt and in enabled swipe reports. Raw coordinates stay out of the prompt. Tap predictions work independently.
+
+For taps and next-word predictions, the scored list provides hints and the model can suggest other words. Completions must start with the typed prefix. The previous candidate setting carries over to Tap candidates. The Suggestions count still controls the requested number of answers. If fewer AI suggestions qualify than fit in the bar, Flourish fills the remaining slots from the current local ranking, skipping duplicates.
+
+The outlined guess changes as you move. Hold still to cycle. Before the first countdown starts, movement beyond the tolerance resumes tracing. Swipe lock delay sets how long you can resume tracing once the first countdown begins (0–500 ms in 25 ms steps, default 150 ms). Zero locks immediately. Then the path stays fixed until lift. AI can update the alternatives without reopening the movement window. The tools key always shows •••. Lift to insert the outlined word.
+
+Under Keyboard settings → Typing, change Suggestions (2–10, default 6, two rows above 6). Under Swipe settings → Timing and movement, adjust seconds per word (0.5–10, default 1), pause before starting (0.3–2 seconds, default 0.6) and movement tolerance (20–80% of a key, default 40%). Restore swipe defaults keeps your vocabulary and theme. Practice shows live guesses but keeps its separate training confirmation.
+
+The same keyboard extension uses its private model in every app that allows Flourish. To check persistence, add a distinctive test word in one app and try completing it in another. The separate Mac app uses a different file.
+
+## Other controls
+
+- Tap letters for word completions or space for next-word predictions. With AI on, local guesses appear immediately and Apple AI starts working on the latest tap immediately. The typed prefix must match. A new touch cancels the pending reply. Suggestions only change text when tapped. Previous words set to zero skips AI next-word prediction and retains prefix completion. Swipe diagnostics do not log tap requests. Six choices fit per page by default. Swipe sideways for more. Choosing a completion updates word frequency. With learning enabled, Flourish also remembers whole words of 2–24 English letters typed in ordinary text fields and finished with a space, common punctuation, the exact spelling button or a swipe. These can include typos and private words. Pause learning stops new entries. Erase learning removes them. When a prefix of four or more letters has no longer local match, AI is asked for one full word. Undoing a swipe and typing a replacement followed by a space can retrain that path.
+- Turn off Number row under Keyboard settings → Typing for taller letter keys. Numbers remain accessible on the symbol pages.
+- In Keyboard settings → Theme and keys → Comma key, type or paste one character and tap Use. Reset restores the comma. Flourish shows a separate globe only when iOS requests one.
+- Tap 123 for punctuation, #+= for the second symbol row, 123 to switch back and abc to return to letters. Both pages keep the number row, brackets and five wide punctuation keys.
+- Touch the period to open the picker immediately. Release for a period, slide one position left for a comma, one right for a question mark, five left for an apostrophe, six left for $, or slide outside to cancel. In Keyboard settings → Punctuation popup, select a position and choose a replacement. Existing marks swap positions. Use Add or Remove for 2–8 positions. The tap position stays a period. Changes save immediately and apply on the next keyboard opening.
+- In Keyboard settings tap Theme and select one of 20 previews.
+- Flourish runs one model generation at a time. It retries an interruption, concurrent request error or model timeout once after 300 ms within the existing time budget. A new touch cancels pending work. Swipe reports show the model reply and final suggestion order. A failed request shows the model error category or error domain and code.
+- Test on your phone under ••• → Run AI sample. Check the result and response time for “I take milk in my …”. Scroll through the raw reply, accepted words, rejection reasons and exact input. The sample uses a fixed phrase and the scored candidates for a simulated coffee swipe. Results stay in memory and are separate from swipe diagnostics. Live swipes have a shorter time limit. The Mac practice window uses the statistical fallback.
+ See DATA.md for provenance.
+
+## Verification
+
+Run `bash Tools/test.sh` from this directory. It checks settings and project syntax, scans for common networking and sharing APIs, tests the shared Swift code, and builds for the simulator if its SDK is installed. These checks cannot prove privacy or accuracy on an iPhone.
+
+Before sharing publicly, test rapid swipes, text selection, undo, training persistence after relaunch and across apps, offline operation, accessibility, memory usage and layout on iPhone. Check that reset survives a restart. Review the dictionary, choose a code licence, add release artwork and prepare App Store disclosures. This is a development project.
+
+## Capitalization
+
+Flourish uses lowercase keys for matching and learning. Saved custom spellings take priority, followed by capitalization in accepted AI suggestions and the usual spellings learned from the training text. When you type a whole lowercase word in Flourish and finish it with a separator, a known local spelling can apply immediately. Mixed-case typing is preserved. Late AI suggestions require a tap to edit inserted text. To supply a missing name or override a spelling, use ••• → Add a word.
+
+## Personal word frequencies
+
+Open ••• → Word frequencies on the keyboard. Words and Pairs show personal counts. Custom charts manually added spellings and learned words missing from the built-in dictionary. Recent shows the last 10 distinct additions, newest first, including manually saved spellings and words learned through typing or swiping. It starts empty on upgrade. Reusing a word updates its count without moving it. Straight and curly apostrophes share an entry. Swipe left on a Words, Recent or Custom row and tap Delete to forget the word. Hidden lets you remove exclusions. The most frequent entries appear first, with alphabetical ties. Search matches any part of a word or phrase. Tap Show to view matches. Search text stays inside the browser. Flourish keeps up to 10,000 learned words and 25,000 word pairs. Counts of 100 or more display as 100+. The lists use existing private learning and work with swipe diagnostics off.
+
+## Debug on iPhone
+
+Open Debug from the Flourish home screen. The embedded keyboard works even when iPhone Mirroring hides the system keyboard. It shares the keyboard view, recognizer and on-device model. It reads app settings and starts with empty learning. Older preferences held only in the extension cannot be read here. Debug learning and reports stay in memory until you reset or leave. Clear only clears the scratch text. The coffee button simulates a clean swipe, while AI sample tests the scored candidates for a simulated coffee swipe. The other buttons exercise tap learning and editing a word ending. The playground cannot reproduce host app text update delays or the extension’s memory limits.
+
+## Development and releases
+
+The first tracked snapshot is build 54. Keep working changes on topic branches or commit tested changes on main. Tag each verified release with its build number, for example `build-54`. The app and keyboard still use the original Glide project names and bundle identifiers so upgrades retain the same storage.
+
+Run `bash Tools/test.sh` from the repository root. Keep personal Xcode settings and signing credentials out of Git. For command-line device builds, create an ignored `Signing.local.xcconfig` containing `DEVELOPMENT_TEAM = YOUR_TEAM_ID` and pass `-xcconfig Signing.local.xcconfig` to xcodebuild. Use synthetic input for tests and keep real keyboard reports off GitHub.

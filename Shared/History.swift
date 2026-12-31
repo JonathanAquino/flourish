@@ -1,0 +1,249 @@
+import Foundation
+import CoreGraphics
+
+extension String {
+    var wordKey:String { lowercased().replacingOccurrences(of:"’",with:"'") }
+}
+
+struct History: Codable {
+    static let wordLimit = 10_000
+    static let pairLimit = 25_000
+    var counts = [String:Int]()
+    var pairs = [String:Int]()
+    // Optional for learning files written before hiding was introduced.
+    var hidden:Set<String>?
+    func isHidden(_ key:String) -> Bool { hidden?.contains(key) == true }
+    mutating func setHidden(_ key:String,_ hide:Bool) {
+        if hide {
+            if hidden == nil { hidden = [] }
+            hidden?.insert(key)
+        } else {
+            hidden?.remove(key)
+        }
+    }
+    var names = [String:String]()
+    var shapes = [String:[CGPoint]]()
+    var rejections = [String:[CGPoint]]()
+    var recent = [String]()
+    // The older "recent" array is swipe-template usage order, not addition order.
+    private(set) var recentAdditions:[String]?
+    private mutating func noteAddition(_ key:String) {
+        guard counts[key] == nil, names[key] == nil else { return }
+        recentAdditions = [key] + (recentAdditions ?? []).filter { $0 != key }.prefix(9)
+    }
+    var offset = CGPoint.zero
+    var shortcut:String?
+    var shortcutLabel:String { KeyboardPreferences.keyLabel(shortcut) }
+    var punctuation:String?
+    var themeID:Int?
+    var strategy:SwipeStrategy?
+    var swipeStrategy:SwipeStrategy { strategy ?? .path }
+    var tuning:[String:Int]?
+    var cycleEnabled:Bool?
+    var swipeDelete:Bool?
+    var swipeDeleteEnabled:Bool { swipeDelete != false }
+    var useModel:Bool?
+    var paused = false
+    var numberRow:Bool?
+    var steadier = false
+
+    static func valid(_ word:String) -> Bool {
+        (2...24).contains(word.count) &&
+        word.range(of:"^[A-Za-z]+(['’][A-Za-z]+)?$",options:.regularExpression) != nil
+    }
+    mutating func add(_ spelling:String) -> Bool {
+        let key = spelling.wordKey
+        guard Self.valid(spelling), names.count < 500 || names[key] != nil else { return false }
+        setHidden(key,false)
+        noteAddition(key)
+        names[key] = spelling
+        return true
+    }
+    func penalty(_ word:String,_ input:[CGPoint]) -> Double {
+        guard let rejected = rejections[word], rejected.count == input.count else { return 0 }
+        var d = 0.0
+        for i in input.indices { d += Recognizer.distance(input[i],rejected[i]) }
+        return max(0,0.4-d/24)
+    }
+    mutating func accept(_ word:String, after previous:String, trace:[CGPoint], rejected:String? = nil) {
+        guard !paused, !isHidden(word), !trace.isEmpty else { return }
+        let points = Recognizer.sample(Recognizer.smooth(trace))
+        let template = Recognizer.sample(Recognizer.path(word))
+        guard points.count == 24, template.count == 24 else { return }
+        record(word,after:previous)
+        if let wrong = rejected, wrong != word, !isHidden(wrong) { rejections[wrong] = points }
+        rejections.removeValue(forKey:word)
+        // Store a rolling average, never a chronological trace log.
+        var mean = shapes[word] ?? points
+        if mean.count != points.count { mean = points }
+        var dx = 0.0, dy = 0.0
+        for i in points.indices {
+            mean[i].x += (points[i].x-mean[i].x)*0.35
+            mean[i].y += (points[i].y-mean[i].y)*0.35
+            dx += points[i].x-template[i].x
+            dy += points[i].y-template[i].y
+        }
+        shapes[word] = mean
+        offset.x = 0.92*offset.x + 0.08*max(-0.5,min(0.5,dx/24))
+        offset.y = 0.92*offset.y + 0.08*max(-0.5,min(0.5,dy/24))
+        recent.removeAll { $0 == word }
+        recent.append(word)
+        if recent.count > 256 { shapes.removeValue(forKey:recent.removeFirst()) }
+        if rejections.count > 96, let key = rejections.keys.first { rejections.removeValue(forKey:key) }
+    }
+    mutating func record(_ word:String,after previous:String) {
+        guard !paused, !isHidden(word) else { return }
+        // Always admit the newest entry, even when every stored count is higher.
+        if counts[word] == nil, counts.count >= Self.wordLimit,
+           let victim = counts.lazy.filter({ $0.key != previous }).min(by:{$0.value<$1.value})?.key {
+            counts.removeValue(forKey:victim)
+            if names[victim] == nil { recentAdditions?.removeAll { $0 == victim } }
+        }
+        noteAddition(word)
+        counts[word] = min(100,(counts[word] ?? 0)+1)
+        if counts[previous] != nil {
+            let key = previous+" "+word
+            if pairs[key] == nil, pairs.count >= Self.pairLimit,
+               let victim = pairs.min(by:{$0.value<$1.value})?.key { pairs.removeValue(forKey:victim) }
+            pairs[key] = min(100,(pairs[key] ?? 0)+1)
+        }
+    }
+}
+
+struct LocalStore {
+    let file:URL
+    var transient = false
+    static var playground:Self {
+        Self(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),transient:true)
+    }
+    // Serialize history operations across sessions. Reads, Forget and Erase must
+    // see every earlier snapshot, including those still being written.
+    private static let writes = DispatchQueue(label:"Flourish.learning",qos:.userInitiated)
+    func load() throws -> History {
+        if transient { return History() }
+        return try Self.writes.sync {
+            if !FileManager.default.fileExists(atPath:file.path) { return History() }
+            return try PropertyListDecoder().decode(History.self,from:Data(contentsOf:file))
+        }
+    }
+    func save(_ history:History) throws { try Self.writes.sync { try saveProtected(history) } }
+    func saveLater(_ history:History, completion:@escaping @MainActor @Sendable (Bool)->Void) {
+        Self.writes.async {
+            let ok = (try? saveProtected(history)) != nil
+            DispatchQueue.main.async { completion(ok) }
+        }
+    }
+    func saveProtected<T:Encodable>(_ value:T) throws {
+        guard !transient else { return }
+        var dir = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        #if os(iOS)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        #endif
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let data = try encoder.encode(value)
+        #if os(iOS)
+        try data.write(to:file,options:[.atomic,.completeFileProtection])
+        #else
+        try data.write(to:file,options:.atomic)
+        #endif
+    }
+    func erase() throws {
+        guard !transient else { return }
+        try Self.writes.sync {
+            if FileManager.default.fileExists(atPath:file.path) { try FileManager.default.removeItem(at:file) }
+        }
+    }
+}
+
+extension History {
+    func value(_ setting:SwipeSetting) -> Int {
+        let spec = setting.spec
+        let value = tuning?[setting.rawValue] ?? spec.initial
+        return min(spec.range.upperBound,max(spec.range.lowerBound,value))
+    }
+    var slots:Int { value(.words) }
+    var interval:Double { Double(value(.seconds))/2 }
+}
+
+extension History {
+    mutating func use(_ prefs:KeyboardPreferences) {
+        if let shortcut = prefs.shortcut { self.shortcut = KeyboardPreferences.keyLabel(shortcut) }
+        if let marks = prefs.punctuation { punctuation = PunctuationPicker(marks).text }
+        if let value = prefs.strategy { strategy = value }
+        guard prefs.punctuationOnly != true else { return }
+        themeID = prefs.theme
+        guard prefs.themeOnly != true else { return }
+        paused = prefs.paused
+        useModel = prefs.live
+        numberRow = prefs.showsNumbers
+        steadier = prefs.steady
+        swipeDelete = prefs.delete
+        cycleEnabled = prefs.cycle
+        strategy = prefs.strategy
+        tuning = prefs.numbers
+    }
+    mutating func forget(_ word:String) {
+        recentAdditions?.removeAll { $0 == word }
+        setHidden(word,true)
+        counts[word] = nil
+        names[word] = nil
+        shapes[word] = nil
+        rejections[word] = nil
+        recent.removeAll { $0 == word }
+        pairs = pairs.filter { !$0.key.hasPrefix(word+" ") && !$0.key.hasSuffix(" "+word) }
+    }
+    mutating func eraseLearning() {
+        counts.removeAll()
+        pairs.removeAll()
+        names.removeAll()
+        hidden = nil
+        shapes.removeAll()
+        rejections.removeAll()
+        recentAdditions = nil
+        recent.removeAll()
+        offset = .zero
+    }
+}
+
+extension History {
+    struct Frequency:Identifiable {
+        let id:String
+        let label:String
+        let count:Int
+        var displayCount:String { count >= 100 ? "100+" : String(count) }
+    }
+    enum FrequencyGroup:String,CaseIterable {
+        case words = "Words", pairs = "Pairs", custom = "Custom", recent = "Recent", hidden = "Hidden"
+    }
+    func customWords(dictionary:Set<String>) -> Set<String> {
+        Set(names.keys).union(counts.keys.filter { !dictionary.contains($0) })
+    }
+    func frequencies(pairs showPairs:Bool,matching query:String) -> [Frequency] {
+        frequencies(showPairs ? .pairs : .words,matching:query)
+    }
+    func frequencies(_ group:FrequencyGroup,matching query:String,custom:Set<String> = []) -> [Frequency] {
+        let entries:[String:Int]
+        switch group {
+        case .recent:
+            let needle = query.wordKey
+            return (recentAdditions ?? []).compactMap { key in
+                guard needle.isEmpty || key.contains(needle) else { return nil }
+                return Frequency(id:key,label:names[key] ?? key,count:counts[key] ?? 0)
+            }
+        case .words: entries = counts
+        case .pairs: entries = pairs
+        case .custom: entries = Dictionary(uniqueKeysWithValues:custom.map { ($0,counts[$0] ?? 0) })
+        case .hidden: entries = Dictionary(uniqueKeysWithValues:(hidden ?? []).map { ($0,counts[$0] ?? 0) })
+        }
+        let needle = query.lowercased().replacingOccurrences(of:"’",with:"'")
+        return entries.compactMap { key,value -> Frequency? in
+            guard needle.isEmpty || key.contains(needle) else { return nil }
+            let label = key.split(separator:" ").map { names[String($0)] ?? String($0) }.joined(separator:" ")
+            return Frequency(id:key,label:label,count:value)
+        }.sorted { a,b in a.count == b.count ? a.id < b.id : a.count > b.count }
+    }
+}

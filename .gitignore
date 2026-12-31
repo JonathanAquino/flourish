@@ -1,0 +1,44 @@
+# Xcode and local builds
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+build/
+*.app/
+*.appex/
+*.dSYM/
+*.xcarchive/
+*.xcresult/
+*.ipa
+*.zip
+__pycache__/
+
+# Local signing, credentials and environment overrides
+*.local.xcconfig
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.pem
+*.cer
+*.key
+*.keychain*
+.env
+.env.*
+
+# Device history, diagnostic exports and test captures
+*.log
+*.reports
+*.jsonl
+*.sqlite*
+*.db
+*.jpg
+*.jpeg
+*.heic
+
+**/history.plist
+**/learning.plist
+**/reports.plist
+**/diagnostics.plist
+**/keyboard.plist

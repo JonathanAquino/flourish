@@ -1,0 +1,243 @@
+import Foundation
+
+struct PunctuationPicker:Equatable {
+    static let standard = "$'!@#,.?"
+    static let palette = Array("!@#,'.?;:\"-_/\\()[]{}<>+=*&%$^~|`…’‘“”–—•€£¥°¿¡©®™").map(String.init)
+    static let range = 2...8
+    private(set) var options:[String]
+    var text:String { options.joined() }
+    // Keep the period aligned with the key for both layouts.
+    var tap:Int { options.last == "." ? options.count-1 : options.count-2 }
+    var hint:String { options.reversed().filter { $0 != "." }.prefix(3).reversed().joined() }
+    init(_ saved:String? = nil) {
+        let values = (saved ?? Self.standard).map(String.init)
+        if Self.range.contains(values.count), Set(values).count == values.count, values.suffix(2).contains("."),
+           values.allSatisfy({ Self.palette.contains($0) }) {
+            options = values
+        } else { options = Self.standard.map(String.init) }
+    }
+    mutating func replace(_ i:Int,with mark:String) {
+        guard i != tap, mark != ".", options.indices.contains(i), Self.palette.contains(mark) else { return }
+        if let other = options.firstIndex(of:mark) { options.swapAt(i,other) }
+        else { options[i] = mark }
+    }
+    mutating func add() {
+        guard options.count < Self.range.upperBound,
+              let extra = Self.palette.first(where:{ !options.contains($0) }) else { return }
+        options.insert(extra,at:0)
+    }
+    mutating func remove(_ i:Int) {
+        guard options.count > Self.range.lowerBound, options.indices.contains(i) else { return }
+        guard i != tap else { return }
+        options.remove(at:i)
+    }
+    func index(_ point:CGPoint, in size:CGSize) -> Int? {
+        guard size.width > 0, size.height > 0,
+              point.x >= -CGFloat(tap)*size.width, point.x < CGFloat(options.count-tap)*size.width,
+              point.y > -2.4*size.height, point.y < 1.55*size.height else { return nil }
+        return Int(floor(point.x/size.width))+tap
+    }
+}
+
+enum SwipeStrategy:String,Codable,CaseIterable {
+    case list, path
+    var title:String { self == .list ? "List" : "List + swipe path" }
+}
+
+enum SwipeSetting:String, CaseIterable, Identifiable {
+    case words, pause, seconds, drift, lockDelay, swipeCandidates, candidates, context, lift
+    static let timing:[Self] = [.pause,.seconds,.drift,.lockDelay]
+    static let aiOptions:[Self] = [.swipeCandidates,.candidates,.context,.lift]
+    var id:String { rawValue }
+    var spec:(title:String, range:ClosedRange<Int>, initial:Int) {
+        switch self {
+        case .lift: return ("After lift",1...50,20)
+        case .seconds: return ("Time per word",1...20,2)
+        case .swipeCandidates: return ("Swipe candidates",1...100,100)
+        case .candidates: return ("Tap candidates",1...100,100)
+        case .context: return ("Previous words",0...30,12)
+        case .words: return ("Suggestions",2...10,6)
+        case .pause: return ("Pause to start",3...20,6)
+        case .lockDelay: return ("Swipe lock delay",0...20,6)
+        case .drift: return ("Movement tolerance",2...8,4)
+        }
+    }
+    static let lockStepMS = 25
+    func label(_ value:Int) -> String {
+        switch self {
+        case .seconds: return String(format:"%.1f s",Double(value)/2)
+        case .words, .context, .candidates, .swipeCandidates: return String(value)
+        case .pause, .lift: return String(format:"%.1f s",Double(value)/10)
+        case .lockDelay: return "\(value * Self.lockStepMS) ms"
+        case .drift: return "\(value*10)% of key"
+        }
+    }
+}
+
+// Only preferences cross the app boundary. No keyboard history is encoded here.
+struct KeyboardPreferences: Codable, Equatable {
+    // A theme chosen before first setup must not reset older keyboard toggles.
+    var shortcut:String?
+    static func keyLabel(_ value:String?) -> String {
+        guard let value, value.count == 1, value.first?.isWhitespace == false,
+              value.unicodeScalars.contains(where:{ !CharacterSet.controlCharacters.contains($0) }) else { return "," }
+        return value
+    }
+    var punctuationOnly:Bool?
+    var punctuation:String?
+    var popupVersion:Int? = 4
+    var themeOnly:Bool?
+    var theme = 0
+    var paused = false
+    var live = true
+    var numberRow:Bool?
+    var showsNumbers:Bool {
+        get { numberRow ?? true }
+        set { numberRow = newValue }
+    }
+    var steady = false
+    var delete = true
+    var cycle = true
+    var strategy:SwipeStrategy?
+    var numbers = [String:Int]()
+    func value(_ setting:SwipeSetting) -> Int {
+        let spec = setting.spec
+        return min(spec.range.upperBound,max(spec.range.lowerBound,numbers[setting.rawValue] ?? spec.initial))
+    }
+    mutating func resetSwipes() {
+        strategy = .path
+        numbers = [:]
+        delete = true
+        cycle = true
+    }
+    // First-run edits must not replace older keyboard-only preferences.
+    func immediateSettings(includeTheme:Bool) -> Self {
+        Self(shortcut:shortcut,punctuationOnly:includeTheme ? nil : true,
+             punctuation:punctuation,themeOnly:includeTheme ? true : nil,theme:theme,strategy:strategy)
+    }
+    var effectiveStrategy:SwipeStrategy? {
+        if themeOnly == true || punctuationOnly == true { return strategy }
+        return strategy ?? .path
+    }
+    static func file() throws -> URL {
+        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:"group.ca.jona.GlideOffline")
+            else { throw CocoaError(.fileReadNoPermission) }
+        return dir.appending(path:"Preferences/keyboard.plist")
+    }
+    static func load(from file:URL) throws -> Self? {
+        do {
+            var prefs = try PropertyListDecoder().decode(Self.self,from:Data(contentsOf:file))
+            // Add the new leftmost option without moving any existing swipe target.
+            // Saving a new layout, including removing $, preserves that decision.
+            if prefs.popupVersion == nil {
+                if let marks = prefs.punctuation, !marks.contains("$"),
+                   marks.count < PunctuationPicker.range.upperBound {
+                    prefs.punctuation = "$" + marks
+                }
+            }
+            if (prefs.popupVersion ?? 0) < 3 {
+                if prefs.punctuation == "$!@#,'.?" { prefs.punctuation = PunctuationPicker.standard }
+            }
+            if (prefs.popupVersion ?? 0) < 4 {
+                if prefs.punctuation == "@#$!?',." { prefs.punctuation = PunctuationPicker.standard }
+                prefs.popupVersion = 4
+            }
+            return prefs
+        }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+    func save(to file:URL) throws {
+        var dir = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        #if os(iOS)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        #endif
+        let data = try PropertyListEncoder().encode(self)
+        #if os(iOS)
+        try data.write(to:file,options:[.atomic,.completeFileProtection])
+        #else
+        try data.write(to:file,options:.atomic)
+        #endif
+    }
+}
+
+struct Guide {
+    let title:String
+    let detail:String
+    init(_ title:String,_ detail:String) { self.title = title; self.detail = detail }
+    static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe or six for $.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to eight symbols. Restore defaults affects only this key.")
+    static let frequencies = Guide("Word frequencies","Words and Pairs show your most frequent entries first. Recent shows the last 10 words learned automatically or added manually, newest first. Using a word again updates its count without moving it. Tracking starts with this update. Custom includes words you added and learned words outside the built-in dictionary. A new spelling starts at zero if unused. Swipe left on a word and tap Delete to forget it and hide it from predictions. Hidden lists the excluded words. Unhide removes the exclusion without recovering deleted data. The tab totals count distinct entries. Each bar compares a count with the highest count in the current list. Tap the magnifying glass and type part of a word or phrase, then tap Show to see the matches. Search stays inside this screen.\n\nFlourish counts accepted swipes and completed words. A pair is counted when the preceding word is already in your learned words. Counts stop at 100, shown as 100+. Flourish keeps up to 10,000 words and 25,000 pairs. Less frequent entries may drop out. Forgetting a word also removes pairs containing it. These counts stay in the keyboard’s private storage and work with swipe diagnostics off.")
+    static let learning = Guide("Pause learning","Flourish remembers accepted swipes, chosen corrections, word pairs and examples of your movements. It also saves words of 2–24 English letters typed in full and finished with a space, punctuation, a swipe or the exact spelling button. These words can include private names and typos. Long-press a suggestion and tap Forget to remove its saved spelling, usage, word pairs and swipe examples. Flourish keeps the lowercase word in Hidden to block dictionary and AI suggestions. Typing it in full again with learning on or using Add a word brings it back. These stay in Flourish’s private keyboard storage across apps. To correct a swipe, tap the right suggestion or immediately delete it, type the correct word and press space.\n\nPause stops automatic learning, practice and automatic AI requests. Saved preferences and vocabulary still influence suggestions. Explicitly adding a word still saves it. Resume to start learning again.")
+    static let shortcut = Guide("Comma key","Replace the key just to the left of the space bar with one character. Type or paste a letter, number, symbol or emoji and tap Use. Reopen the keyboard to see the new key on the letter and symbol layouts. Tap Reset to restore the comma.\n\nThe period popup has its own settings. It still includes a comma by default.")
+    static let numberRow = Guide("Number row","Show 1 through 0 above the letters for quick access to numbers. This starts on. Turn it off to make the three letter rows taller without moving the space bar.\n\nTap 123 to reach all ten digits even when the number row is off. Both symbol pages keep the digits and the same five punctuation keys. Tap abc to return to letters.")
+    static let steady = Guide("Tap tolerance","Standard treats movement beyond about 62% of a key’s width as a swipe. Higher raises that threshold to 86%. Use Higher if your finger often drifts while tapping.\n\nIf short swipes start coming out as single letters, try Standard. Movement tolerance in Swipe settings separately controls drift once you pause during a swipe.")
+    static let delete = Guide("Swipe left on Delete","Start on the backspace key and slide left until Delete word appears. Lift to remove one word, including its trailing spaces and punctuation. Slide back to the key to cancel. Even a long swipe deletes only one word.\n\nThis gesture is on by default. Turning it off keeps ordinary taps and the immediate undo of a newly swiped word.")
+    static let cycle = Guide("Cycle on pause","Keep your finger on the keyboard at the end of a swipe. Flourish highlights each suggestion in turn and repeats the list. Lift on the word you want. The countdown line shows how much time is left. Swipe lock delay sets how long you can resume drawing after the countdown starts. After that, finger movement is ignored. Lift to finish.\n\nCycling starts enabled. Sparkles mark the upper-right corner of the AI’s top suggestion as the outline moves. Lift to insert the outlined word. There is no time limit on the AI request while you hold. AI alternatives appear as soon as they arrive. The highlighted word and its countdown stay in place. This leaves the movement lock in place. If AI is unavailable or nothing matches, the local loop continues. Turning cycling off still lets you see guesses as you move.")
+    static let live = Guide("AI","Use Apple’s on-device model for swipe suggestions, tap completions and next-word predictions. Turning AI off keeps local suggestions and learning active. You can still run the AI sample manually.\n\nLocal suggestions appear immediately. With six slots, the first three stay local. As soon as Apple’s on-device model replies, the last three show its best distinct alternatives. Sparkles mark the first of those. Local words fill any gaps. When typing, your exact spelling counts as the first local choice. An odd extra slot stays local.\n\nA new touch cancels pending alternatives. A reply never rewrites inserted text. Practice and paused learning skip AI suggestions.")
+    static let strategy = Guide("Swipe strategy","Your selection saves immediately and applies to the next swipe or AI sample. List asks Apple’s on-device model to pick only from scored candidates. Flourish discards answers outside the list. Swipe candidates sets the list size and Suggestions sets how many picks to request.\n\nList + swipe path is the default. It adds the nearest letters along your gesture. The first letter of each group is closest. Apple can propose missing words, which Flourish checks against the swipe. The route stays on device and appears in the prompt in swipe reports when diagnostics are on.\n\nThis setting only affects swipes. With AI on, tap typing can always suggest words beyond the list, including completions matching your prefix and next words after a space. The exact spelling stays available.")
+    static let sample = Guide("Run sample","This asks Apple’s on-device model to complete “I take milk in my ___” using your Suggestions count. List uses the normal ranking for a simulated coffee swipe. List + swipe path uses the same ranking and adds nearby letters along the gesture. Flourish checks the reply against a simulated coffee swipe. The top pick is the first accepted word. Scroll to compare the raw AI reply with accepted words and see why each rejected suggestion was excluded. You can also check the elapsed time, text and candidates sent. Run again replaces this result. Closing the keyboard tools clears the details.\n\nThe sample uses your candidate and context limits, with up to five preceding words. It never reads your document or trains Flourish. It can run with AI off and waits up to ten seconds, so you can measure slow starts.")
+    static let reset = Guide("Erase learning","Tap twice to erase this keyboard’s learned words, corrections, custom names, hidden words and movement patterns. Your preferences and theme stay in place. This affects Flourish in every app on this device. You cannot undo it.\n\nTo keep your vocabulary and theme while resetting only swipe controls, use Restore swipe defaults instead.")
+    static let defaults = Guide("Restore swipe defaults","Resets Suggestions to six, restores the timing and AI settings to their defaults, selects List + swipe path and turns cycling and swipe deletion back on. Your theme, learning history, AI switch and tap tolerance stay as they are. This takes effect immediately.")
+    static let theme = Guide("Themes","Choose any of 20 colour palettes. A checkmark shows the current one. Apricot Moon is the default. The same palette follows the keyboard across apps, without Full Access.\n\nOn iPhone, tapping a palette in the Flourish app saves it immediately. Reopen the keyboard to see it.")
+    static let practice = Guide("Practice","Follow the dotted path from the ring and lift. If you meant the displayed target, tap Save swipe even if the guess was wrong. This updates your personal swipe pattern and counts one use of the target, even when the first guess was correct. Redo skips that attempt without learning. The score counts first guesses that matched.\n\nPractice stays inside the keyboard and uses no language model. Resume learning first if practice is disabled.")
+    static let add = Guide("Add a word","Tap 2 to 24 characters. Use English letters and optionally one apostrophe between letters, as in Martin’s. Use Shift to keep a capital in a name. Tap Save, then practice the swipe to teach its shape. Flourish keeps up to 500 custom spellings.\n\nSaving also brings back a forgotten word. It still works when automatic learning is paused. In that case Flourish skips the practice step.")
+    static func setting(_ option:SwipeSetting) -> Guide {
+        let text:String
+        switch option {
+        case .seconds: text = "This is how long one word stays highlighted during cycling. If you often lift just after the word you want, increase it. If waiting for another pass feels slow, decrease it. The countdown line follows this time."
+        case .words: text = "This sets the number of choices per page, words in the hold cycle and suggestions requested from Apple AI. Seven or more use two rows. Larger requests can take longer. If fewer words match, Flourish fills available spaces with local guesses. Swipe sideways after lifting to see more choices. Swipe candidates and Tap candidates control how many examples Apple receives."
+        case .pause: text = "How long to hold still before the countdown starts. Increase this if you often pause halfway through a word. Local guesses cycle while Apple is working. Swipe lock delay starts with the first countdown. AI alternatives appear as soon as they arrive."
+        case .lockDelay: text = "When the first countdown starts, you have this long to resume drawing by moving beyond the movement tolerance. Choose 0 ms to lock immediately, or increase the delay if you sometimes pause mid-word. The default is 150 ms. Adjust it in 25 ms steps up to 500 ms.\n\nOnce locked, moving your finger cannot change the swipe. AI can still update the list once without restarting this delay. Lift to insert the highlighted word. This setting only applies when Cycle on pause is on."
+        case .drift: text = "Before cycling begins, this controls how much movement restarts the pause timer. At 40%, a movement under about two fifths of a key is tolerated. Increase it if small wobbles prevent cycling. Once the swipe locks, movement is ignored."
+        case .candidates: text = "This sets the number of hints sent to Apple for tap typing. Apple can suggest other words in either swipe mode. Each tap candidate gets a relative score based on local ranking, including word and pair frequencies. Your previous candidate limit applies here if you saved one. A longer list may slow AI replies."
+        case .swipeCandidates: text = "Flourish sends up to this many likely words from its local recognizer to the on-device model. For swipes, each word includes a match score combining finger movement, general and personal frequencies, word pairs and corrections. The strongest match scores 100. A close score gives the sentence more room to decide. More options can help if your word is often far down the list, but they can slow the reply. Only List + swipe path allows Apple to suggest a missing word. If fewer words fit your gesture, Flourish sends the available matches."
+        case .context: text = "This limits how many words before the cursor Apple can use. For example, “milk in my” may help it choose coffee over code. A longer passage may give better clues or add delay. Flourish uses at most 480 preceding characters, depending on what the app makes available. Zero passes no preceding text and skips AI next-word predictions. The current partial word still goes to the on-device model for completion. Flourish still uses local word pairs."
+        case .lift: text = "How long Flourish waits for Apple AI to answer after a quick swipe. Increase this limit if replies often time out.\n\nFlourish inserts its local guess immediately. AI can only update alternatives. Tap one to replace your word. A new touch or cursor move cancels the update. Held choices are final."
+        }
+        let spec = option.spec
+        return Guide(spec.title,text+"\n\nDefault "+option.label(spec.initial)+". Range "+option.label(spec.range.lowerBound)+" to "+option.label(spec.range.upperBound)+".")
+    }
+}
+
+// A fresh ID on every enable keeps an off/on cycle from reviving old reports.
+struct DiagnosticSettings:Codable {
+    let recordingID:UUID?
+    static func file() throws -> URL {
+        try KeyboardPreferences.file().deletingLastPathComponent().appending(path:"diagnostics.plist")
+    }
+    static func read() -> UUID? {
+        guard let data = try? Data(contentsOf:file()),
+              let settings = try? PropertyListDecoder().decode(Self.self,from:data) else { return nil }
+        return settings.recordingID
+    }
+    static func set(_ on:Bool) throws -> UUID? {
+        let url = try file()
+        var dir = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        let settings = Self(recordingID:on ? UUID() : nil)
+        try PropertyListEncoder().encode(settings).write(to:url,options:[.atomic,.completeFileProtection])
+        guard try PropertyListDecoder().decode(Self.self,from:Data(contentsOf:url)).recordingID == settings.recordingID else { throw CocoaError(.fileWriteUnknown) }
+        return settings.recordingID
+    }
+}
+
+extension Guide {
+    static let diagnostics = Guide("Swipe diagnostics","""
+    Turn this on to investigate a prediction. Reopen Flourish’s keyboard and look for the red REC badge. Try a harmless phrase such as “I take milk with my” and swipe coffee. Avoid private messages, passwords and other sensitive text while recording. The switch applies across apps that use Flourish.
+
+    Only completed swipes create reports. Tapping letters or choosing a tap completion won’t create a report. Each completed swipe records the preceding context allowed by Previous words (up to 480 characters), local candidates in order, the prompt and instructions prepared for Apple’s on-device model, its raw reply, accepted words and rejected words with reasons. It also shows the final suggestion order, the inserted word, any suggestion you tap or undo, AI response time, timeouts, cancellations and reasons AI was skipped. A held selection may differ from the first AI match. A quick swipe keeps its inserted word even if AI later suggests another.
+
+    Diagnostics are off by default. Once enabled, recording continues until you switch it off. The keyboard keeps up to 50 recent reports across apps, even after restarting. Reports use a protected file in private keyboard storage excluded from backups. Only the recording switch and session ID are shared with the Flourish app. Older entries drop off first. In List + swipe path mode the recorded prompt includes groups of nearby letters along the swipe. Raw finger coordinates and individual key taps are excluded. Nearby text can still include tapped words, names and private information. Pause learning disables swipe recording. No network, iCloud or Full Access is needed.
+
+    Tap ••• → Swipe reports on the keyboard in any app that uses Flourish. Browse one swipe at a time. Before AI compares non-AI predictions with the words sent to on-device AI. AI processing shows the reply and any discarded predictions. Result shows the final suggestions and your selection. Scroll to Technical details for the instructions and prompt when AI was requested. Clear removes all reports in that keyboard session without erasing learned words or stopping recording. Turning off diagnostics or pausing learning clears the file when the keyboard next reads settings.
+
+    For a clipboard copy, open Review and share swipe reports in the Flourish app. Tap the empty editor and use Flourish’s ••• menu. You can insert several reports, edit them, then tap Copy report or Share. Copy is local to this device and expires after 10 minutes. The editor clears when you leave that screen.
+
+    To share, open a trusted text field, review a report and tap Insert report, then confirm. This inserts that one report, including its context and AI reply, into the active field. That app can read it immediately. Nothing is sent automatically. Remove sensitive details before sending. Clearing reports does not remove copies you inserted elsewhere.
+    """)
+}
