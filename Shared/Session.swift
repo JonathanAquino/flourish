@@ -48,7 +48,7 @@ enum TapPrompt {
         if count == 1 && !prefix.isEmpty && hints.isEmpty {
             return "Complete this unfinished word: " + prefix + "\nSentence: " + context + " " + prefix + "___\nReturn one longer English word starting with " + prefix + ". Include the prefix in your answer."
         }
-        let reserved = max(0,(count+1)/2 - (prefix.isEmpty ? 0 : 1))
+        let reserved = max(0,count - (prefix.isEmpty ? 0 : 1))
         let shown = hints.compactMap { $0.split(separator:" ").first }.filter { $0 != prefix }.prefix(reserved)
         let task = prefix.isEmpty ? "Predict next word" : "Complete the prefix: "+prefix
         return """
@@ -88,7 +88,7 @@ enum SwipePrompt {
     """
     static func make(_ context:String,_ words:[SwipeMatch],_ count:Int,route:String? = nil,sample:Bool = false) -> String {
         let rule = route.map { "List + swipe path. Missing words allowed. Swipe path: "+$0 } ?? "Choose from list. Only return supplied words."
-        let shown = words.prefix((count+1)/2).map(\.word).joined(separator:", ")
+        let shown = words.prefix(count).map(\.word).joined(separator:", ")
         let excluded = sample ? "" : "Already visible: \(shown). Exclude these already visible words. Return only different alternatives.\n"
         return "Requested word count: \(count)\nText so far: "+context+" ___\n\(rule)\n\(excluded)Swipe candidates (word and match score): "+words.map(\.label).joined(separator:", ")
     }
@@ -189,7 +189,7 @@ struct SwipeReport:Identifiable,Codable {
             ]),
             Section(title:"3. Result",fields:[
                 ("Final suggestions",list(order)),
-                ("Suggestions per page",String(pageSize)),
+                ("Suggestions per row",String(pageSize)),
                 ("Word inserted",inserted.trimmingCharacters(in:.whitespaces)),
                 ("How you selected it",selection)
             ])
@@ -302,7 +302,9 @@ struct SwipeReport:Identifiable,Codable {
     private var lockAt:ContinuousClock.Instant?
     var swipeLocked:Bool { lockAt.map { ContinuousClock.now >= $0 } ?? false }
     @Published private(set) var scanIndex:Int?
-    @Published private(set) var liveModelPick:String?
+    @Published private(set) var liveAlternatives = [String]()
+    var liveModelPick:String? { liveAlternatives.first }
+    var liveLocalCount:Int { liveGuesses.count - liveAlternatives.count }
     var scanUsesModel:Bool { liveModelPick != nil }
     private var holdTask:Task<Void,Never>?
     private var cycleTask:Task<Void,Never>?
@@ -432,7 +434,10 @@ struct SwipeReport:Identifiable,Codable {
         frozenPath = nil
         lockAt = nil
         if scanIndex != nil { scanIndex = nil }
-        if scanUsesModel { liveModelPick = nil }
+        if scanUsesModel {
+            liveGuesses.removeLast(liveAlternatives.count)
+            liveAlternatives = []
+        }
     }
 
     private func watchPause(_ path:[CGPoint]) {
@@ -502,20 +507,10 @@ struct SwipeReport:Identifiable,Codable {
         freezeChoices()
         liveForms = Self.acceptedForms(reply.text,words:picks.accepted)
         let result = SuggestionSplit(local:previewRanking.map(\.word),ai:picks.accepted,slots:history.slots)
-        let previousIndex = scanIndex
-        let highlighted = previousIndex.map { liveGuesses[$0] }
-        liveGuesses = Array(result.words.prefix(history.slots))
-        liveModelPick = result.pick
+        // Append without touching scanIndex or restarting the current timer.
+        liveAlternatives = result.alternatives
+        liveGuesses = previewRanking.prefix(history.slots).map(\.word) + liveAlternatives
         modelStatus = "Hold · " + String(picks.accepted.count) + " matched"
-        if let index = previousIndex, let highlighted, liveGuesses[index] != highlighted {
-            // Never swap the highlighted word under a stationary finger.
-            if let moved = liveGuesses.firstIndex(of:highlighted) {
-                liveGuesses.swapAt(index,moved)
-            } else {
-                liveGuesses[index] = highlighted
-            }
-            liveModelPick = liveGuesses.dropFirst((history.slots+1)/2).first(where:picks.accepted.contains)
-        }
     }
     private func startScan() {
         if lockAt == nil { lockAt = ContinuousClock.now.advanced(by:.milliseconds(history.value(.lockDelay) * SwipeSetting.lockStepMS)) }
@@ -594,7 +589,11 @@ struct SwipeReport:Identifiable,Codable {
     }
     @Published private(set) var symbolPage:SymbolPage?
     var symbols:Bool { symbolPage != nil }
-    var showsNumberRow:Bool { mode == .typing && (symbols || history.numberRow != false) }
+    var showsNumberRow:Bool {
+        guard mode == .typing else { return false }
+        if symbols || pendingForget != nil || history.paused || history.useModel == false { return true }
+        return liveGuesses.isEmpty ? alternatives.isEmpty : liveAlternatives.isEmpty
+    }
     func toggleSymbols() {
         endPreview()
         shift = false
@@ -615,7 +614,8 @@ struct SwipeReport:Identifiable,Codable {
 
     @Published private(set) var sampleResult:ModelSample?
     @Published var modelStatus = "Try: I take milk in my …"
-    @Published var modelPick:String?
+    @Published private(set) var alternatives = [String]()
+    var modelPick:String? { alternatives.first }
     @Published var pendingTheme:Palette?
     private var request:Task<Void,Never>?
     private var timeout:Task<Void,Never>?
@@ -716,14 +716,14 @@ struct SwipeReport:Identifiable,Codable {
             let result = SuggestionSplit(local:self.choices,ai:matches,slots:self.history.slots,literal:literal,
                                          label:{ self.suggestion($0) })
             self.choices = result.words
-            self.modelPick = result.pick
+            self.alternatives = result.alternatives
         }
     }
     // Keep literal text out of the model hints and dictionary rankings.
     struct BarItem:Hashable {
         let label:String
         let candidate:String?
-        let sparkles:Bool
+        let isAI:Bool
     }
     @Published private(set) var pendingForget:BarItem?
     @Published private(set) var forgetFailed = false
@@ -749,7 +749,7 @@ struct SwipeReport:Identifiable,Codable {
         if predictionPrefix?.wordKey == word { tappedLetters = 0 }
         if editableEnd?.word == word { editableEnd = nil }
         if undoTrace?.1 == word { undoTrace = nil }
-        if modelPick == word { modelPick = nil }
+        alternatives.removeAll { $0 == word }
         cancelForget()
     }
     func changeWord(_ key:String,restore:Bool) -> Bool {
@@ -776,16 +776,21 @@ struct SwipeReport:Identifiable,Codable {
         let literal = predictionPrefix ?? ""
         var items = [BarItem]()
         if !literal.isEmpty && !dismissedWords.contains(literal.wordKey) {
-            let matches = modelPick.map { suggestion($0) == literal } ?? false
-            items.append(BarItem(label:literal,candidate:nil,sparkles:matches))
+            items.append(BarItem(label:literal,candidate:nil,isAI:false))
         }
         for word in choices where !dismissedWords.contains(word) && !history.isHidden(word) {
             let label = suggestion(word)
             if label != literal {
-                items.append(BarItem(label:label,candidate:word,sparkles:word == modelPick))
+                items.append(BarItem(label:label,candidate:word,isAI:alternatives.contains(word)))
             }
         }
         return items
+    }
+    var localItems:[BarItem] {
+        barItems.filter { !$0.isAI }
+    }
+    var aiItems:[BarItem] {
+        barItems.filter(\.isAI)
     }
     func selectBarItem(_ item:BarItem) {
         if let word = item.candidate { choose(word); return }
@@ -902,7 +907,7 @@ struct SwipeReport:Identifiable,Codable {
         let result = SuggestionSplit(local:choices,ai:picks.accepted,slots:history.slots)
         choices = result.words
         updateReport { $0.order = choices }
-        modelPick = result.pick
+        alternatives = result.alternatives
         modelStatus = String(picks.accepted.count)+" matched · "+String(elapsed)+" ms"
     }
     private func stopModel() {
@@ -912,7 +917,7 @@ struct SwipeReport:Identifiable,Codable {
         activeJob = nil
         request?.cancel()
         timeout?.cancel()
-        modelPick = nil
+        alternatives = []
         if modelStatus == "Checking…" { modelStatus = "Test cancelled" }
     }
     private func ask(context:String,matches:[SwipeMatch],test:Bool,route:String?,reuse:ModelJob? = nil) {
@@ -1250,7 +1255,7 @@ struct SwipeReport:Identifiable,Codable {
         let local = previewRanking
         let ordered = liveGuesses
         let heldForms = liveForms
-        let heldModelPick = liveModelPick
+        let heldAlternatives = liveAlternatives
         let started = earlyStarted, response = earlyResponse, cancelled = cancellations
         let earlyContext = self.earlyContext, earlyWords = self.earlyWords, earlyRoute = self.earlyRoute
         endPreview()
@@ -1326,7 +1331,7 @@ struct SwipeReport:Identifiable,Codable {
         }
         if selected != nil {
             // Keep the AI preference independent of the word chosen on lift.
-            modelPick = heldModelPick
+            alternatives = heldAlternatives
         } else {
             if !reusable { job?.cancel() }
             ask(context:context,matches:matches,test:false,route:route,reuse:reusable ? job : nil)

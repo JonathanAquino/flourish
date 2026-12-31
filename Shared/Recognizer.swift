@@ -231,13 +231,14 @@ extension Recognizer {
     }
 }
 
-// Local choices stay on the left. A typed literal occupies a local slot but
+// Local choices stay on top. A typed literal occupies a local slot but
 // remains separate from selectable word IDs so it can keep its exact casing.
 struct SuggestionSplit {
     let words:[String]
-    let pick:String?
+    let alternatives:[String]
+    var pick:String? { alternatives.first }
     init(local:[String],ai:[String],slots:Int,literal:String? = nil,label:(String)->String = { $0 }) {
-        let reserved = (slots+1)/2 - (literal == nil ? 0 : 1)
+        let reserved = slots - (literal == nil ? 0 : 1)
         var head = [String]()
         var seen = Set<String>()
         var visible = 0
@@ -249,15 +250,11 @@ struct SuggestionSplit {
             }
         }
         if let literal { seen.insert(literal.wordKey) }
-        var alternatives = [String]()
-        for word in ai where seen.insert(word).inserted { alternatives.append(word) }
-        pick = alternatives.first
-        // Preserve local alternatives for paging and fill unused AI slots.
-        let chosen = Array(alternatives.prefix(slots/2))
-        let pinned = Set(head + chosen)
-        let rest = local.filter { !pinned.contains($0) }
-        let localIDs = Set(local)
-        words = head + chosen + rest + alternatives.dropFirst(chosen.count).filter { !localIDs.contains($0) }
+        // The countdown uses the first local page followed by just the new AI
+        // words. Remove those words from later local pages to avoid repeats.
+        alternatives = Array(ai.filter { seen.insert($0).inserted }.prefix(slots))
+        let pinned = Set(head + alternatives)
+        words = head + alternatives + local.filter { !pinned.contains($0) }
     }
 }
 

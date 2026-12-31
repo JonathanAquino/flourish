@@ -44,7 +44,6 @@ struct History: Codable {
     var swipeDeleteEnabled:Bool { swipeDelete != false }
     var useModel:Bool?
     var paused = false
-    var numberRow:Bool?
     var steadier = false
 
     static func valid(_ word:String) -> Bool {
@@ -179,7 +178,6 @@ extension History {
         guard prefs.themeOnly != true else { return }
         paused = prefs.paused
         useModel = prefs.live
-        numberRow = prefs.showsNumbers
         steadier = prefs.steady
         swipeDelete = prefs.delete
         cycleEnabled = prefs.cycle

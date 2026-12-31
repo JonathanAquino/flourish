@@ -20,43 +20,69 @@ import Foundation
 @main struct Suite {
     @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
         let local = ["a","b","c","d","e","f","g","h","i","j"]
-        precondition(SwipePrompt.make("word",scored(local),6).contains("Already visible: a, b, c."))
+        precondition(SwipePrompt.make("word",scored(local),6).contains("Already visible: a, b, c, d, e, f."))
         precondition(!SwipePrompt.make("word",scored(local),6,sample:true).contains("Already visible:"))
         for n in 2...10 {
-            let left = (n+1)/2
-            let split = SuggestionSplit(local:local,ai:["a","b","c","j","i","h","g","f"],slots:n)
-            precondition(split.words.prefix(left) == local.prefix(left))
-            precondition(split.words[left] == split.pick && Set(split.words).count == local.count)
+            let split = SuggestionSplit(local:local,ai:["a","b","c","j","i","h","g","f","x","x"],slots:n)
+            precondition(split.words.prefix(n) == local.prefix(n))
+            precondition(split.alternatives.count <= n && split.pick == split.words[n])
+            precondition(Set(split.alternatives).isDisjoint(with:local.prefix(n)))
+            precondition(Set(split.words).count == split.words.count)
         }
         let mixed = SuggestionSplit(local:local,ai:["a","b","x","x","j","y"],slots:6)
-        precondition(mixed.words.prefix(6) == ["a","b","c","x","j","y"] && mixed.pick == "x")
+        precondition(mixed.alternatives == ["x","j","y"] && mixed.pick == "x")
         let duplicate = SuggestionSplit(local:local,ai:["b","a","c"],slots:6)
         precondition(duplicate.pick == nil && duplicate.words == local)
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         let path = Recognizer.path("good")
-        k.modelRunner = { _,_,_,_,_ in ("good, god, guild, gold, gild","") }
+        k.modelRunner = { _,words,_,_,_ in (words[6..<12].map(\.word).joined(separator:","),"") }
         d.beforeCursor = "very "
         k.swipe(path)
-        let first = k.choices.prefix(3)
-        try await Task.sleep(for:.milliseconds(80))
-        precondition(k.choices.prefix(3) == first && k.choices[3...5] == ["guild","gold","gild"])
-        precondition(k.barItems[3].sparkles && k.modelPick == "guild" && d.beforeCursor == "very good ")
+        let first = k.choices.prefix(6)
+        precondition(k.showsNumberRow)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(k.localItems.prefix(6).compactMap(\.candidate) == Array(first))
+        precondition(k.aiItems.count == 6 && !k.showsNumberRow && d.beforeCursor == "very good ")
+        precondition(Set(k.localItems.compactMap(\.candidate)).isDisjoint(with:k.alternatives))
+        k.toggleSymbols()
+        precondition(k.showsNumberRow)
+        k.switchSymbols()
+        precondition(k.showsNumberRow)
+        k.toggleSymbols()
+        precondition(!k.showsNumberRow)
         k.erase()
         k.tapRunner = { _,_,_,_ in ("co, coffee, coexample, comore, colast","") }
         k.type("c")
         k.type("o")
-        let tapped = k.barItems.prefix(3)
-        try await Task.sleep(for:.milliseconds(80))
-        precondition(k.barItems.prefix(3) == tapped && k.barItems[3].sparkles && k.barItems[0].label == "co")
-        precondition(k.barItems.filter(\.sparkles).count == 1)
+        let tapped = k.localItems.prefix(6)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(k.localItems.prefix(6) == tapped && k.localItems[0].label == "co")
+        precondition(k.aiItems.contains { $0.candidate == "coexample" } && !k.showsNumberRow)
+        k.selectBarItem(k.aiItems.first { $0.candidate == "coexample" }!)
+        precondition(d.beforeCursor == "very coexample ")
         k.close()
         d.beforeCursor = "very "
+        k.adjust(.words,by:-4)
+        k.adjust(.pause,by:-99)
+        k.adjust(.seconds,by:-99)
+        k.modelRunner = { _,words,_,_,_ in (words[2...3].map(\.word).joined(separator:","),"") }
         k.previewSwipe(path)
-        try await Task.sleep(for:.milliseconds(125))
-        precondition(k.liveGuesses.prefix(3) == first && k.liveModelPick == "guild")
+        for target in [0,1,2,3,0,1,2] {
+            let deadline = ContinuousClock.now.advanced(by:.seconds(2))
+            while k.scanIndex != target && ContinuousClock.now < deadline {
+                try await Task.sleep(for:.milliseconds(15))
+            }
+            precondition(k.scanIndex == target && k.liveLocalCount == 2 && k.liveAlternatives.count == 2)
+        }
+        let bottom = k.liveAlternatives
+        let expected = k.suggestion(bottom[0],live:true)
+        k.swipe(path)
+        precondition(k.heldChoice == bottom[0] && k.alternatives == bottom && d.beforeCursor == "very "+expected+" ")
+        k.erase()
+        precondition(d.beforeCursor == "very " && k.showsNumberRow)
         k.close()
-        print("Immediate tap and swipe alternatives, local prefix, unique picks, odd counts and paging passed")
+        print("Separate local and AI rows, pinned numbers, cycling through both rows, wrap, AI selection and undo passed")
     }
 
     static func scored(_ words:[String]) -> [SwipeMatch] {
@@ -418,7 +444,7 @@ import Foundation
             try await Task.sleep(for:.milliseconds(260))
             precondition(k.barItems.first?.label == typed && k.barItems.filter { $0.label == typed }.count == 1)
             if typed.lowercased() == "md" {
-                precondition(k.barItems.allSatisfy { !$0.sparkles })
+                precondition(k.barItems.allSatisfy { !$0.isAI })
             }
             k.selectBarItem(k.barItems[0])
             precondition(d.beforeCursor == "Add to "+typed+" ")
@@ -544,7 +570,7 @@ import Foundation
         precondition(!k.choices.isEmpty && calls.isEmpty && k.modelPick == nil)
         try await Task.sleep(for:.milliseconds(290))
         precondition(calls.count == 1 && calls[0].0 == "i take milk in my" && calls[0].1.isEmpty)
-        precondition(k.modelPick == "coffee" && k.choices[3...4] == ["coffee","tea"] && d.beforeCursor == phrase)
+        precondition(k.modelPick == "coffee" && k.alternatives.prefix(2) == ["coffee","tea"] && d.beforeCursor == phrase)
         k.choose("coffee")
         precondition(d.beforeCursor == phrase+"coffee ")
         k.close()
@@ -558,7 +584,7 @@ import Foundation
         try await Task.sleep(for:.milliseconds(290))
         precondition(calls.count == 2 && calls[1].0 == "milk in my" && calls[1].1 == "cof")
         precondition(calls[1].2.count == 1 && calls[1].3 == 2)
-        precondition(k.barItems.prefix(2).map(\.label) == ["cof","coffee"] && k.barItems[1].sparkles && k.choices.contains("coffin") && Set(k.choices).count == k.choices.count)
+        precondition(k.barItems.prefix(2).map(\.label) == ["cof","coffee"] && !k.barItems[1].isAI && k.modelPick == "coffin" && k.choices.contains("coffin") && Set(k.choices).count == k.choices.count)
         precondition(k.choices.allSatisfy { $0.hasPrefix("cof") } && d.beforeCursor == phrase+"cof")
         k.choose("coffee")
         precondition(d.beforeCursor == phrase+"coffee " && k.reports.isEmpty)
@@ -843,18 +869,6 @@ import Foundation
         let field = Mock()
         let symbols = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("symbols")),model:engine)
         precondition(symbols.showsNumberRow)
-        var numberPrefs = KeyboardPreferences()
-        precondition(numberPrefs.showsNumbers)
-        numberPrefs.showsNumbers = false
-        try numberPrefs.save(to:file)
-        let readback = try KeyboardPreferences.load(from:file)!
-        precondition(!readback.showsNumbers)
-        let symbolStore = LocalStore(file:folder.appendingPathComponent("symbols"))
-        var hidden = History()
-        hidden.use(readback)
-        try symbolStore.save(hidden)
-        symbols.reloadSettings()
-        precondition(!symbols.showsNumberRow)
         symbols.shift = true
         symbols.toggleSymbols()
         precondition(!symbols.shift && symbols.symbolPage == .punctuation)
@@ -873,7 +887,7 @@ import Foundation
         precondition(symbols.symbolPage == .punctuation)
         symbols.switchSymbols()
         symbols.toggleSymbols()
-        precondition(!symbols.symbols && !symbols.showsNumberRow)
+        precondition(!symbols.symbols && symbols.showsNumberRow)
         symbols.toggleSymbols()
         precondition(symbols.symbolPage == .punctuation)
         symbols.close()
@@ -1193,12 +1207,12 @@ import Foundation
         let changedPath = Recognizer.path("food")
         delayed.previewSwipe(changedPath)
         try await Task.sleep(for:.milliseconds(100))
-        let latestLocal = delayed.liveGuesses
+        let latestLocal = delayed.liveGuesses.prefix(6)
         precondition(firstLocal.first == "good" && latestLocal.first == "food")
         try await Task.sleep(for:.milliseconds(200))
-        precondition(delayed.liveModelPick == "good" && delayed.liveGuesses.prefix(4) == ["food","ford","for","good"])
+        precondition(delayed.liveGuesses.prefix(6) == latestLocal && delayed.liveModelPick == (latestLocal.contains("good") ? nil : "good"))
         delayed.swipe(changedPath)
-        precondition(delayed.reports.first?.local.first == "food" && delayed.choices.prefix(4) == ["food","ford","for","good"])
+        precondition(delayed.reports.first?.local.first == "food" && delayed.choices.prefix(6) == latestLocal)
         precondition(delayed.reports.first?.sent?.first == "good 100")
         print("Held AI reply uses latest preview for local alternatives")
         var calls = [(String,[SwipeMatch],Int)]()
@@ -1206,7 +1220,7 @@ import Foundation
         let ai = KeyboardSession(document:mock,store:store,model:engine)
         ai.modelRunner = { context,words,count,_,_ in
             calls.append((context,words,count))
-            return ("god, good, guild, shoes, nonsense","")
+            return ("god, good, gore, shoes, nonsense","")
         }
         mock.beforeCursor = "one two three four five six seven eight nine ten eleven twelve thirteen very "
         ai.toggleCycle()
@@ -1215,12 +1229,12 @@ import Foundation
         precondition(calls.count == 1 && calls[0].0.split(separator:" ").count == 12 && calls[0].1.count == 100 && calls[0].2 == 6)
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(60))
-        precondition(calls.count == 1 && ai.modelPick == "guild" && mock.beforeCursor.hasSuffix("good ") && ai.choices.prefix(2) == ["good","god"])
+        precondition(calls.count == 1 && ai.modelPick == "gore" && mock.beforeCursor.hasSuffix("good ") && ai.choices.prefix(2) == ["good","god"])
         ai.erase()
         ai.toggleCycle()
         ai.previewSwipe(path)
         try await Task.sleep(for:.milliseconds(300))
-        precondition(ai.scanUsesModel && ai.scanIndex == nil && ai.liveGuesses.first == "good" && ai.liveGuesses[3] == "guild")
+        precondition(ai.scanUsesModel && ai.scanIndex == nil && ai.liveGuesses.first == "good" && ai.liveGuesses[6] == "gore")
         ai.swipe(path)
         precondition(mock.beforeCursor.hasSuffix("good "))
         ai.erase()
@@ -1254,7 +1268,7 @@ import Foundation
         ai.erase()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(500))
-            return ("god,good,guild","")
+            return ("god,good,gore","")
         }
         ai.adjust(.lift,by:-19)
         ai.swipe(path)
@@ -1264,7 +1278,7 @@ import Foundation
         ai.adjust(.lift,by:8)
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(650))
-        precondition(ai.modelPick == "guild")
+        precondition(ai.modelPick == "gore")
         ai.erase()
         ai.adjust(.pause,by:-3)
         ai.previewSwipe(path)
@@ -1283,7 +1297,7 @@ import Foundation
         print("Late AI cannot overwrite a frozen preview or tapped choice")
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(1740))
-            return ("god,good,guild","")
+            return ("god,good,gore","")
         }
         ai.setRecording(UUID())
         ai.previewSwipe(path)
@@ -1297,15 +1311,15 @@ import Foundation
         ai.previewSwipe(moved)
         precondition(ai.liveGuesses == locked && ai.scanIndex == 1)
         try await Task.sleep(for:.milliseconds(450))
-        precondition(ai.scanIndex == 1 && ai.liveModelPick == "guild" && ai.liveGuesses.first == "good")
+        precondition(ai.scanIndex == 1 && ai.liveModelPick == "gore" && ai.liveGuesses.first == "good")
         precondition(ai.swipeLocked)
         ai.previewSwipe(moved)
-        precondition(ai.liveGuesses[1] == "god" && ai.liveGuesses[3] == "guild" && mock.beforeCursor == "very ")
+        precondition(ai.liveGuesses[1] == "god" && ai.liveGuesses[6] == "gore" && mock.beforeCursor == "very ")
         ai.swipe(moved)
         precondition(mock.beforeCursor == "very god " && ai.reports.first?.accepted.first == "god")
         precondition(ai.liveModelPick == nil && !ai.swipeLocked && ai.choices.first == "good" && ai.heldChoice == "god" && ai.barItems[1].candidate == "god")
-        precondition(ai.barItems.filter { $0.sparkles }.map(\.candidate) == ["guild"])
-        print("Sparkles stay with the AI pick through cycling and selecting another word")
+        precondition(ai.aiItems.first?.candidate == "gore")
+        print("The AI row stays in place through cycling and selecting another word")
         ai.erase()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(400))
@@ -1481,9 +1495,9 @@ import Foundation
             if trial == "moved" { d.documentID = UUID() }
             if trial == "chosen" { fresh.choose("good") }
             if trial == "typed" { fresh.type("x") }
-            fresh.applyModelPick("guild",elapsed:trial == "late" ? 2001 : 450)
+            fresh.applyModelPick("gore",elapsed:trial == "late" ? 2001 : 450)
             if trial == "apply" {
-                precondition(d.beforeCursor == "very good " && fresh.modelPick == "guild")
+                precondition(d.beforeCursor == "very good " && fresh.modelPick == "gore")
                 precondition(fresh.choices.prefix(2) == ["good","god"])
                 fresh.choose("god")
                 precondition(d.beforeCursor == "very god " && fresh.history.rejections["good"] != nil)

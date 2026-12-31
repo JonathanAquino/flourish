@@ -96,10 +96,10 @@ struct Setup: View {
                     Divider()
                     Label("Make it yours",systemImage:"hand.draw").font(.headline)
                     Text("Watch the guesses as you swipe. Pause without lifting to cycle through suggestions. Swipe lock delay controls how long you can keep drawing once the countdown begins. AI may still update the list once. Lift on your choice. Delete immediately to undo the swipe.")
-                    Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots, three stay local and three can show different AI suggestions. Sparkles mark the first AI alternative. The moving outline shows which word you’ll insert when you lift. The sparkles stay with the AI’s pick even if you choose another word.")
+                    Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots you get up to six local words and six different AI suggestions. The countdown cycles through both rows. A sparkle on the left marks the AI row. The moving outline shows which word you’ll insert when you lift.")
                     Text("Swipe left from ⌫ to delete one word. Turn this off in Swipe settings. Tap letters for completions or space for next-word suggestions. Local guesses appear first. AI alternatives appear as soon as they’re ready. Tap a suggestion to insert it. Touch the period and slide one key left for a comma or right for a question mark by default. Edit the symbols under Punctuation popup. Release outside the picker to cancel.")
                     Label("Apple AI",systemImage:"sparkles").font(.headline)
-                    Text("Flourish asks Apple’s on-device model for the number of words you choose in Suggestions. Flourish checks each against your swipe. After you lift, AI can suggest alternatives. Only tapping one changes your word. Local words fill unused slots. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
+                    Text("Flourish asks Apple’s on-device model for the number of words you choose in Suggestions. Flourish checks each against your swipe. After you lift, AI can suggest alternatives. Only tapping one changes your word. AI suggestions replace the digits. Tap 123 to pin numbers until you tap abc. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
                     Label("Your typing stays local",systemImage:"lock").font(.headline)
                     Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to practice, add a word or erase learning. No account or Full Access needed.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -241,7 +241,6 @@ private struct SettingsView: View {
     }
     private var typing:some View {
         Section {
-            option(.numberRow,$prefs.showsNumbers)
             option(.live,$prefs.live)
             number(.words)
             option(.steady,$prefs.steady,"Higher tap tolerance")
@@ -620,7 +619,7 @@ private struct DebugPanel:View {
             }.padding(12).background(.quaternary,in:RoundedRectangle(cornerRadius:14))
                 .padding(.horizontal,12).padding(.vertical,8)
             Board(controller:keyboard)
-                .frame(height:CGFloat(keyboard.history.slots > 6 ? 340 : 300))
+                .frame(height:300)
                 .simultaneousGesture(DragGesture(minimumDistance:0).onChanged { value in
                     if value.translation == .zero { keyboard.touchBegan() }
                 })

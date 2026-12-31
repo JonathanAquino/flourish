@@ -77,7 +77,7 @@ final class KeyboardViewController: UIInputViewController, Document {
         Task { @MainActor [weak self] in self?.session.refresh() }
     }
     private var preferredHeight:CGFloat {
-        (view.bounds.width > 600 ? 222 : 300) + (session.history.slots > 6 ? 40 : 0)
+        (view.bounds.width > 600 ? 222 : 300)
     }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()

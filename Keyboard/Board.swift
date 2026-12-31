@@ -2,37 +2,19 @@ import SwiftUI
 
 @MainActor
 private func suggestionRows<Item,Cell:View>(_ words:[Item], @ViewBuilder cell:@escaping (Int,Item)->Cell) -> some View {
-    let rows = words.count > 6 ? 2 : 1
-    let columns = (words.count + rows - 1) / rows
-    return VStack(spacing:0) {
-        ForEach(0..<rows,id:\.self) { row in
-            HStack(spacing:0) {
-                ForEach((row*columns)..<min(words.count,(row+1)*columns),id:\.self) { index in
-                    cell(index,words[index])
-                }
-            }
+    HStack(spacing:0) {
+        ForEach(words.indices,id:\.self) { index in
+            cell(index,words[index])
         }
     }
 }
 
 private struct SuggestionLabel:View {
     let word:String
-    let preferred:Bool
-
     var body:some View {
         Text(verbatim:word)
             .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.55)
             .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
-            .overlay(alignment:.topTrailing) {
-                if preferred {
-                    Image(systemName:"sparkles")
-                        .font(.system(size:9,weight:.semibold))
-                        .padding(.top,3).padding(.trailing,1)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
-        .accessibilityElement(children:.ignore)
-        .accessibilityLabel(Text(verbatim:preferred ? word+", AI pick" : word))
     }
 }
 
@@ -147,9 +129,12 @@ struct Board: View {
             DeleteKey(controller:controller,rowWidth:size.width).frame(width:w*1.45,height:h)
         }
     }
-    private var guesses: some View {
-        suggestionRows(controller.liveGuesses) { index,word in
-                SuggestionLabel(word:controller.suggestion(word,live:true),preferred:word == controller.liveModelPick)
+    private func guesses(ai:Bool = false) -> some View {
+        let start = ai ? controller.liveLocalCount : 0
+        let words = ai ? controller.liveAlternatives : Array(controller.liveGuesses.prefix(controller.liveLocalCount))
+        return suggestionRows(words) { position,word in
+                let index = start + position
+                SuggestionLabel(word:controller.suggestion(word,live:true))
                     .font(.system(size:index == (controller.scanIndex ?? 0) ? 17 : 15,weight:index == (controller.scanIndex ?? 0) ? .bold : .medium,design:.rounded))
                     .padding(.horizontal,3)
                     .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
@@ -167,6 +152,28 @@ struct Board: View {
                     }
                 .padding(1)
         }.padding(1).allowsHitTesting(false)
+    }
+    private func strip(_ items:[KeyboardSession.BarItem]) -> some View {
+        SuggestionStrip(controller:controller,ink:ink,items:items,highlight:letters,alternative:accents)
+            .id(items.map(\.label))
+    }
+
+    private var secondRow:some View {
+        HStack(spacing:0) {
+            if controller.showsNumberRow {
+                ForEach(Array("1234567890"),id:\.self) { n in
+                    key(String(n),false) { controller.type(String(n)) }
+                }
+            } else {
+                Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
+                    .frame(width:28).accessibilityLabel("AI suggestions")
+                if controller.liveGuesses.isEmpty {
+                    strip(controller.aiItems)
+                } else {
+                    guesses(ai:true)
+                }
+            }
+        }
     }
     private var header: some View {
         HStack(spacing:0) {
@@ -202,7 +209,7 @@ struct Board: View {
                 key("Save",false) { controller.addName() }.frame(width:66)
             case .typing:
                 if !controller.liveGuesses.isEmpty {
-                    guesses
+                    guesses()
                 } else if let item = controller.pendingForget {
                     key("Cancel") { controller.cancelForget() }.frame(width:78)
                     key(controller.forgetFailed ? "Save failed · Retry" : "Forget “"+item.label+"”",false) {
@@ -210,14 +217,13 @@ struct Board: View {
                     }
                 } else if let theme = controller.pendingTheme {
                     key("Apply "+theme.name,false) { controller.apply(theme) }
-                } else if controller.barItems.isEmpty {
+                } else if controller.localItems.isEmpty {
                     Text(controller.note.isEmpty ? "Flourish" : controller.note)
                         .font(.headline).frame(maxWidth:.infinity)
                     Image(systemName:controller.history.paused ? "pause.circle" : "lock.fill")
                         .frame(width:54).accessibilityLabel(controller.history.paused ? "Learning paused" : "Offline")
                 } else {
-                    SuggestionStrip(controller:controller, ink:ink, items:controller.barItems, highlight:letters, alternative:accents)
-                        .id(controller.barItems.map(\.label))
+                    strip(controller.localItems)
                 }
             }
         }.lineLimit(1).minimumScaleFactor(0.6)
@@ -417,7 +423,7 @@ struct Board: View {
                 question(.live)
                 }.frame(height:44)
                 Text(controller.modelStatus).bold().lineLimit(1).minimumScaleFactor(0.65)
-                Text("Flourish checks Apple’s suggestions against your swipe. Sparkles mark the AI’s top accepted word. Adjust candidate words, previous words and After lift in Swipe settings.")
+                Text("Flourish checks Apple’s suggestions against your swipe. A sparkle on the left marks the AI row. Adjust candidate words, previous words and After lift in Swipe settings.")
                     .font(.caption).multilineTextAlignment(.center).padding(.horizontal,6)
                 Text("The sample uses a coffee swipe.")
                     .font(.caption).multilineTextAlignment(.center).padding(6)
@@ -470,8 +476,9 @@ struct Board: View {
     }
     var body: some View {
         GeometryReader { g in
-            let bar = controller.history.slots > 6 && controller.mode == .typing ? min(80,g.size.height*0.30) : min(40,g.size.height*0.16)
-            let h = (g.size.height-bar)/5
+            let typing = controller.mode == .typing
+            let bar = typing ? min(44,g.size.height/6) : min(40,g.size.height*0.16)
+            let h = typing ? (g.size.height-2*bar)/4 : (g.size.height-bar)/5
             VStack(spacing:0) {
                 header.frame(height:bar)
                 switch controller.mode {
@@ -488,14 +495,10 @@ struct Board: View {
                 case .settings: settings
                 case .review: review
                 default:
-                    if controller.showsNumberRow {
-                        HStack(spacing:0) {
-                            ForEach(Array("1234567890"),id:\.self) { n in
-                                key(String(n),false) { controller.type(String(n)) }
-                            }
-                        }.frame(height:h)
+                    if typing {
+                        secondRow.frame(height:bar)
                     } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
-                        guesses.frame(height:h)
+                        guesses().frame(height:h)
                     } else if controller.mode != .typing {
                         Text(controller.mode == .practice ? "Start at the ring and follow the line" :
                                 controller.note.isEmpty ? "2 to 24 letters  ·  Shift for capitals" : controller.note)
@@ -504,7 +507,7 @@ struct Board: View {
                     if let page = controller.symbolPage, controller.mode == .typing {
                         symbolGrid(page,size:CGSize(width:g.size.width,height:3*h))
                     } else {
-                        grid(CGSize(width:g.size.width,height:(controller.mode == .typing && !controller.showsNumberRow ? 4 : 3)*h))
+                        grid(CGSize(width:g.size.width,height:3*h))
                     }
                     if controller.mode == .typing {
                         bottom(g.size.width).frame(height:h)
@@ -560,8 +563,8 @@ struct Board: View {
         let words = Array(items.dropFirst(page*controller.history.slots).prefix(controller.history.slots))
         suggestionRows(words) { index,item in
                 let held = controller.heldChoice
-                let selected = held != nil ? item.candidate == held : page == 0 && index == 0
-                SuggestionLabel(word:item.label,preferred:item.sparkles)
+                let selected = held != nil ? item.candidate == held : !item.isAI && page == 0 && index == 0
+                SuggestionLabel(word:item.label)
                         .font(.system(size:held != nil && selected ? 17 : 15,
                                       weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))
                         .foregroundStyle(ink)
