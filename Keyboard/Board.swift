@@ -18,6 +18,28 @@ private struct SuggestionLabel:View {
     }
 }
 
+private struct AIHelpButton:View {
+    let empty:Bool
+    let base:Color
+    let show:()->Void
+
+    var body:some View {
+        Button(action:show) {
+            ZStack(alignment:.topTrailing) {
+                Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
+                    .opacity(empty ? 0.45 : 1)
+                    .frame(width:26,height:26).offset(x:-2,y:2)
+                Image(systemName:"questionmark.circle.fill").font(.system(size:11,weight:.bold))
+                    .background(base,in:Circle())
+            }
+            .frame(width:28).frame(maxHeight:.infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture(minimumDuration:0.4).onEnded { _ in show() })
+        .accessibilityLabel("About AI suggestions")
+    }
+}
+
 @MainActor
 struct Board: View {
     @ObservedObject var controller: KeyboardSession
@@ -178,8 +200,7 @@ struct Board: View {
         let empty = controller.pendingForget != nil || (live ? controller.liveAlternatives.isEmpty : items.isEmpty)
         return HStack(spacing:0) {
             if live || !controller.showingStarters {
-                Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
-                    .frame(width:28).opacity(empty ? 0.35 : 1).accessibilityLabel("AI suggestions")
+                AIHelpButton(empty:empty,base:controller.palette.base) { help = .aiRow }
             }
             if empty {
                 Text(verbatim:controller.aiProgress.label)
