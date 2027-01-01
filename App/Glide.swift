@@ -279,6 +279,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text."),
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
+        ("Moving to a new device?","Use Export on your old device and Import on your new one to transfer your settings and word lists."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ]
 

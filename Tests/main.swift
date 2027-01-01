@@ -342,6 +342,19 @@ import Foundation
         precondition(!completions.isEmpty && k.topItems == completions && d.beforeCursor == "hel")
         d.beforeCursor = ""
         k.refresh()
+        let sampleDoc = Mock()
+        let sample = KeyboardSession(document:sampleDoc,store:store,model:engine)
+        let fieldID = sampleDoc.documentID
+        precondition(!sample.insertBackupSample(into:fieldID))
+        sample.mode = .pasteTest
+        sampleDoc.selected = true
+        precondition(!sample.insertBackupSample(into:fieldID))
+        sampleDoc.selected = false
+        precondition(!sample.insertBackupSample(into:UUID()) && sampleDoc.beforeCursor.isEmpty)
+        precondition(sample.insertBackupSample(into:fieldID))
+        precondition(sampleDoc.beforeCursor == "Flourish-example" && sampleDoc.beforeCursor.count == 16)
+        precondition(sample.mode == .typing && !sample.insertBackupSample(into:fieldID))
+        print("Sample export checks the destination and inserts only the fixed test string")
         print("Done restores starters and completions without a host callback")
         for n in 2...10 {
             k.adjust(.words,by:n-k.history.slots)

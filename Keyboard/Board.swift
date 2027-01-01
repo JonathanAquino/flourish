@@ -242,6 +242,7 @@ struct Board: View {
             case .tuning: Text("Swipe settings").bold().frame(maxWidth:.infinity)
             case .themes: Text("Themes").frame(maxWidth:.infinity)
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
+            case .pasteTest: Text("Backup test").bold().frame(maxWidth:.infinity)
             case .settings:
                 Label("Flourish Build \(Bundle.main.flourishBuild)",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill").lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth:.infinity)
@@ -317,6 +318,12 @@ struct Board: View {
         ScrollView {
             VStack(spacing:4) {
                 keyboardSizeButton(minimized:false).frame(height:44)
+                if Bundle.main.bundleURL.pathExtension == "appex" {
+                    key("Import backup · Paste test",false) {
+                        confirm = false
+                        controller.mode = .pasteTest
+                    }.frame(height:44)
+                }
                 HStack(spacing:0) {
                     key("Word lists",false) { confirm = false; controller.mode = .frequencies }
                     question(.frequencies)
@@ -615,6 +622,7 @@ struct Board: View {
                 #if os(iOS)
                 case .tuning, .themes: settings
                 case .model: sampleScreen
+                case .pasteTest: BackupPasteTest(controller: controller)
                 #else
                 case .tuning: tuning
                 case .themes: themes
@@ -1388,3 +1396,136 @@ private struct EmojiResults:View {
         }
     }
 }
+
+#if os(iOS)
+private struct BackupPasteTest: View {
+    let controller: KeyboardSession
+    @State private var destination: UUID?
+    @State private var failed = false
+    @State private var menuCount: Int?
+    @State private var buttonStatus = "No text received"
+
+    private func result(_ count: Int?) -> String {
+        guard let count else { return "No text received" }
+        return count == 1 ? "Received 1 character" : "Received \(count) characters"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Copy “\(BackupSample.text)” from a note or use Export sample below. Each method should show \(BackupSample.text.count) characters. Nothing is restored.")
+                    .font(.callout)
+                Text("1. Hold the field and choose Paste").bold()
+                PasteTestField(count: $menuCount)
+                    .frame(height: 48)
+                Text(result(menuCount)).font(.callout).monospacedDigit()
+                Divider()
+                Text("2. Tap the system Paste button").bold()
+                HStack(spacing: 12) {
+                    PasteTestButton(status: $buttonStatus).fixedSize()
+                    Text(buttonStatus).font(.callout).monospacedDigit()
+                }.frame(minHeight: 44)
+                Divider()
+                if let destination {
+                    Text("Insert “\(BackupSample.text)” into the current document?").font(.callout)
+                    HStack {
+                        Button("Cancel") { self.destination = nil }
+                        Button("Insert sample") {
+                            failed = !controller.insertBackupSample(into: destination)
+                            self.destination = nil
+                        }
+                    }.buttonStyle(.bordered)
+                } else {
+                    Button("Export sample…") {
+                        destination = controller.reportField
+                        failed = destination == nil
+                    }.buttonStyle(.bordered)
+                }
+                if failed { Text("Place the cursor in an empty field and try again.").font(.caption) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        }
+    }
+}
+
+// Keep the two recipients independent so the system button can be tested
+// even if the extension can't make its own text view first responder.
+private final class PasteTestReceiver: UITextView, UITextViewDelegate {
+    let count: Binding<Int?>
+
+    init(count: Binding<Int?>) {
+        self.count = count
+        super.init(frame: .zero, textContainer: nil)
+        delegate = self
+        autocorrectionType = .no
+        spellCheckingType = .no
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
+        pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
+        allowsEditingTextAttributes = false
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func textViewDidChange(_ textView: UITextView) {
+        guard !textView.text.isEmpty else { return }
+        let length = textView.text.count
+        textView.text = ""
+        count.wrappedValue = length
+    }
+}
+
+private struct PasteTestField: UIViewRepresentable {
+    @Binding var count: Int?
+    func makeUIView(context: Context) -> PasteTestReceiver {
+        let field = PasteTestReceiver(count: $count)
+        field.backgroundColor = .secondarySystemBackground
+        field.layer.cornerRadius = 10
+        field.layer.borderColor = UIColor.systemGray.cgColor
+        field.layer.borderWidth = 1
+        field.font = .preferredFont(forTextStyle: .body)
+        field.accessibilityLabel = "Hold here and choose Paste"
+        return field
+    }
+    func updateUIView(_ view: PasteTestReceiver, context: Context) {}
+}
+
+private struct PasteTestButton: UIViewRepresentable {
+    @Binding var status: String
+
+    final class Target: UIResponder {
+        let status: Binding<String>
+        init(status: Binding<String>) {
+            self.status = status
+            super.init()
+            pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
+        }
+
+        override func paste(itemProviders: [NSItemProvider]) {
+            guard let item = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else {
+                status.wrappedValue = "No plain text available"
+                return
+            }
+            status.wrappedValue = "Reading text…"
+            item.loadObject(ofClass: NSString.self) { [weak self] value, _ in
+                let length = (value as? String)?.count
+                Task { @MainActor in
+                    self?.status.wrappedValue = length.map {
+                        $0 == 1 ? "Received 1 character" : "Received \($0) characters"
+                    } ?? "Couldn’t read text"
+                }
+            }
+        }
+    }
+
+    func makeCoordinator() -> Target { Target(status: $status) }
+    func makeUIView(context: Context) -> UIPasteControl {
+        let config = UIPasteControl.Configuration()
+        config.displayMode = .iconAndLabel
+        let control = UIPasteControl(configuration: config)
+        control.target = context.coordinator
+        return control
+    }
+    func updateUIView(_ view: UIPasteControl, context: Context) {}
+}
+#endif

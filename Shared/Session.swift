@@ -403,7 +403,16 @@ struct SwipeReport:Identifiable,Codable {
         if reports.count > 50 { reports.removeLast() }
         saveReports()
     }
-    enum Mode { case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review }
+    enum Mode {
+        case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review, pasteTest
+    }
+
+    func insertBackupSample(into field: UUID) -> Bool {
+        guard mode == .pasteTest, let d = document, !d.selected, d.documentID == field else { return false }
+        close()
+        d.insert(BackupSample.text)
+        return true
+    }
     var layoutChanged:(() -> Void)?
     @Published var mode = Mode.typing { didSet { if mode != oldValue { layoutChanged?() } } }
     @Published var choices = [String]()

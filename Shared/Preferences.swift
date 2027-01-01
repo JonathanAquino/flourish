@@ -1,5 +1,9 @@
 import Foundation
 
+enum BackupSample {
+    static let text = "Flourish-example"
+}
+
 extension Bundle {
     var flourishBuild:String { object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—" }
 }
