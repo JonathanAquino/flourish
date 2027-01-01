@@ -1,7 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// Static examples use the surrounding theme and never read the typing history.
+/// Simulator captures use fictional examples and never read personal typing history.
 struct GuideContent: View {
     let item: Guide
 
@@ -24,34 +24,15 @@ struct GuideContent: View {
 
     @ViewBuilder private var diagram: some View {
         switch item.picture {
-        case .rows, .cycle:
-            VStack(spacing: 5) {
-                suggestionLine(["coffee", "code", "come"], ai: false)
-                HStack(spacing:4) {
-                    suggestionLine(["cove", "cope", "core"], ai: true)
-                    if item.picture == .cycle {
-                        Image(systemName:"xmark").font(.caption.bold()).foregroundStyle(.white)
-                            .frame(width:26,height:28).background(Color(red:0.76,green:0.05,blue:0.15),in:RoundedRectangle(cornerRadius:7))
-                    }
-                }
-                if item.picture == .cycle {
-                    Text("Lift on a word to choose it or on × to cancel").font(.caption)
-                }
+        case .rows:
+            capture("Rows")
+        case .cycle:
+            VStack(spacing:6) {
+                capture("Cycle")
+                Text("Lift on a word to choose it or on × to cancel").font(.caption)
             }
         case .picks:
-            VStack(spacing: 7) {
-                HStack {
-                    Text("coffee").bold()
-                    Spacer()
-                    Text("3 local, 4 AI")
-                }
-                HStack(spacing: 4) {
-                    ForEach(0..<7, id: \.self) { n in
-                        Image(systemName: n < 3 ? "keyboard" : "sparkles")
-                            .frame(maxWidth: .infinity).keyShape()
-                    }
-                }
-            }
+            capture("Picks")
         case .delete:
             VStack(spacing: 7) {
                 HStack {
@@ -64,27 +45,14 @@ struct GuideContent: View {
                 Text("Slide left, then lift to delete “morning”").font(.caption)
             }
         case .punctuation:
-            VStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    ForEach([",", ".", "?"], id: \.self) { symbol in
-                        Text(symbol).font(.title3.bold()).frame(maxWidth: .infinity)
-                            .keyShape(selected: symbol == ".")
-                    }
-                }
-                HStack {
-                    Image(systemName: "arrow.left")
-                    Text("Slide")
-                    Image(systemName: "hand.point.up.left.fill").frame(maxWidth: .infinity)
-                    Text("Slide")
-                    Image(systemName: "arrow.right")
-                }.font(.caption)
-                Text("Default layout · Tap for a period").font(.caption)
+            VStack(spacing:6) {
+                capture("Punctuation")
+                Text("Slide left for a comma or right for a question mark").font(.caption)
             }
         case .shortcut:
-            HStack(spacing: 10) {
-                Label("Tap", systemImage: "face.smiling").frame(maxWidth: .infinity).keyShape()
-                Text("Default").font(.caption)
-                Text("Hold  ,").frame(maxWidth: .infinity).keyShape()
+            VStack(spacing:6) {
+                capture("Shortcut")
+                Text("Default · Tap the smiley for emoji or hold for a comma").font(.caption)
             }
         case .path:
             VStack(spacing: 6) {
@@ -142,31 +110,14 @@ struct GuideContent: View {
                 }
             }
         case .digits:
-            VStack(spacing:4) {
-                HStack(spacing:8) {
-                    Image(systemName:"sparkles")
-                    Text("AI suggestions").frame(maxWidth:.infinity)
-                }
-                HStack(spacing:3) {
-                    ForEach(0..<10) { n in
-                        Text(String((n+1)%10)).frame(maxWidth:.infinity).keyShape()
-                    }
-                }
-                Text("q  w  e  r  t  y  u  i  o  p").monospaced()
-            }
+            capture("Digits")
         case .palette:
-            HStack(spacing:8) {
-                ForEach([Palette.lookup(9),Palette.lookup(16)]) { palette in
-                    VStack(spacing:6) {
-                        HStack(spacing:4) {
-                            ForEach(["A","B","⌫"],id:\.self) { key in
-                                Text(key).frame(maxWidth:.infinity).padding(.vertical,6)
-                                    .background(key == "⌫" ? palette.accents : palette.letters,in:RoundedRectangle(cornerRadius:6))
-                            }
-                        }
-                        Text(palette.name).font(.caption.bold())
-                    }.foregroundStyle(palette.ink).padding(8)
-                        .background(palette.base,in:RoundedRectangle(cornerRadius:10))
+            HStack(spacing:6) {
+                ForEach(["Sorbet","Arcade"],id:\.self) { name in
+                    VStack(spacing:4) {
+                        capture(name)
+                        Text(name).font(.caption.bold())
+                    }
                 }
             }
         case .add:
@@ -260,19 +211,11 @@ struct GuideContent: View {
         }
     }
 
-    private func suggestionLine(_ words: [String], ai: Bool) -> some View {
-        HStack(spacing: 4) {
-            HStack(spacing: 3) {
-                if ai { Image(systemName: "sparkles") }
-                Text(ai ? "AI" : "Local")
-            }.font(.caption.bold()).frame(width: 45, alignment: .leading)
-            ForEach(words, id: \.self) { word in
-                let selected = item.picture == .cycle && word == "code"
-                Text(word).frame(maxWidth: .infinity).keyShape(selected: selected)
-                    .overlay(alignment: .bottomLeading) {
-                        if selected { Capsule().frame(width: 26, height: 3).padding(4) }
-                    }
-            }
+    @ViewBuilder private func capture(_ name:String) -> some View {
+        if let path = Bundle.main.path(forResource:"Guide"+name,ofType:"png",inDirectory:"GuideShots"),
+           let image = UIImage(contentsOfFile:path) {
+            Image(uiImage:image).resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius:8))
         }
     }
 }

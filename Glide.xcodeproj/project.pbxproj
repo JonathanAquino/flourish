@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        F93000000000000000000001 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
+        F93000000000000000000002 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
         E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
         D81000000000000000000002 = {isa = PBXBuildFile; fileRef = D81000000000000000000001; };
         E00000000000000000000003 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
@@ -60,6 +62,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        F93000000000000000000003 /* GuideShots */ = {isa = PBXFileReference; lastKnownFileType = folder; path = GuideShots; sourceTree = "<group>"; };
         E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Preferences.swift; sourceTree = "<group>"; };
         D81000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/GuideContent.swift; sourceTree = "<group>"; };
 		F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Palette.swift; sourceTree = "<group>"; };
@@ -107,6 +110,7 @@
 				000000000000000000000017 /* Keyboard/Controller.swift */,
 				000000000000000000000018 /* Keyboard/Board.swift */,
 				000000000000000000000019 /* words.txt */,
+				F93000000000000000000003 /* GuideShots */,
 				D00000000000000000000003 /* Assets.xcassets */,
 				D00000000000000000000001 /* casing.txt */,
 				A65000000000000000000003 /* emoji.txt */,
@@ -203,6 +207,7 @@
 			files = (
 				B00000000000000000000005,
 				B00000000000000000000007 /* Assets.xcassets in Resources */,
+				F93000000000000000000001 /* GuideShots in Resources */,
 				B00000000000000000000006,
 				A65000000000000000000005,
 			);
@@ -213,6 +218,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				00000000000000000000004F /* words.txt in Resources */,
+				F93000000000000000000002 /* GuideShots in Resources */,
 				D00000000000000000000002 /* casing.txt in Resources */,
 				A65000000000000000000004 /* emoji.txt in Resources */,
 			);
@@ -269,7 +275,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 92;
+				CURRENT_PROJECT_VERSION = 93;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -283,7 +289,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 92;
+				CURRENT_PROJECT_VERSION = 93;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
