@@ -488,7 +488,7 @@ struct SwipeReport:Identifiable,Codable {
         history.cycleEnabled = history.cycleEnabled == false
         persist()
     }
-    @Published private(set) var preferenceStatus = "Previous settings"
+    @Published private(set) var preferenceWarning:String?
     func eraseLearning() {
         clearReports()
         close()
@@ -515,7 +515,7 @@ struct SwipeReport:Identifiable,Codable {
             if let value = try readStrategy(), history.swipeStrategy != value {
                 history.strategy = value
             }
-        } catch { preferenceStatus = "Can’t read app preferences" }
+        } catch { preferenceWarning = "Can’t read app preferences" }
     }
     func reloadSettings() {
         if !store.transient && readable && !storageWarning {
@@ -531,10 +531,10 @@ struct SwipeReport:Identifiable,Codable {
                 }
                 nextWordMode = preferences.predictAfterSwipe
                 numberRowEnabled = preferences.showDigits
-                preferenceStatus = "App settings · " + palette.name
-            } else { preferenceStatus = "Using existing settings · " + palette.name }
+            }
+            preferenceWarning = nil
             setRecording(DiagnosticSettings.read())
-        } catch { preferenceStatus = "Can’t read app preferences"; setRecording(nil) }
+        } catch { preferenceWarning = "Can’t read app preferences"; setRecording(nil) }
         #endif
     }
 

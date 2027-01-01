@@ -335,9 +335,12 @@ struct Board: View {
                     }
                     question(.reset)
                 }.frame(height:44)
-                Text(controller.storageWarning ? "Storage unavailable" :
-                    controller.preferenceStatus + (controller.history.paused ? " · Learning paused" : ""))
-                    .font(.caption).multilineTextAlignment(.center)
+                if controller.storageWarning {
+                    Text("Storage unavailable").font(.caption)
+                } else if let warning = controller.preferenceWarning {
+                    Text(warning).font(.caption)
+                }
+                if controller.history.paused { Text("Learning paused").font(.caption) }
                 Text("Edit preferences in the Flourish app.").font(.caption)
             }.padding(4)
         }
