@@ -196,12 +196,12 @@ struct Setup: View {
         VStack(alignment:.leading,spacing:4) {
             Text("What makes Flourish different").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             feature("Two rows of suggestions","sparkles",
-                    "See instant matches in the top row and fresh alternatives from Apple’s on-device AI in the second.",
-                    "Choose 2 to 10 suggestions per row in Typing. With AI on, that’s up to 20 choices at once. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It checks the swipe fit and removes duplicates and hidden words. You may see fewer results. A late reply never rewrites your text.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
+                    "Flourish suggests words in the top row. Apple’s on-device AI adds more in the second.",
+                    "Choose 2 to 10 suggestions per row in Typing. With AI on, that’s up to 20 choices at once. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It keeps words that fit your swipe and skips duplicates and hidden words. If the AI replies after you lift, your word stays put.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
             Divider()
             feature("No Full Access needed","hand.raised",
-                    "Your keyboard learns on your device. No Flourish account required.",
-                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard. You can pause learning or erase it at any time. The Privacy page below explains optional reports and iCloud settings.")
+                    "Flourish learns on your phone. You don’t need an account.",
+                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard. You can pause learning or erase it at any time.")
             Divider()
             feature("Learns your vocabulary","text.book.closed",
                     "Names, favourite phrases and corrections shape your suggestions.",
@@ -213,7 +213,7 @@ struct Setup: View {
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
-                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown and AI updates pause while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves through the suggestions one row at a time. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown and AI updates pause while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
         }
     }
 
@@ -275,7 +275,7 @@ private struct AboutFlourish:View {
                     Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
                 }.buttonStyle(.borderedProminent)
                 Text(verbatim:FlourishLinks.supportAddress).textSelection(.enabled).font(.callout)
-                Text("Flourish is open source. If you fix a bug or make an improvement, I’d be glad to review your pull request on GitHub. Small changes are welcome too.")
+                Text("Flourish is open source. I welcome pull requests on GitHub, even for tiny fixes.")
                 Link("View Flourish on GitHub",destination:FlourishLinks.source).font(.headline)
                 Link("Flourish website",destination:FlourishLinks.website).font(.headline)
                     .accessibilityHint("Watch a short video of the keyboard in use.")
@@ -293,13 +293,13 @@ private struct FlourishPrivacy:View {
             VStack(alignment:.leading,spacing:16) {
                 Link("Read the full privacy policy",destination:FlourishLinks.privacy).font(.headline)
                 Label("Your typing stays on your device",systemImage:"hand.raised").font(.headline)
-                Text("Flourish works without Full Access. It uses its dictionary and your typing history to suggest words. When AI is enabled and available, Apple’s on-device model uses nearby text from the current field. The keyboard doesn’t send your words to a server.")
+                Text("Flourish works without Full Access. It uses its dictionary and your typing history to suggest words. If you turn on AI, Apple’s model uses nearby text in the field you’re typing in. The keyboard doesn’t send your words to a server.")
                 Text("What the keyboard remembers").font(.headline)
-                Text("Words, word pairs, corrections and swipe patterns can help you across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
+                Text("Flourish remembers your words, word pairs, corrections and swipes across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
                 Text("What syncs with iCloud").font(.headline)
                 Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Learned words, swipe patterns and reports stay on each device.")
                 Text("Optional reports").font(.headline)
-                Text("Swipe diagnostics are off by default. When enabled, the keyboard keeps up to 50 reports that can include typed letters, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the reports when the keyboard next opens.")
+                Text("Swipe diagnostics are off by default. If you turn them on, Flourish saves up to 50 reports. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the reports when the keyboard next opens.")
                 Text("Tap ••• → Swipe reports to review or clear reports. Inserting a report shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
             }.padding(22).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("Privacy").navigationBarTitleDisplayMode(.inline)
@@ -355,7 +355,7 @@ private struct DailyTip:View {
         ("Check which build is running","Tap ••• and look beside the Flourish icon. That’s the build of the keyboard you’re typing with."),
         ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
         ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
-        ("Keep your typing on your device","Leave Full Access off when you install Flourish. Swipe typing, personal vocabulary and supported on-device AI all work without it."),
+        ("Keep your typing on your device","You can leave Full Access off. Swiping, learning and on-device AI all work without it."),
         ("Pick up where you left off","Browse with Previous and Next. Flourish remembers your place and moves forward one tip each day."),
         ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
         ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
