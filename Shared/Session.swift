@@ -348,8 +348,8 @@ struct SwipeReport:Identifiable,Codable {
         if #available(iOS 26.0, *), history.useModel != false, !history.paused { ApplePicker.warm() }
         #endif
     }
-    private func modelContext(_ prefix:String) -> String {
-        prefix.suffix(480).split(whereSeparator:{$0.isWhitespace}).suffix(history.value(.context)).joined(separator:" ")
+    private func modelContext(_ prefix:some StringProtocol) -> String {
+        prefix.suffix(1200).split(whereSeparator:{$0.isWhitespace}).suffix(history.value(.context)).joined(separator:" ")
     }
     // The space inserted by a swipe is provisional until the user commits it.
     @Published var nextWordMode = KeyboardPreferences().predictAfterSwipe
@@ -789,7 +789,7 @@ struct SwipeReport:Identifiable,Codable {
     private func suggestForTaps(_ prefix:String,leading:Substring,ranked:[SwipeMatch]) {
         cancelTapPrediction()
         guard history.useModel != false, !history.paused else { return }
-        let context = modelContext(String(leading.suffix(480)))
+        let context = modelContext(leading)
         let letters = prefix.wordKey
         if store.transient { modelStatus = "Ready" }
         guard !letters.isEmpty || !context.isEmpty else { return }

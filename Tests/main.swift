@@ -209,6 +209,36 @@ import Foundation
         print("Numeric input suppresses local and AI suggestions until the next word")
     }
 
+    @MainActor static func testLongContext(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        var contexts = [String]()
+        k.tapRunner = { text,_,_,_ in contexts.append(text); return ("","") }
+        k.modelRunner = { text,_,_,_,_ in contexts.append(text); return ("","") }
+        let words = (1...110).map { "number"+String($0) }
+        let expected = words.suffix(100).joined(separator:" ")
+        d.beforeCursor = words.joined(separator:" ")+" "
+        precondition(k.history.value(.context) == 12 && expected.count > 480)
+        k.adjust(.context,by:150)
+        precondition(k.history.value(.context) == 100)
+        k.type("c")
+        try await Task.sleep(for:.milliseconds(90))
+        precondition(contexts == [expected])
+        k.close()
+        d.beforeCursor.removeLast()
+        k.swipe(Recognizer.path("good"))
+        try await Task.sleep(for:.milliseconds(90))
+        precondition(contexts == [expected,expected])
+        d.documentID = UUID()
+        d.beforeCursor = ""
+        k.refresh()
+        precondition(k.showingStarters)
+        k.type("b")
+        try await Task.sleep(for:.milliseconds(90))
+        precondition(contexts == [expected,expected,""])
+        k.close()
+        print("100-word contexts, tap and swipe, and new field isolation passed")
+    }
     @MainActor static func testAIProgress(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -1253,6 +1283,7 @@ import Foundation
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
+        try await testLongContext(engine,folder.appendingPathComponent("long-context"))
         try await testAIProgress(engine,folder.appendingPathComponent("progress"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
