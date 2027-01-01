@@ -35,6 +35,7 @@ final class KeyboardViewController: UIInputViewController, Document {
     func delete() { textDocumentProxy.deleteBackward() }
     func nextKeyboard() { advanceToNextInputMode() }
     private func attachBoard() {
+        session.fullAccessForTest = { [weak self] in self?.hasFullAccess == true }
         session.layoutChanged = { [weak self] in
             guard let self else { return }
             self.heightRule?.constant = self.preferredHeight

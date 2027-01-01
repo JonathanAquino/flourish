@@ -428,6 +428,7 @@ struct SwipeReport:Identifiable,Codable {
         case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review, pasteTest
     }
 
+    var fullAccessForTest:() -> Bool = { false }
     func checkSelectedSample() -> BackupSample.Result {
         guard mode == .pasteTest, let text = document?.selectedText, !text.isEmpty else { return .empty }
         return BackupSample.check(text)

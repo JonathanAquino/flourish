@@ -19,6 +19,48 @@ enum TipPosition {
 }
 
 enum BackupSample {
+    // The app writes a fixed-size synthetic payload. Only the app removes it.
+    // A fresh code lets the user distinguish a previous test from the current one.
+    static func sharedFile() throws -> URL {
+        try KeyboardPreferences.file().deletingLastPathComponent()
+            .appendingPathComponent("transfer-test.txt")
+    }
+    static func payload(_ code:Int) -> Data {
+        Data((String(code) + largeText.dropFirst(6)).utf8)
+    }
+    static func stage(at file:URL) throws -> Int {
+        let code = Int.random(in:100000...999999)
+        var directory = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        #if os(iOS)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        try payload(code).write(to:file,options:[.atomic,.completeFileProtection])
+        #else
+        try payload(code).write(to:file,options:.atomic)
+        #endif
+        return code
+    }
+    enum Transfer:Equatable {
+        case missing, mismatch(Int), exact(Int)
+    }
+    static func verify(at file:URL) throws -> Transfer {
+        let bytes:Data
+        do { bytes = try Data(contentsOf:file) }
+        catch CocoaError.fileReadNoSuchFile { return .missing }
+        guard bytes.count == largeCount,
+              let code = Int(String(decoding:bytes.prefix(6),as:UTF8.self)),
+              (100000...999999).contains(code), bytes == payload(code) else {
+            return .mismatch(bytes.count)
+        }
+        return .exact(code)
+    }
+    static func clear(at file:URL) throws {
+        do { try FileManager.default.removeItem(at:file) }
+        catch CocoaError.fileNoSuchFile {}
+        catch CocoaError.fileReadNoSuchFile {}
+    }
     static let text = "Flourish-example"
     static let largeCount = 100_000
     static var largeText: String {
@@ -258,7 +300,7 @@ struct Guide {
     static let aiRow = Guide("AI suggestions","The sparkles mark extra word suggestions from Apple’s on-device AI. It uses nearby text to offer choices alongside the words in the first row. Tap a word to use it.\n\nThe AI row can have fewer choices when the model repeats words already shown or returns only a few matches. Your typing stays on this device.", picture:.rows)
     static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe or six for $.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to eight symbols. Restore defaults affects only this key.", picture:.punctuation)
     static let minimize = Guide("Minimize keyboard","Hide the keys to see more of the screen. Tap Maximize keyboard on the remaining bar to bring them back.")
-    static let pasteTest = Guide("Import selected text","In an empty note, export a sample and select all of it. Open ••• → Import selected text and tap Check selection. Flourish compares the selected text with the sample and shows a character count. It doesn’t change the note, save the selection or restore data. Try the large sample in a separate note to check for cutoffs.")
+    static let pasteTest = Guide("Backup test","Open Backup test in the Flourish app and create a sample. Tap the field, then open ••• → Backup test and check the sample. Compare the codes, then delete the sample in the app. This checks the connection without reading or changing your word lists or settings.")
     static let frequencies = Guide("Word lists","Picks shows how often you chose each suggestion. Both kinds of suggestions come from your device.\n\nLocal means Flourish suggested the word using its dictionary, word pairs, your typing history or the shape of your swipe. These suggestions usually appear in the top row. In an empty field, both rows of sentence starters count as local.\n\nAI means Apple’s on-device language model suggested the word in the row marked with sparkles.\n\nFor example, you might pick “coffee” from AI once. As Flourish learns it, you might pick it six more times from the local row. You’ll see “6 local, 1 AI”. Each pick stays with the row you chose it from. The Picks tab counts “coffee” as one distinct word. The totals and percentages above the list cover all saved selections, even when you search. They include times when AI was unavailable.\n\nA pick counts when you tap a suggestion or keep a word selected during the countdown. Quick swipes, tapping your exact typed spelling and immediate undo are excluded. Pause learning stops counting. Forget removes a word’s picks.\n\nWords and Pairs show your most frequent entries first. Recent shows the last 10 words learned automatically or added manually, newest first. Using a word again updates its count without moving it. Tracking starts with this update. Custom includes words you added and learned words outside the built-in dictionary. Swipe left and tap Edit to change the spelling. Save adds it to your manually saved words and keeps its counts and word pairs. A new spelling starts at zero if unused. In Words, Picks, Recent or Custom, swipe left to reveal Delete. Deleting a word clears its learning and hides it from suggestions. In Pairs, Delete forgets only the association in that order. Both words stay available and Flourish can learn the pair again. Swipe right to cancel. Hidden lists the excluded words. Unhide removes the exclusion without recovering deleted data. The tab totals count distinct entries. Each bar compares a count with the highest count in the current list. Tap the magnifying glass and type part of a word or phrase, then tap Show to see the matches. Search stays inside this screen.\n\nFlourish counts accepted swipes and completed words. A pair is counted when the preceding word is already in your learned words. Word and pair counts stop at 100, shown as 100+. Picks keep counting. The defaults are 10,000 words and 25,000 pairs. Change them under Keyboard settings → Learning limits. Less frequent entries may drop out. Forgetting a word also removes pairs containing it. These counts stay in the keyboard’s private storage and work with swipe diagnostics off.", picture:.picks)
     static let learning = Guide("Pause learning","Flourish remembers accepted swipes, chosen corrections, word pairs and examples of your movements. It also saves words of 2–24 English letters typed in full and finished with a space, punctuation, a swipe or the exact spelling button. These words can include private names and typos. If you edit the word you just finished, Flourish moves that use and its word pair to the corrected spelling. A typo learned once drops out. Manually added spellings stay available. Deleting a whole word without replacing it keeps its history. Long-press a suggestion and tap Forget to remove its saved spelling, usage, word pairs and swipe examples. Flourish keeps the lowercase word in Hidden to block dictionary and AI suggestions. Typing it in full again with learning on or using Add a word brings it back. These stay in Flourish’s private keyboard storage across apps. To correct a swipe, tap the right suggestion or swipe left on ⌫ to delete it, type the correct word and press space.\n\nPause stops automatic learning and automatic AI requests. Saved preferences and vocabulary still influence suggestions. Explicitly adding a word still saves it. Resume to start learning again.", picture:.learning)
     static let shortcut = Guide("Key beside space","Tap the smiley to search emoji. Hold it for the small character shown above it, a comma by default. Turn off Emoji search on tap to swap those actions. Search words stay inside the keyboard and are cleared when you leave search.\n\nChoose a shortcut character. Type or paste a letter, number, symbol or emoji and tap Use. Reopen the keyboard to see the new key on the letter and symbol layouts. Tap Reset to restore the comma.\n\nThe period popup has its own settings. It still includes a comma by default.", picture:.shortcut)

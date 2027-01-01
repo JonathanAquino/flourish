@@ -252,6 +252,8 @@ struct Setup: View {
                         Divider()
                         pageLink("Privacy","hand.raised") { FlourishPrivacy() }
                         Divider()
+                        pageLink("Backup test","arrow.left.arrow.right") { BackupTransferTest() }
+                        Divider()
                         pageLink("Debug","ladybug") { DebugPlayground() }
                     }
                 }.padding(20).frame(maxWidth:640).frame(maxWidth:.infinity)
@@ -263,6 +265,49 @@ struct Setup: View {
                 }
             }
         }.tint(scheme == .dark ? .mint : Color(red:0.01,green:0.4,blue:0.42))
+    }
+}
+
+private struct BackupTransferTest:View {
+    @State private var status = ""
+    @State private var field = ""
+    @FocusState private var focused:Bool
+
+    private func refresh() {
+        do {
+            switch try BackupSample.verify(at:BackupSample.sharedFile()) {
+            case .missing: status = "No sample saved."
+            case .mismatch: status = "Incomplete sample. Create a new one."
+            case .exact(let code): status = "100,000 characters · Code " + String(code)
+            }
+        } catch { status = "Couldn’t read the sample. " + error.localizedDescription }
+    }
+
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                Text("Check whether the keyboard can read a file from this app with Full Access off. This uses test data and leaves your words and settings alone.")
+                Button("1. Create sample") {
+                    focused = false
+                    do {
+                        _ = try BackupSample.stage(at:BackupSample.sharedFile())
+                        refresh()
+                    } catch { status = "Couldn’t save the sample. " + error.localizedDescription }
+                }.buttonStyle(.borderedProminent)
+                Text(status).bold().monospacedDigit()
+                Text("2. Tap below. On the Flourish keyboard, tap ••• → Backup test → Check sample. The codes should match.")
+                TextField("Open keyboard",text:$field)
+                    .focused($focused).textFieldStyle(.roundedBorder)
+                Button("3. Delete sample",role:.destructive) {
+                    do {
+                        try BackupSample.clear(at:BackupSample.sharedFile())
+                        refresh()
+                    } catch { status = "Couldn’t delete the sample. " + error.localizedDescription }
+                }.buttonStyle(.bordered)
+                Text("Check again on the keyboard to confirm the file is gone.").font(.footnote)
+            }.padding(20)
+        }.navigationTitle("Backup test").navigationBarTitleDisplayMode(.inline)
+            .onAppear { refresh() }
     }
 }
 

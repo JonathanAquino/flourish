@@ -349,7 +349,7 @@ struct Board: View {
                 }.frame(height:44)
                 if Bundle.main.bundleURL.pathExtension == "appex" {
                     HStack(spacing:0) {
-                        key("Import selected text",false) {
+                        key("Backup test",false) {
                             confirm = false
                             controller.mode = .pasteTest
                         }
@@ -1477,6 +1477,7 @@ private struct BackupPasteTest: View {
     @State private var destination: UUID?
     @State private var failed = false
     @State private var large = false
+    @State private var sharedResult = ""
     @State private var selectionResult: BackupSample.Result?
     @State private var menuCount: Int?
     @State private var buttonStatus = "No text received"
@@ -1496,34 +1497,51 @@ private struct BackupPasteTest: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Export a sample into a blank note, then Select All in the note. This test only checks the selected text.").font(.callout)
-                if let destination {
-                    Text(large ? "Insert 100,000 test characters into this document?" : "Insert “\(BackupSample.text)” into this document?")
-                    HStack {
-                        Button("Cancel") { self.destination = nil }
-                        Button("Insert sample") {
-                            failed = !controller.insertBackupSample(into: destination, large: large)
-                            self.destination = nil
+                Text("Create a sample in the Flourish app under Backup test.").font(.callout)
+                Button("Check sample") {
+                    do {
+                        switch try BackupSample.verify(at:BackupSample.sharedFile()) {
+                        case .missing: sharedResult = "No sample found."
+                        case .mismatch(let count): sharedResult = "Mismatch · " + String(count) + " bytes received."
+                        case .exact(let code): sharedResult = "Exact match · 100,000 characters · Code " + String(code)
                         }
-                    }.buttonStyle(.bordered)
-                } else {
-                    Button("Check selection") {
-                        failed = false
-                        selectionResult = controller.checkSelectedSample()
-                    }.buttonStyle(.borderedProminent)
-                    switch selectionResult {
-                    case .match(let count): Text("Exact match · \(count) characters").bold()
-                    case .different(let count): Text("Received \(count) characters. The text doesn’t match either sample.")
-                    case .empty: Text("No selection received. Select the sample in the note and try again.")
-                    case nil: EmptyView()
-                    }
-                    HStack {
-                        Button("Export sample…") { prepare(false) }
-                        Button("Export large sample…") { prepare(true) }
-                    }.buttonStyle(.bordered).font(.subheadline)
-                }
-                if failed { Text("Place the cursor in an empty note and try again.").font(.caption) }
+                    } catch { sharedResult = "Couldn’t read the sample. " + error.localizedDescription }
+                }.buttonStyle(.borderedProminent)
+                Text(controller.fullAccessForTest() ? "Full Access is on" : "Full Access is off").font(.callout)
+                if !sharedResult.isEmpty { Text(sharedResult).bold().monospacedDigit() }
                 Divider()
+                DisclosureGroup("Selected text test") {
+                    VStack(alignment:.leading,spacing:8) {
+                        Text("Export a sample into a blank note, then Select All in the note. This test only checks the selected text.").font(.callout)
+                        if let destination {
+                            Text(large ? "Insert 100,000 test characters into this document?" : "Insert “\(BackupSample.text)” into this document?")
+                            HStack {
+                                Button("Cancel") { self.destination = nil }
+                                Button("Insert sample") {
+                                    failed = !controller.insertBackupSample(into: destination, large: large)
+                                    self.destination = nil
+                                }
+                            }.buttonStyle(.bordered)
+                        } else {
+                            Button("Check selection") {
+                                failed = false
+                                selectionResult = controller.checkSelectedSample()
+                            }.buttonStyle(.borderedProminent)
+                            switch selectionResult {
+                            case .match(let count): Text("Exact match · \(count) characters").bold()
+                            case .different(let count): Text("Received \(count) characters. The text doesn’t match either sample.")
+                            case .empty: Text("No selection received. Select the sample in the note and try again.")
+                            case nil: EmptyView()
+                            }
+                            HStack {
+                                Button("Export sample…") { prepare(false) }
+                                Button("Export large sample…") { prepare(true) }
+                            }.buttonStyle(.bordered).font(.subheadline)
+                        }
+                        if failed { Text("Place the cursor in an empty note and try again.").font(.caption) }
+                        Divider()
+                    }
+                }
                 DisclosureGroup("Other paste tests") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("1. Hold the field and choose Paste").bold()
