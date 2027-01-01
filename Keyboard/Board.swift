@@ -218,7 +218,7 @@ struct Board: View {
             case .themes: Text("Themes").frame(maxWidth:.infinity)
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
             case .settings:
-                Text("Flourish  ·  \(controller.history.counts.count) learned")
+                Text("Build \(Bundle.main.flourishBuild) · \(controller.history.counts.count) learned").lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
@@ -935,19 +935,49 @@ private struct ScanProgress:View {
 
 #if os(iOS)
 // Keep the action inside the row so it also works in the keyboard extension.
+// Discrete horizontal swipes leave vertical pans to the enclosing List.
+private struct WordRowSwipe:UIViewRepresentable {
+    let changed:(Bool)->Void
+    func makeUIView(context:Context) -> Surface { Surface() }
+    func updateUIView(_ view:Surface,context:Context) { view.changed = changed }
+
+    final class Surface:UIView, UIGestureRecognizerDelegate {
+        var changed:((Bool)->Void)?
+        override init(frame:CGRect) {
+            super.init(frame:frame)
+            for direction:UISwipeGestureRecognizer.Direction in [.left,.right] {
+                let swipe = UISwipeGestureRecognizer(target:self,action:#selector(drag(_:)))
+                swipe.direction = direction
+                swipe.delegate = self
+                addGestureRecognizer(swipe)
+            }
+        }
+        required init?(coder:NSCoder) { nil }
+        func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other:UIGestureRecognizer) -> Bool {
+            true
+        }
+        @objc private func drag(_ swipe:UISwipeGestureRecognizer) {
+            changed?(swipe.direction == .left)
+        }
+    }
+}
+
 private struct SwipeWordRow<Content:View>:View {
     let word:String
     @Binding var revealed:String?
     let remove:()->Void
     @ViewBuilder let content:Content
-    @GestureState private var translation:CGFloat = 0
     private var open:Bool { revealed == word }
     private let width:CGFloat = 90
 
     var body:some View {
-        let offset = min(width,max(0,(open ? width : 0) - translation))
+        let offset = open ? width : 0
         content
             .contentShape(Rectangle())
+            .overlay {
+                WordRowSwipe { left in revealed = left ? word : nil }
+            }
             .onTapGesture { revealed = nil }
             .offset(x:-offset)
             .background(alignment:.trailing) {
@@ -962,17 +992,6 @@ private struct SwipeWordRow<Content:View>:View {
             }
             .clipped()
             .contentShape(Rectangle())
-            .simultaneousGesture(DragGesture(minimumDistance:10,coordinateSpace:.global)
-                .updating($translation) { value,state,_ in
-                    let d = value.translation
-                    if abs(d.width) > abs(d.height) { state = d.width }
-                }
-                .onEnded { value in
-                    let d = value.translation
-                    guard abs(d.width) > abs(d.height) else { return }
-                    if d.width <= -22 { revealed = word }
-                    else if d.width >= 15 { revealed = nil }
-                })
             .animation(.easeOut(duration:0.14),value:open)
             .accessibilityAction(named:"Delete") { remove() }
     }

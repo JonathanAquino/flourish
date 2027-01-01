@@ -90,8 +90,11 @@ struct Setup: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:22) {
                     HStack {
-                        Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
-                            .font(.title.bold())
+                        VStack(alignment:.leading,spacing:2) {
+                            Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
+                                .font(.title.bold())
+                            Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
                         Label("Offline typing",systemImage:"lock.fill")
                             .font(.subheadline.bold()).foregroundStyle(.teal)

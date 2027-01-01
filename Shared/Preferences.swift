@@ -1,5 +1,9 @@
 import Foundation
 
+extension Bundle {
+    var flourishBuild:String { object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—" }
+}
+
 struct PunctuationPicker:Equatable {
     static let standard = "$'!@#,.?"
     static let palette = Array("!@#,'.?;:\"-_/\\()[]{}<>+=*&%$^~|`…’‘“”–—•€£¥°¿¡©®™").map(String.init)
