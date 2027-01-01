@@ -358,7 +358,7 @@ import Foundation
         for n in 2...10 {
             let request = "Requested word count: \(2*n)"
             precondition(SwipePrompt.make("hello",[],n).contains(request))
-            precondition(TapPrompt.make(context:"hello",prefix:"",hints:[],count:n).contains(request))
+            precondition(TapPrompt.make(context:"hello",prefix:"",hints:TapHints(),count:n).contains(request))
         }
         let pool = ["one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"]
         let raw = pool.joined(separator:", ")
@@ -864,7 +864,7 @@ import Foundation
         next.toggleModel()
         var requested = 0
         next.tapRunner = { _,prefix,hints,count in
-            guard prefix == "configurab", hints.isEmpty else { return ("","") }
+            guard prefix == "configurab", hints.scored.isEmpty else { return ("","") }
             requested = count
             return ("configurable","")
         }
@@ -1009,10 +1009,16 @@ import Foundation
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         var calls = [(String,String,[String],Int)]()
         k.tapRunner = { context,prefix,hints,count in
-            calls.append((context,prefix,hints,count))
+            calls.append((context,prefix,hints.scored,count))
             return ("coffee, Coffee, tea, coffee beans, 123, coffin","")
         }
         k.setRecording(UUID())
+        let visible = ["the","there","to","and","in","what"]
+        let hints = TapHints(visible:visible,ranked:scored(visible + ["for","no","words","so"]),limit:10)
+        let prompt = TapPrompt.make(context:"This be",prefix:"",hints:hints,count:6)
+        precondition(prompt.contains("Already visible: the, there, to, and, in, what."))
+        precondition(hints.scored.count == 4 && hints.scored.first?.hasPrefix("for ") == true)
+        precondition(!prompt.contains("there ") && prompt.contains("Requested word count: 12"))
         let phrase = "i take milk in my "
         for c in phrase { k.type(String(c)) }
         precondition(!k.choices.isEmpty && calls.isEmpty && k.modelPick == nil)
@@ -1031,7 +1037,7 @@ import Foundation
         precondition(!local.isEmpty && k.modelPick == nil)
         try await Task.sleep(for:.milliseconds(290))
         precondition(calls.count == 2 && calls[1].0 == "milk in my" && calls[1].1 == "cof")
-        precondition(calls[1].2.count == 1 && calls[1].3 == 2)
+        precondition(calls[1].2.isEmpty && calls[1].3 == 2)
         precondition(k.barItems.prefix(2).map(\.label) == ["cof","coffee"] && !k.barItems[1].isAI && k.modelPick == "coffin" && k.choices.contains("coffin") && Set(k.choices).count == k.choices.count)
         precondition(k.choices.allSatisfy { $0.hasPrefix("cof") } && d.beforeCursor == phrase+"cof")
         k.choose("coffee")
@@ -1619,8 +1625,8 @@ import Foundation
         strict.nextWordMode = false
         strict.adjust(.candidates,by:-99)
         strict.tapRunner = { _,_,hints,_ in
-            precondition(hints.count == 1 && hints[0].hasSuffix(" 100"))
-            return ("tea, coexample, "+String(hints[0].split(separator:" ")[0]),"")
+            precondition(hints.scored.isEmpty && hints.shown.first == "co")
+            return ("tea, coexample, co","")
         }
         strict.setStrategy(.list)
         strictDoc.beforeCursor = "co"
