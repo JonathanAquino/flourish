@@ -20,7 +20,8 @@ Open Flourish → Keyboard settings. Swipe strategy, themes, the key beside spac
 
 ## Learn and correct
 
-- Swipe to insert the first suggestion plus a space. After a typed word, number or closing punctuation Flourish adds the separating space automatically. Undo removes that extra space with the swipe. Tap a visible suggestion to correct or confirm. Continuing to type accepts an intact swipe. Immediately deleting discards it. If a text field hides its context or changes the insertion, Flourish may decline to replace or learn.
+- Swipe to insert the first suggestion plus a space. After a typed word, number or closing punctuation Flourish adds the separating space automatically. Undo removes that extra space with the swipe. Tap a visible suggestion to correct or confirm. Continuing to type accepts an intact swipe. Swiping left on ⌫ immediately discards it. If a text field hides its context or changes the insertion, Flourish may decline to replace or learn.
+- Tap **••• → Minimize keyboard** for a compact bar. Tap **Maximize keyboard** to return to typing.
 - Choose Add a word from the ••• menu. Use Shift for capitals. Tap the period key for a dot or hold it for your configured punctuation. Include at least one English letter in 2–24 characters. Save returns to typing.
 - Increase tap tolerance if small movements cause accidental swipes. Pause learning stops automatic updates while retaining existing personalization. Explicit custom word additions still save. Tap Erase learning twice in the ••• menu to clear learning and keep preferences.
 
@@ -28,7 +29,7 @@ Open Flourish → Keyboard settings. Swipe strategy, themes, the key beside spac
 
 In Flourish → Keyboard settings → Troubleshooting, turn on Swipe diagnostics. The switch works independently of Apply to keyboard. It starts off. Recording stays on until you turn it off. Reopen the keyboard with learning enabled. Look for REC. Use harmless sample text because the keyboard can include nearby words across apps during this window. Tap ? for details. Only a recording ID is shared. The same switch records swipes and completed tap and next-word AI requests. Tap reports include typed prefixes, context, local suggestions, prompt, raw reply, visible results and filtering reasons. Cancelled tap requests are skipped. Up to 50 reports are stored in a private keyboard file with complete file protection and backup exclusion. Reports survive keyboard restarts during the same recording window. Turning off diagnostics or pausing learning clears reports on the next settings refresh. A new recording window starts empty.
 
-For a reproducible test, open Review and share swipe reports in Flourish, type a sentence and swipe the last word. After the result settles, tap ••• → Swipe reports. Before AI compares non-AI predictions with the words sent to on-device AI. AI processing shows the raw reply, timing and which predictions Flourish kept or discarded. Result shows the final suggestions and your selection. Technical details includes the instructions and prompt when a request was made. Clear all removes the current keyboard’s reports. To export, review one report and confirm Insert report in a trusted field. Inserting discloses it to that app. Edit private details out before using Copy report or Share. The app writes to the local clipboard only on request with a ten-minute expiry. The keyboard never accesses the clipboard. Reports you export are unaffected by clearing or stopping diagnostics.
+For a reproducible test, open Debug → Swipe report editor in Flourish, type a sentence and swipe the last word. After the result settles, tap ••• → Swipe reports. Before AI compares non-AI predictions with the words sent to on-device AI. AI processing shows the raw reply, timing and which predictions Flourish kept or discarded. Result shows the final suggestions and your selection. Technical details includes the instructions and prompt when a request was made. Clear all removes the current keyboard’s reports. To export, review one report and confirm Insert report in a trusted field. Inserting discloses it to that app. Edit private details out before using Copy report or Share. The app writes to the local clipboard only on request with a ten-minute expiry. The keyboard never accesses the clipboard. Reports you export are unaffected by clearing or stopping diagnostics.
 
 ## Privacy and limitations
 
@@ -56,7 +57,7 @@ Touch a suggestion to highlight it. Hold for half a second as the bar fills, the
 
 ## Delete a word · Build 5
 
-Start on ⌫ and drag left until the key expands across the row and says **Release to delete word**. Lift to remove one word and any trailing spaces. Slide back before lifting to cancel. Tap to delete one character or undo the most recent provisional swipe. Keyboard settings → Swipe settings → Swipe left on ⌫ to delete a word is on by default. Restoring swipe defaults turns it back on.
+Start on ⌫ and drag left until the key expands across the row and says **Release to delete word**. Lift to remove one word and any trailing spaces. Slide back before lifting to cancel. By default, tapping ⌫ deletes one character, starting with the automatic space after a swipe. Enable **Tap ⌫ to undo a swipe** under Swipe settings to remove a fresh swipe in one tap. Keyboard settings → Swipe settings → Swipe left on ⌫ to delete a word is on by default. Restoring swipe defaults turns it back on.
 
 ## Can AI suggest a word missing from the list?
 

@@ -377,7 +377,7 @@ struct SwipeReport:Identifiable,Codable {
         if reports.count > 50 { reports.removeLast() }
         saveReports()
     }
-    enum Mode { case typing, reports, frequencies, settings, tuning, themes, model, add, practice, review }
+    enum Mode { case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review }
     var layoutChanged:(() -> Void)?
     @Published var mode = Mode.typing { didSet { if mode != oldValue { layoutChanged?() } } }
     @Published var choices = [String]()
@@ -413,6 +413,7 @@ struct SwipeReport:Identifiable,Codable {
         prefix.suffix(1200).split(whereSeparator:{$0.isWhitespace}).suffix(history.value(.context)).joined(separator:" ")
     }
     // The space inserted by a swipe is provisional until the user commits it.
+    var tapUndoesSwipe = false
     @Published var nextWordMode = KeyboardPreferences().predictAfterSwipe
     enum AIProgress:Equatable {
         case idle, waiting, info(String)
@@ -482,6 +483,7 @@ struct SwipeReport:Identifiable,Codable {
         }
         history.cycleEnabled = nil
         history.swipeDelete = nil
+        tapUndoesSwipe = false
         persist()
     }
     func toggleCycle() {
@@ -529,6 +531,7 @@ struct SwipeReport:Identifiable,Codable {
                 if readable && !storageWarning && history.counts.count + history.pairs.count < entries {
                     persist()
                 }
+                tapUndoesSwipe = preferences.tapUndoesSwipe
                 nextWordMode = preferences.predictAfterSwipe
                 numberRowEnabled = preferences.showDigits
             }
@@ -749,6 +752,7 @@ struct SwipeReport:Identifiable,Codable {
     // Never resize for an asynchronous model reply or a changing swipe path.
     var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsAIRow || emojiQuery != nil ? 1 : 0) }
     func boardHeight(wide:Bool) -> CGFloat {
+        if mode == .minimized { return 44 }
         guard mode == .typing else { return wide ? 222 : 300 }
         return CGFloat(typingRows) * (wide ? 37 : 44)
     }
@@ -1337,6 +1341,15 @@ struct SwipeReport:Identifiable,Codable {
         target = ""
         guess = ""
     }
+    func minimize() {
+        guard mode == .settings else { return }
+        mode = .minimized
+    }
+    func maximize() {
+        guard mode == .minimized else { return }
+        mode = .typing
+        refresh()
+    }
     func gear() {
         let show = mode == .typing
         close()
@@ -1502,7 +1515,7 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         guard mode == .typing, history.swipeDeleteEnabled, let d = document else { return }
-        if intact { erase(); return }
+        if intact { eraseBackward(undoSwipe:true); return }
         let n = d.selected ? 1 : Self.backwardWordLength(d.beforeCursor)
         guard n > 0 else { return }
         undoTrace = nil
@@ -1512,16 +1525,18 @@ struct SwipeReport:Identifiable,Codable {
         note = ""
         predict()
     }
-    func erase() {
+    func erase() { eraseBackward(undoSwipe:tapUndoesSwipe) }
+    private func eraseBackward(undoSwipe:Bool) {
         if let query = emojiQuery { emojiQuery = String(query.dropLast()); return }
         if mode == .add { if !spelling.isEmpty { spelling.removeLast() }; return }
         guard mode == .typing else { return }
         guard let d = document else { return }
         let remaining = !intact && tappedLetters > 0 && id == d.documentID && !d.selected &&
             before == d.beforeCursor && after == d.afterCursor ? tappedLetters - 1 : 0
-        let count = intact ? inserted.count : 1
-        if intact { updateReport { $0.selection = "Undone" } }
-        if intact, let wrong = swipeWord, let id, !history.paused, !dismissedWords.contains(wrong) {
+        let undo = undoSwipe && intact
+        let count = undo ? inserted.count : 1
+        if undo { updateReport { $0.selection = "Undone" } }
+        if undo, let wrong = swipeWord, let id, !history.paused, !dismissedWords.contains(wrong) {
             undoTrace = (trace,wrong,id,String(before.dropLast(inserted.count)),after)
         } else if predictionPrefix?.isEmpty != false { undoTrace = nil }
         spaceAnchor = nil

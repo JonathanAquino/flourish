@@ -106,7 +106,7 @@ import Foundation
         k.close()
         d.beforeCursor = "very "
         k.swipe(path)
-        k.erase()
+        k.eraseWord()
         try await Task.sleep(for:.milliseconds(120))
         precondition(d.beforeCursor == "very " && contexts.last == "very")
         k.close()
@@ -278,6 +278,44 @@ import Foundation
         k.close()
         print("AI row feedback for waiting, errors, no words, duplicates, no matches and cancellation passed")
     }
+    @MainActor static func testCompactAndDelete(_ engine:Recognizer,_ file:URL) throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        d.beforeCursor = "very "
+        let path = Recognizer.path("good")
+        k.swipe(path)
+        k.releaseDelete(.zero,moved:false)
+        precondition(d.beforeCursor == "very good")
+        k.erase()
+        precondition(d.beforeCursor == "very goo")
+        let original = k.topItems
+        k.gear()
+        k.minimize()
+        k.refresh()
+        precondition(k.mode == .minimized && k.boardHeight(wide:false) == 44 && k.boardHeight(wide:true) == 44)
+        k.maximize()
+        precondition(k.mode == .typing && k.topItems == original && d.beforeCursor == "very goo")
+        k.gear()
+        k.minimize()
+        k.close()
+        precondition(k.mode == .typing && k.boardHeight(wide:false) == 308)
+        var prefs = KeyboardPreferences()
+        precondition(!prefs.tapUndoesSwipe)
+        prefs.tapUndoesSwipe = true
+        let saved = try PropertyListDecoder().decode(KeyboardPreferences.self,from:PropertyListEncoder().encode(prefs))
+        k.tapUndoesSwipe = saved.tapUndoesSwipe
+        d.beforeCursor = "very "
+        k.swipe(path)
+        k.releaseDelete(.zero,moved:false)
+        precondition(d.beforeCursor == "very ")
+        prefs.resetSwipes()
+        precondition(!prefs.tapUndoesSwipe)
+        k.resetSwipeSettings()
+        k.swipe(path)
+        k.releaseDelete(CGSize(width:-70,height:0),moved:true)
+        precondition(d.beforeCursor == "very " && !k.tapUndoesSwipe)
+        print("Compact bar, restore, default character delete, opt-in tap undo and swipe delete passed")
+    }
     @MainActor static func testStarters(_ engine:Recognizer,_ file:URL) throws {
         let d = Mock()
         let store = LocalStore(file:file)
@@ -419,7 +457,7 @@ import Foundation
         precondition(!k.showsNumberRow && k.showsAIRow && k.boardHeight(wide:true) == 222)
         k.numberRowEnabled = true
         precondition(k.showsNumberRow && k.showsAIRow)
-        k.erase()
+        k.eraseWord()
         k.tapRunner = { _,_,_,_ in ("co, coffee, coexample, comore, colast","") }
         k.type("c")
         k.type("o")
@@ -448,7 +486,7 @@ import Foundation
         let expected = k.suggestion(bottom[0],live:true)
         k.swipe(path)
         precondition(k.heldChoice == bottom[0] && k.alternatives == bottom && d.beforeCursor == "very "+expected+" ")
-        k.erase()
+        k.eraseWord()
         precondition(d.beforeCursor == "very " && k.showsNumberRow)
         k.close()
         precondition(k.history.pickTotals == History.Picks(local:0,ai:1))
@@ -727,7 +765,7 @@ import Foundation
             case "suggestion":
                 k.choose("ellipses")
             case "undo":
-                k.erase()
+                k.eraseWord()
                 for letter in "ellipses?" { k.type(String(letter)) }
             case "deleteSpace", "acceptSpace":
                 if method == "acceptSpace" { k.type(" ") } else { k.choose("ellipse") }
@@ -1359,6 +1397,7 @@ import Foundation
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
         try await testLongContext(engine,folder.appendingPathComponent("long-context"))
         try await testAIProgress(engine,folder.appendingPathComponent("progress"))
+        try testCompactAndDelete(engine,folder.appendingPathComponent("compact"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
@@ -1420,7 +1459,7 @@ import Foundation
         for letter in "hello" { mixed.type(String(letter)) }
         mixed.swipe(Recognizer.path("world"))
         precondition(field.beforeCursor == "hello world ")
-        mixed.erase()
+        mixed.eraseWord()
         precondition(field.beforeCursor == "hello")
         mixed.swipe(Recognizer.path("good"))
         mixed.choose("god")
@@ -1429,13 +1468,13 @@ import Foundation
         precondition(field.beforeCursor == "hello god!")
         mixed.swipe(Recognizer.path("hello"))
         precondition(field.beforeCursor == "hello god! Hello ")
-        mixed.erase()
+        mixed.eraseWord()
         for prefix in ["hello ","hello  ","hello\n","(","hello-","we'","@"] {
             mixed.close()
             field.beforeCursor = prefix
             mixed.swipe(Recognizer.path("world"))
             precondition(field.beforeCursor.lowercased() == prefix+"world ")
-            mixed.erase()
+            mixed.eraseWord()
             precondition(field.beforeCursor == prefix)
         }
         field.beforeCursor = "mail"
@@ -1451,7 +1490,7 @@ import Foundation
         logged.modelRunner = { _,_,_,_,_ in ("god, good, god, x, 45","") }
         field.beforeCursor = "test very "
         logged.swipe(path)
-        logged.erase()
+        logged.eraseWord()
         precondition(logged.reports.isEmpty && !logged.recording)
         let reportSession = UUID()
         let archiveStore = LocalStore(file:folder.appendingPathComponent("report-test"))
@@ -1492,14 +1531,14 @@ import Foundation
         try await Task.sleep(for:.milliseconds(820))
         logged.swipe(path)
         precondition(logged.reports.first?.selection.hasPrefix("Held") == true && logged.reports[0].raw.hasPrefix("god"))
-        logged.erase()
+        logged.eraseWord()
         precondition(logged.reports[0].selection == "Undone")
         logged.swipe(path)
         try await Task.sleep(for:.milliseconds(100))
         precondition(logged.reports[0].raw.hasPrefix("god") && logged.reports[0].status == "AI matched")
         logged.touchBegan()
         precondition(logged.reports[0].status == "AI matched" && logged.modelPick == nil)
-        logged.erase()
+        logged.eraseWord()
         logged.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(400))
             return ("coffee","")
@@ -1507,20 +1546,20 @@ import Foundation
         logged.swipe(path)
         try await Task.sleep(for:.milliseconds(180))
         precondition(logged.reports[0].status == "Waiting")
-        logged.erase()
+        logged.eraseWord()
         logged.swipe(path)
         logged.touchBegan()
         precondition(logged.reports[0].status.contains("Cancelled"))
-        logged.erase()
+        logged.eraseWord()
         logged.setStrategy(.list)
         logged.swipe(path)
         precondition(logged.reports[0].swipePath == Recognizer.route(path) && !logged.reports[0].prompt.contains("swipe path:") && logged.reports[0].condensedPath == Recognizer.condensedRoute(path))
-        logged.erase()
+        logged.eraseWord()
         logged.toggleModel()
         for n in 0...51 {
             field.beforeCursor = "test \(n) "
             logged.swipe(path)
-            logged.erase()
+            logged.eraseWord()
         }
         precondition(logged.reports[0].condensedPath == Recognizer.condensedRoute(path) && logged.reports[0].prompt.isEmpty)
         precondition(logged.reports.count == 50 && logged.reports.last?.context == "test 2")
@@ -1604,7 +1643,7 @@ import Foundation
         try await Task.sleep(for:.milliseconds(100))
         precondition(s.liveGuesses.first == "hello" && s.choices == committed && s.history.counts.isEmpty)
         s.endPreview()
-        s.erase()
+        s.eraseWord()
         precondition(d.beforeCursor.isEmpty)
         let localOrder = ["proceeded","processed","private","primate","processes","prelate","prized","porridge","pfizer","protege"]
         let shortReply = ["porridge","primate","protege"]
@@ -1764,14 +1803,14 @@ import Foundation
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(60))
         precondition(calls.count == 1 && ai.modelPick == "gore" && mock.beforeCursor.hasSuffix("good ") && ai.choices.prefix(2) == ["good","god"])
-        ai.erase()
+        ai.eraseWord()
         ai.toggleCycle()
         ai.previewSwipe(path)
         try await Task.sleep(for:.milliseconds(300))
         precondition(ai.scanUsesModel && ai.scanIndex == nil && ai.liveGuesses.first == "good" && ai.liveGuesses[6] == "gore")
         ai.swipe(path)
         precondition(mock.beforeCursor.hasSuffix("good "))
-        ai.erase()
+        ai.eraseWord()
         ai.adjust(.words,by:-99)
         ai.adjust(.context,by:-99)
         ai.adjust(.swipeCandidates,by:99)
@@ -1780,7 +1819,7 @@ import Foundation
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(70))
         precondition(calls.last?.0 == "" && calls.last?.1.count == 100 && calls.last?.2 == 2)
-        ai.erase()
+        ai.eraseWord()
         ai.adjust(.words,by:99)
         ai.adjust(.context,by:99)
         ai.setStrategy(.list)
@@ -1795,7 +1834,7 @@ import Foundation
         precondition(calls.last?.2 == 10 && calls.last?.1.count == 1 && calls.last?.1.first?.score == 100 && calls.last?.1.first?.word == "coffee")
         ai.resetSwipeSettings()
         precondition(ai.history.swipeStrategy == .path && ai.history.value(.swipeCandidates) == 100 && ai.history.value(.context) == 12)
-        ai.erase()
+        ai.eraseWord()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(2150))
             return ("god,good,gore","")
@@ -1806,7 +1845,7 @@ import Foundation
         try await Task.sleep(for:.milliseconds(2450))
         precondition(ai.modelPick == "gore" && mock.beforeCursor == originalText && ai.localItems.prefix(ai.history.slots) == originalLocal)
         print("Accepted delayed AI correction after two seconds without moving visible local words or changing text")
-        ai.erase()
+        ai.eraseWord()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(500))
             return ("god,good,gore","")
@@ -1818,7 +1857,7 @@ import Foundation
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(450))
         precondition(mock.beforeCursor.hasSuffix("good ") && ai.modelPick == "gore" && ai.heldChoice == "good")
-        ai.erase()
+        ai.eraseWord()
         ai.swipe(path)
         ai.choose("good")
         try await Task.sleep(for:.milliseconds(550))
@@ -1851,7 +1890,7 @@ import Foundation
         precondition(ai.liveModelPick == nil && !ai.swipeLocked && ai.choices.first == "good" && ai.heldChoice == "god" && ai.barItems[1].candidate == "god")
         precondition(ai.aiItems.first?.candidate == "gore")
         print("The AI row stays in place through cycling and selecting another word")
-        ai.erase()
+        ai.eraseWord()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(400))
             return ("unrelated","")
@@ -1887,7 +1926,7 @@ import Foundation
         s.applyModelPick(order[0],elapsed:100)
         precondition(d.beforeCursor == labels[2]+" " && s.heldChoice == order[2])
         precondition(Array(s.choices.prefix(6)) == order && s.barItems.prefix(6).map(\.label) == labels)
-        s.erase()
+        s.eraseWord()
         precondition(s.heldChoice == nil && d.beforeCursor.isEmpty)
         print("Held slot three stays selected and in place through refresh and late AI until undo")
         s.previewSwipe(partial)
@@ -1946,7 +1985,7 @@ import Foundation
         print("Preview updates, cancellation, untouched document and release races passed")
         s.swipe(path)
         precondition(d.beforeCursor=="Good ")
-        s.erase()
+        s.eraseWord()
         precondition(d.beforeCursor.isEmpty && s.history.counts.isEmpty)
         s.swipe(path)
         s.choose("god")
@@ -2010,7 +2049,7 @@ import Foundation
         fresh.close()
         d.beforeCursor = ""
         fresh.swipe(path)
-        fresh.erase()
+        fresh.eraseWord()
         for c in "god " { fresh.type(String(c)) }
         precondition(fresh.history.shapes["god"] != nil && fresh.history.rejections["good"] != nil)
         fresh.toggleModel()

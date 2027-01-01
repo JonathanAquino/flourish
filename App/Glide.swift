@@ -129,12 +129,6 @@ struct Setup: View {
                         if !result.isEmpty { Text(result).font(.callout.bold()) }
                     }.padding(20).background(Color.teal.opacity(0.12),in:RoundedRectangle(cornerRadius:24))
                     NavigationLink {
-                        ReportEditor()
-                    } label: {
-                        Label("Review and share swipe reports",systemImage:"doc.text.magnifyingglass")
-                            .font(.headline)
-                    }
-                    NavigationLink {
                         DebugPlayground()
                     } label: {
                         Label("Debug",systemImage:"ladybug").font(.headline)
@@ -148,7 +142,7 @@ struct Setup: View {
                     }.font(.headline)
                     Divider()
                     Label("Make it yours",systemImage:"hand.draw").font(.headline)
-                    Text("Watch the guesses as you swipe. Pause without lifting to cycle through suggestions. Swipe lock delay controls how long you can keep drawing once the countdown begins. AI may still update the list once. Lift on your choice. Delete immediately to undo the swipe.")
+                    Text("Watch the guesses as you swipe. Pause without lifting to cycle through suggestions. Swipe lock delay controls how long you can keep drawing once the countdown begins. AI may still update the list once. Lift on your choice. Swipe left on ⌫ to undo the swipe. A tap removes one character by default.")
                     Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots, Flourish suggests up to six words from its dictionary and your typing history. Apple’s on-device AI can suggest up to six more. The countdown cycles through both rows. A sparkle on the left marks the AI row. The moving outline shows which word you’ll insert when you lift.")
                     Text("Swipe left from ⌫ to delete one word. Turn this off in Swipe settings. Tap letters for completions or space for next-word suggestions. Flourish’s own guesses appear first. AI alternatives appear as soon as they’re ready. Tap a suggestion to insert it. Touch the period and slide one key left for a comma or right for a question mark by default. Edit the symbols under Punctuation popup. Release outside the picker to cancel.")
                     Label("Apple AI",systemImage:"sparkles").font(.headline)
@@ -416,6 +410,7 @@ private struct SettingsView: View {
     private var swipes:some View {
         Section("Swipe settings") {
             option(.delete,$prefs.delete,"Swipe left on ⌫ to delete a word")
+            option(.tapUndo,$prefs.tapUndoesSwipe)
             option(.cycle,$prefs.cycle)
             DisclosureGroup("Timing and movement") {
                 ForEach(SwipeSetting.timing) { number($0) }
@@ -728,6 +723,11 @@ private struct DebugPanel:View {
                             }
                         }
                     }.buttonStyle(.bordered)
+                    NavigationLink {
+                        ReportEditor()
+                    } label: {
+                        Label("Swipe report editor",systemImage:"doc.text.magnifyingglass")
+                    }
                     Text("The learning tests enter a word, then type its prefix in a new sentence. Clear keeps test learning. Reset starts over.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16).padding(.vertical,10)

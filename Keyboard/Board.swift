@@ -231,6 +231,7 @@ struct Board: View {
                     .accessibilityLabel("Recording swipe diagnostics")
             }
             switch controller.mode {
+            case .minimized: EmptyView()
             case .frequencies:
                 Text("Word lists").bold().frame(maxWidth:.infinity)
                 question(.frequencies)
@@ -239,7 +240,7 @@ struct Board: View {
             case .themes: Text("Themes").frame(maxWidth:.infinity)
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
             case .settings:
-                Text("Flourish Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
+                Label("Flourish Build \(Bundle.main.flourishBuild)",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill").lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
@@ -312,6 +313,7 @@ struct Board: View {
     private var settings: some View {
         ScrollView {
             VStack(spacing:4) {
+                keyboardSizeButton(minimized:false).frame(height:44)
                 HStack(spacing:0) {
                     key("Word lists",false) { confirm = false; controller.mode = .frequencies }
                     question(.frequencies)
@@ -571,7 +573,33 @@ struct Board: View {
                 .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
     }
+    private func keyboardSizeButton(minimized:Bool) -> some View {
+        Button {
+            confirm = false
+            if minimized { controller.maximize() } else { controller.minimize() }
+        } label: {
+            Label(minimized ? "Maximize keyboard" : "Minimize keyboard",
+                  systemImage:minimized ? "point.topleft.down.to.point.bottomright.curvepath.fill" : "chevron.down")
+                .font(.system(size:15,weight:.semibold,design:.rounded))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(accents,in:RoundedRectangle(cornerRadius:9))
+                .padding(2).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
     var body: some View {
+        if controller.mode == .minimized {
+            HStack(spacing:0) {
+                keyboardSizeButton(minimized:true)
+                if controller.needsGlobe {
+                    Button { controller.nextKeyboard() } label: {
+                        Image(systemName:"globe").frame(width:48,height:44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
+                }
+            }.foregroundStyle(ink).background(controller.palette.base)
+        } else { expandedBoard }
+    }
+    private var expandedBoard:some View {
         GeometryReader { g in
             let typing = controller.mode == .typing
             let bar = typing ? g.size.height/CGFloat(controller.typingRows) : min(40,g.size.height*0.16)
