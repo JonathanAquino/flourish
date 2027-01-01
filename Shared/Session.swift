@@ -411,7 +411,11 @@ struct SwipeReport:Identifiable,Codable {
         #if os(iOS)
         do {
             if let preferences = try KeyboardPreferences.load(from:KeyboardPreferences.file()) {
+                let entries = history.counts.count + history.pairs.count
                 history.use(preferences)
+                if readable && !storageWarning && history.counts.count + history.pairs.count < entries {
+                    persist()
+                }
                 nextWordMode = preferences.nextWordMode ?? true
                 preferenceStatus = "App settings · " + palette.name
             } else { preferenceStatus = "Using existing settings · " + palette.name }

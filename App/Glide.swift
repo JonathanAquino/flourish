@@ -239,6 +239,45 @@ private struct SettingsView: View {
             info(.setting(setting))
         }
     }
+    @State private var reduction:(limit:LearningLimit,value:Int)?
+    private func setLimit(_ limit:LearningLimit,_ value:Int) {
+        var limits = prefs.learningLimits ?? [:]
+        limits[limit.rawValue] = value
+        prefs.learningLimits = limits
+    }
+    private func limitPicker(_ limit:LearningLimit) -> some View {
+        let guide = limit.guide
+        let current = limit.value(in:prefs.learningLimits)
+        let selection = Binding<Int>(get:{ limit.value(in:prefs.learningLimits) },set:{ value in
+            if value < current { reduction = (limit,value) }
+            else { setLimit(limit,value) }
+        })
+        return HStack(spacing:4) {
+            Picker(guide.title,selection:selection) {
+                ForEach(limit.options,id:\.self) { value in
+                    Text(value.formatted() + (value == limit.initial ? " (default)" : "")).tag(value)
+                }
+            }.pickerStyle(.menu)
+            info(guide)
+        }
+    }
+    private var learning:some View {
+        Section {
+            option(.learning,$prefs.paused)
+            ForEach(LearningLimit.allCases,id:\.self) { limitPicker($0) }
+        } header: {
+            Text("Learning limits")
+        } footer: {
+            Text("These limits count distinct entries. When a list fills up, new entries replace less frequent ones.")
+        }
+        .alert("Lower the learning limit?",isPresented:Binding(get:{ reduction != nil },set:{ if !$0 { reduction = nil } }),presenting:reduction) { change in
+            Button("Lower limit",role:.destructive) { setLimit(change.limit,change.value) }
+            Button("Cancel",role:.cancel) {}
+        } message: { change in
+            Text("The next time the keyboard opens, it will keep up to \(change.value.formatted()) \(change.limit.guide.title.lowercased()). Excess entries and their counts will be permanently removed, starting with the least frequent. Increasing the limit later won’t restore them.")
+        }
+    }
+
     private var typing:some View {
         Section {
             option(.live,$prefs.live)
@@ -247,12 +286,11 @@ private struct SettingsView: View {
             }
             number(.words)
             option(.steady,$prefs.steady,"Higher tap tolerance")
-            option(.learning,$prefs.paused)
         } header: {
             Text("Typing")
         } footer: {
             if saved == nil {
-                Text("Tap Apply to keyboard to start using these settings. Your learned words stay intact. Theme, comma key, punctuation, swipe strategy and diagnostics save immediately.")
+                Text("Tap Apply to keyboard to start using these settings. Theme, comma key, punctuation, swipe strategy and diagnostics save immediately.")
             } else {
                 Text("Changes save automatically. Reopen the keyboard to use them.")
             }
@@ -339,6 +377,7 @@ private struct SettingsView: View {
         Form {
             if loaded {
                 typing
+                learning
                 appearance
                 swipes
                 diagnostics

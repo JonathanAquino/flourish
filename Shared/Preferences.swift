@@ -74,6 +74,30 @@ enum SwipeSetting:String, CaseIterable, Identifiable {
     }
 }
 
+enum LearningLimit:String,CaseIterable {
+    case words, pairs
+
+    var options:[Int] {
+        switch self {
+        case .words: return [1_000, 2_500, 5_000, 10_000, 15_000, 20_000, 25_000]
+        case .pairs: return [2_500, 5_000, 10_000, 15_000, 25_000, 35_000, 50_000]
+        }
+    }
+    var initial:Int { self == .words ? 10_000 : 25_000 }
+    var guide:Guide {
+        switch self {
+        case .words:
+            return Guide("Learned words","How many distinct words Flourish remembers in Word frequencies. The default is 10,000. More room can help with names and uncommon words, at the cost of more memory and longer saves.\n\nWhen space runs out, a new word replaces a less frequent one. Removing a count also clears its Local and AI picks. Your manually saved spellings and the built-in dictionary stay available. Word pairs have their own limit.")
+        case .pairs:
+            return Guide("Word pairs","How many distinct two-word combinations Flourish remembers. The default is 25,000. For example, using “good morning” often helps Flourish suggest “morning” after “good”. Larger lists take more memory and can slow saving.\n\nWhen space runs out, a new pair replaces a less frequent one. Lowering this limit affects pair counts only. Individual word counts stay intact.")
+        }
+    }
+    func value(in limits:[String:Int]?) -> Int {
+        guard let n = limits?[rawValue], options.contains(n) else { return initial }
+        return n
+    }
+}
+
 // Only preferences cross the app boundary. No keyboard history is encoded here.
 struct KeyboardPreferences: Codable, Equatable {
     // A theme chosen before first setup must not reset older keyboard toggles.
@@ -91,6 +115,7 @@ struct KeyboardPreferences: Codable, Equatable {
     var paused = false
     var live = true
     var nextWordMode:Bool?
+    var learningLimits:[String:Int]?
     var steady = false
     var delete = true
     var cycle = true
@@ -164,7 +189,7 @@ struct Guide {
     let detail:String
     init(_ title:String,_ detail:String) { self.title = title; self.detail = detail }
     static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe or six for $.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to eight symbols. Restore defaults affects only this key.")
-    static let frequencies = Guide("Word frequencies","Picks compares taps on suggestions and words chosen during the countdown. Local and AI percentages cover all saved picks, including times when only local words were available. Search filters the word list. Each word shows both counts. Quick swipes, exact spelling and immediate swipe undo are excluded. Counts start with this update and pause with learning. Forget removes a word’s picks.\n\nWords and Pairs show your most frequent entries first. Recent shows the last 10 words learned automatically or added manually, newest first. Using a word again updates its count without moving it. Tracking starts with this update. Custom includes words you added and learned words outside the built-in dictionary. A new spelling starts at zero if unused. In Words, Recent or Custom, swipe left on a row to reveal Delete. Tap Delete to forget and hide the word, or swipe right to cancel. Hidden lists the excluded words. Unhide removes the exclusion without recovering deleted data. The tab totals count distinct entries. Each bar compares a count with the highest count in the current list. Tap the magnifying glass and type part of a word or phrase, then tap Show to see the matches. Search stays inside this screen.\n\nFlourish counts accepted swipes and completed words. A pair is counted when the preceding word is already in your learned words. Word and pair counts stop at 100, shown as 100+. Picks keep counting. Flourish keeps up to 10,000 words and 25,000 pairs. Less frequent entries may drop out. Forgetting a word also removes pairs containing it. These counts stay in the keyboard’s private storage and work with swipe diagnostics off.")
+    static let frequencies = Guide("Word frequencies","Picks compares taps on suggestions and words chosen during the countdown. Local and AI percentages cover all saved picks, including times when only local words were available. Search filters the word list. Each word shows both counts. Quick swipes, exact spelling and immediate swipe undo are excluded. Counts start with this update and pause with learning. Forget removes a word’s picks.\n\nWords and Pairs show your most frequent entries first. Recent shows the last 10 words learned automatically or added manually, newest first. Using a word again updates its count without moving it. Tracking starts with this update. Custom includes words you added and learned words outside the built-in dictionary. A new spelling starts at zero if unused. In Words, Recent or Custom, swipe left on a row to reveal Delete. Tap Delete to forget and hide the word, or swipe right to cancel. Hidden lists the excluded words. Unhide removes the exclusion without recovering deleted data. The tab totals count distinct entries. Each bar compares a count with the highest count in the current list. Tap the magnifying glass and type part of a word or phrase, then tap Show to see the matches. Search stays inside this screen.\n\nFlourish counts accepted swipes and completed words. A pair is counted when the preceding word is already in your learned words. Word and pair counts stop at 100, shown as 100+. Picks keep counting. The defaults are 10,000 words and 25,000 pairs. Change them under Keyboard settings → Learning limits. Less frequent entries may drop out. Forgetting a word also removes pairs containing it. These counts stay in the keyboard’s private storage and work with swipe diagnostics off.")
     static let learning = Guide("Pause learning","Flourish remembers accepted swipes, chosen corrections, word pairs and examples of your movements. It also saves words of 2–24 English letters typed in full and finished with a space, punctuation, a swipe or the exact spelling button. These words can include private names and typos. Long-press a suggestion and tap Forget to remove its saved spelling, usage, word pairs and swipe examples. Flourish keeps the lowercase word in Hidden to block dictionary and AI suggestions. Typing it in full again with learning on or using Add a word brings it back. These stay in Flourish’s private keyboard storage across apps. To correct a swipe, tap the right suggestion or immediately delete it, type the correct word and press space.\n\nPause stops automatic learning, practice and automatic AI requests. Saved preferences and vocabulary still influence suggestions. Explicitly adding a word still saves it. Resume to start learning again.")
     static let shortcut = Guide("Comma key","Replace the key just to the left of the space bar with one character. Type or paste a letter, number, symbol or emoji and tap Use. Reopen the keyboard to see the new key on the letter and symbol layouts. Tap Reset to restore the comma.\n\nThe period popup has its own settings. It still includes a comma by default.")
     static let steady = Guide("Tap tolerance","Standard treats movement beyond about 62% of a key’s width as a swipe. Higher raises that threshold to 86%. Use Higher if your finger often drifts while tapping.\n\nIf short swipes start coming out as single letters, try Standard. Movement tolerance in Swipe settings separately controls drift once you pause during a swipe.")

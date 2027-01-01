@@ -284,6 +284,40 @@ import Foundation
         full.record("coffee",after:"milk")
         precondition(full.counts.count == 10000 && full.pairs.count == 25000)
         precondition(full.counts["coffee"] == 1 && full.pairs["milk coffee"] == 1)
+        var custom = full
+        let settingsFile = file.appendingPathExtension("settings")
+        precondition(custom.wordLimit == 10_000 && custom.pairLimit == 25_000)
+        var settings = KeyboardPreferences()
+        settings.learningLimits = ["words":25_000,"pairs":50_000]
+        settings.resetSwipes()
+        try settings.save(to:settingsFile)
+        custom.use(try KeyboardPreferences.load(from:settingsFile)!)
+        custom.record("latte",after:"milk")
+        precondition(custom.counts.count == 10_001 && custom.pairs.count == 25_001)
+        custom.recordPick("latte",ai:true)
+        custom.counts["milk"] = 99
+        custom.pairs["milk tea"] = 99
+        custom.recordPick("milk",ai:false)
+        precondition(custom.add("Zelvio"))
+        settings.learningLimits = ["words":1_000,"pairs":50_000]
+        custom.use(settings)
+        precondition(custom.counts.count == 1000 && custom.pairs.count == 25_001)
+        precondition(custom.counts["milk"] == 99 && custom.pickTotals == History.Picks(local:1,ai:0))
+        precondition(custom.names["zelvio"] == "Zelvio" && custom.recentAdditions?.contains("latte") == false)
+        settings.learningLimits = ["words":1_000,"pairs":2_500]
+        custom.use(settings)
+        precondition(custom.pairs.count == 2500 && custom.pairs["milk tea"] == 99)
+        custom.use(KeyboardPreferences(themeOnly:true,theme:2))
+        custom.record("mocha",after:"milk")
+        precondition(custom.counts.count == 1000 && custom.pairs.count == 2500)
+        precondition(custom.counts["mocha"] == 1 && custom.pairs["milk mocha"] == 1)
+        try store.save(custom)
+        custom = try store.load()
+        precondition(custom.wordLimit == 1000 && custom.pairLimit == 2500)
+        settings.learningLimits = ["words":-1,"pairs":Int.max]
+        custom.use(settings)
+        precondition(custom.wordLimit == 10000 && custom.pairLimit == 25000)
+        print("Learning limits, persistence, independent trimming, manual spellings and legacy defaults passed")
         store.saveLater(full) { _ in }
         full.forget("coffee")
         try store.save(full)

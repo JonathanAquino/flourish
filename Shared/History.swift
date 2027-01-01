@@ -6,8 +6,9 @@ extension String {
 }
 
 struct History: Codable {
-    static let wordLimit = 10_000
-    static let pairLimit = 25_000
+    private(set) var learningLimits:[String:Int]?
+    var wordLimit:Int { LearningLimit.words.value(in:learningLimits) }
+    var pairLimit:Int { LearningLimit.pairs.value(in:learningLimits) }
     var counts = [String:Int]()
     var pairs = [String:Int]()
     // Optional so older learning files open with no inferred source history.
@@ -114,7 +115,7 @@ struct History: Codable {
     mutating func record(_ word:String,after previous:String) {
         guard !paused, !isHidden(word) else { return }
         // Always admit the newest entry, even when every stored count is higher.
-        if counts[word] == nil, counts.count >= Self.wordLimit,
+        if counts[word] == nil, counts.count >= wordLimit,
            let victim = counts.lazy.filter({ $0.key != previous }).min(by:{$0.value<$1.value})?.key {
             counts.removeValue(forKey:victim)
             picks?[victim] = nil
@@ -124,7 +125,7 @@ struct History: Codable {
         counts[word] = min(100,(counts[word] ?? 0)+1)
         if counts[previous] != nil {
             let key = previous+" "+word
-            if pairs[key] == nil, pairs.count >= Self.pairLimit,
+            if pairs[key] == nil, pairs.count >= pairLimit,
                let victim = pairs.min(by:{$0.value<$1.value})?.key { pairs.removeValue(forKey:victim) }
             pairs[key] = min(100,(pairs[key] ?? 0)+1)
         }
@@ -191,6 +192,14 @@ extension History {
 }
 
 extension History {
+    // Sort only for a bulk reduction. Break ties consistently across reloads.
+    private static func mostFrequent(_ entries:[String:Int],limit:Int) -> [String:Int] {
+        let ranked = entries.sorted {
+            $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
+        }
+        return Dictionary(uniqueKeysWithValues:ranked.prefix(limit).map { ($0.key,$0.value) })
+    }
+
     mutating func use(_ prefs:KeyboardPreferences) {
         if let shortcut = prefs.shortcut { self.shortcut = KeyboardPreferences.keyLabel(shortcut) }
         if let marks = prefs.punctuation { punctuation = PunctuationPicker(marks).text }
@@ -198,6 +207,15 @@ extension History {
         guard prefs.punctuationOnly != true else { return }
         themeID = prefs.theme
         guard prefs.themeOnly != true else { return }
+        learningLimits = prefs.learningLimits
+        if counts.count > wordLimit {
+            counts = Self.mostFrequent(counts,limit:wordLimit)
+            picks = picks?.filter { counts[$0.key] != nil }
+            recentAdditions = recentAdditions?.filter { counts[$0] != nil || names[$0] != nil }
+        }
+        if pairs.count > pairLimit {
+            pairs = Self.mostFrequent(pairs,limit:pairLimit)
+        }
         paused = prefs.paused
         useModel = prefs.live
         steadier = prefs.steady
