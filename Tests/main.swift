@@ -209,6 +209,37 @@ import Foundation
         print("Numeric input suppresses local and AI suggestions until the next word")
     }
 
+    @MainActor static func testStarters(_ engine:Recognizer,_ file:URL) throws {
+        let d = Mock()
+        let store = LocalStore(file:file)
+        var h = History()
+        precondition(Recognizer.rankedStarters(h) == Recognizer.starters && Set(Recognizer.starters).count == 20)
+        h.record("why",after:"")
+        h.record("how",after:"")
+        h.record("why",after:"")
+        try store.save(h)
+        let k = KeyboardSession(document:d,store:store,model:engine)
+        k.refresh()
+        precondition(k.showingStarters && k.topItems.prefix(3).map(\.label) == ["Why","How","The"])
+        for n in 2...10 {
+            k.adjust(.words,by:n-k.history.slots)
+            let visible = Array(k.topItems.prefix(n)) + k.secondItems
+            precondition(visible.count == 2*n && visible == Array(k.localItems.prefix(2*n)))
+            precondition(k.aiItems.isEmpty && Set(k.topItems+k.secondItems).count == 20)
+        }
+        k.toggleModel()
+        precondition(k.topItems.count == 20 && k.secondItems.isEmpty)
+        k.toggleModel()
+        let removed = k.secondItems.last!
+        k.requestForget(removed)
+        k.confirmForget()
+        precondition(!k.barItems.contains(removed) && k.secondItems.count == 9)
+        let item = k.secondItems[0]
+        k.selectBarItem(item)
+        precondition(d.beforeCursor == item.label+" " && !k.showingStarters && k.history.counts[item.candidate!] == 1)
+        k.close()
+        print("Personal starters, 2–10 slots, both rows, no AI attribution, hiding and selection passed")
+    }
     @MainActor static func testEmoji(_ engine:Recognizer,_ file:URL) {
         let d = Mock()
         d.beforeCursor = "keep "
@@ -1175,6 +1206,7 @@ import Foundation
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
+        try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()

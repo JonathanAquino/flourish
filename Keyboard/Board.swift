@@ -167,11 +167,13 @@ struct Board: View {
     }
     private var aiRow:some View {
         let live = !controller.liveGuesses.isEmpty
-        let items = live ? [] : controller.aiItems
+        let items = live ? [] : controller.secondItems
         let empty = controller.pendingForget != nil || (live ? controller.liveAlternatives.isEmpty : items.isEmpty)
         return HStack(spacing:0) {
-            Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
-                .frame(width:28).opacity(empty ? 0.35 : 1).accessibilityLabel("AI suggestions")
+            if live || !controller.showingStarters {
+                Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
+                    .frame(width:28).opacity(empty ? 0.35 : 1).accessibilityLabel("AI suggestions")
+            }
             if empty {
                 Spacer(minLength:0)
             } else if live {
@@ -229,7 +231,7 @@ struct Board: View {
                     Image(systemName:controller.history.paused ? "pause.circle" : "lock.fill")
                         .frame(width:54).accessibilityLabel(controller.history.paused ? "Learning paused" : "Offline")
                 } else {
-                    strip(controller.localItems)
+                    strip(controller.topItems)
                 }
             }
         }.lineLimit(1).minimumScaleFactor(0.6)
@@ -626,7 +628,7 @@ struct Board: View {
         suggestionRows(words) { index,item in
                 let held = controller.heldChoice
                 let canHighlight = !item.isAI || !controller.nextWordMode
-                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && page == 0 && index == 0
+                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && page == 0 && index == 0 && (!controller.showingStarters || item == controller.localItems.first)
                 SuggestionLabel(word:item.label)
                         .font(.system(size:held != nil && selected ? 17 : 15,
                                       weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))

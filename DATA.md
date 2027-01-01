@@ -18,3 +18,30 @@ The same CC0 input produces casing.txt, separate from the unchanged word and pai
 ## Offline emoji search
 
 Run `python3 Tools/emoji.py DIRECTORY` with [emoji-test.txt](https://unicode.org/Public/emoji/16.0/emoji-test.txt), CLDR 46 English [annotations](https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotations/en.xml) and [derived annotations](https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotationsDerived/en.xml) saved as annotations.xml and annotationsDerived.xml, and [license.txt](https://www.unicode.org/license.txt). The bundled emoji.txt contains the Unicode license, fully qualified emoji sequences, normalized English names and keywords. The keyboard uses the system font.
+
+## Empty-field suggestions
+
+Count the first English word in each of the 41,516 Tatoeba rows above. Lowercase, normalize curly apostrophes and keep contractions intact. Skip the repeated example name Tom and its possessive (2,853 and 463 occurrences). This is a corpus estimate. The keyboard sorts these starters by your saved overall word counts, breaking ties in this order.
+
+| Starter | Sentences |
+|---|---:|
+| The | 4,561 |
+| I | 3,015 |
+| He | 1,143 |
+| They | 851 |
+| I'm | 743 |
+| She | 710 |
+| You | 669 |
+| We | 658 |
+| In | 642 |
+| A | 636 |
+| It's | 634 |
+| What | 606 |
+| It | 546 |
+| Do | 542 |
+| Is | 482 |
+| This | 473 |
+| If | 445 |
+| How | 410 |
+| There | 375 |
+| Why | 371 |

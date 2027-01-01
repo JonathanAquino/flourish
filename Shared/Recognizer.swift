@@ -15,6 +15,13 @@ struct SwipeMatch:Equatable,Sendable {
 }
 
 struct Recognizer {
+    // Tatoeba English first words, in frequency order. See DATA.md.
+    static let starters = ["the", "i", "he", "they", "i'm", "she", "you", "we", "in", "a", "it's", "what", "it", "do", "is", "this", "if", "how", "there", "why"]
+    static func rankedStarters(_ history:History) -> [String] {
+        starters.filter { !history.isHidden($0) }.sorted {
+            history.counts[$0,default:0] > history.counts[$1,default:0]
+        }
+    }
     static let rows = ["qwertyuiop","asdfghjkl","zxcvbnm"]
     static let keys: [Character:CGPoint] = {
         var result = [Character:CGPoint]()
@@ -235,8 +242,7 @@ extension Recognizer {
                 offer(entry.word,base:entry.frequency)
             }
         } else {
-            let starters = previous.isEmpty ? ["i","the","what","can","it","you","how","we"] :
-                ["the","to","a","you","and","is","it","in"]
+            let starters = previous.isEmpty ? Self.starters : ["the","to","a","you","and","is","it","in"]
             for (i,w) in starters.enumerated() { offer(w,base:0.12-Double(i)*0.01) }
             for w in context.keys { offer(w,base:0.10) }
             if !previous.isEmpty {

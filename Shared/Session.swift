@@ -872,6 +872,20 @@ struct SwipeReport:Identifiable,Codable {
         }
         return items + following
     }
+    var showingStarters:Bool {
+        predictionPrefix == "" && before.allSatisfy(\.isWhitespace) && after.allSatisfy(\.isWhitespace)
+    }
+    // Keep second-row starters local for selection, learning and diagnostics.
+    var topItems:[BarItem] {
+        let items = localItems
+        guard showingStarters && showsAIRow else { return items }
+        let n = history.slots
+        return Array(items.prefix(n)) + items.dropFirst(2*n)
+    }
+    var secondItems:[BarItem] {
+        guard showingStarters else { return aiItems }
+        return showsAIRow ? Array(localItems.dropFirst(history.slots).prefix(history.slots)) : []
+    }
     var localItems:[BarItem] {
         barItems.filter { !$0.isAI }
     }
@@ -917,6 +931,10 @@ struct SwipeReport:Identifiable,Codable {
         after = d.afterCursor
         id = d.documentID
         predictionPrefix = prefix
+        if showingStarters {
+            choices = Recognizer.rankedStarters(history)
+            return
+        }
         guard prefix.count <= 24 else { choices = []; return }
         let ranked = engine.tapMatches(prefix:prefix.wordKey,previous:previous,history:history)
         choices = ranked.map(\.word)
