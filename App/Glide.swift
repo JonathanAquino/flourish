@@ -60,6 +60,16 @@ import SwiftUI
     }
 }
 
+private struct AuthorPortrait: View {
+    let size:CGFloat
+    var body:some View {
+        Image("Jonathan").resizable().scaledToFill()
+            .frame(width:size,height:size).clipShape(Circle())
+            .overlay(Circle().strokeBorder(.primary.opacity(0.12),lineWidth:1))
+            .accessibilityHidden(true)
+    }
+}
+
 struct Setup: View {
     @State private var sample = ""
     @State private var began: Date?
@@ -85,72 +95,149 @@ struct Setup: View {
     @FocusState private var typing: Bool
     @State private var guide = false
     @Environment(\.colorScheme) var scheme
+    private var masthead: some View {
+        VStack(alignment:.leading, spacing:6) {
+            HStack {
+                Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
+                    .font(.system(.largeTitle,design:.rounded,weight:.bold))
+                    .labelStyle(.titleAndIcon)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength:4)
+                Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
+            }
+            Text("A keyboard that gets to know you.").font(.headline)
+            Text("Two rows of suggestions, with on-device AI on supported iPhones. No Full Access needed.").font(.callout)
+            NavigationLink {
+                AboutFlourish()
+            } label: {
+                HStack(spacing:8) {
+                    AuthorPortrait(size:34)
+                    Text("By Jonathan Aquino").font(.subheadline.weight(.medium))
+                    Image(systemName:"chevron.right").font(.caption2.bold())
+                }.frame(minHeight:44)
+            }.accessibilityHint("About Flourish")
+        }
+    }
+
+    private var setupLinks: some View {
+        VStack(spacing:0) {
+            DisclosureGroup(isExpanded:$guide) {
+                VStack(alignment:.leading,spacing:10) {
+                    Text("1. Open Settings → General → Keyboard → Keyboards.")
+                    Text("2. Tap Add New Keyboard and choose Flourish. Leave Full Access off.")
+                    Text("3. Come back here and tap Swipe here. Hold the globe and choose Flourish.")
+                }.font(.body).padding(.vertical,12)
+            } label: {
+                Label("How to install",systemImage:"keyboard").font(.headline).frame(minHeight:48)
+            }
+            Divider()
+            NavigationLink {
+                SettingsView()
+            } label: {
+                HStack {
+                    Label("Keyboard settings",systemImage:"slider.horizontal.3").font(.headline)
+                    Spacer()
+                    Text("20 themes").font(.caption)
+                    Image(systemName:"chevron.right").font(.caption.bold())
+                }.frame(minHeight:48).contentShape(Rectangle())
+            }
+        }.padding(.horizontal,16).padding(.vertical,3)
+            .background(.purple.opacity(scheme == .dark ? 0.18 : 0.08),in:RoundedRectangle(cornerRadius:20))
+    }
+
+    private var playground: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Label("Try a swipe",systemImage:"hand.draw").font(.title3.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text("Try your own words or start a timed round and copy this line.").font(.callout)
+            Text(phrase).font(.headline).textSelection(.enabled)
+            TextField("Swipe here",text:$sample,axis:.vertical)
+                .focused($typing).lineLimit(2...6).padding(14)
+                .background(.background,in:RoundedRectangle(cornerRadius:14))
+                .autocorrectionDisabled()
+            HStack {
+                Button(began == nil ? "Start round" : "Finish") {
+                    if began == nil {
+                        sample = ""
+                        result = ""
+                        typing = true
+                        began = Date()
+                    } else { measure() }
+                }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(scheme == .dark ? Color.black : Color.white)
+                Spacer()
+                Button("Clear") { sample = ""; began = nil; result = "" }.frame(minHeight:44)
+            }
+            if !result.isEmpty { Text(result).font(.callout.bold()) }
+        }.padding(18).background(Color.teal.opacity(scheme == .dark ? 0.20 : 0.13),in:RoundedRectangle(cornerRadius:22))
+    }
+
+    private func feature(_ title:String, _ symbol:String, _ summary:String, _ detail:String, picture:Guide.Picture? = nil) -> some View {
+        DisclosureGroup {
+            GuideContent(item:Guide(title,detail,picture:picture)).padding(.vertical,12)
+        } label: {
+            HStack(alignment:.top,spacing:12) {
+                Image(systemName:symbol).frame(width:24).foregroundStyle(.tint)
+                VStack(alignment:.leading,spacing:5) {
+                    Text(title).font(.headline)
+                    Text(summary).font(.callout)
+                }.foregroundStyle(.primary)
+            }.padding(.vertical,10)
+        }
+    }
+
+    private var features:some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text("What makes Flourish different").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            feature("Two rows of suggestions","sparkles",
+                    "See instant matches in the top row and fresh alternatives from Apple’s on-device AI in the second.",
+                    "Choose 2 to 10 suggestions per row in Typing. With AI on, that’s up to 20 choices at once. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It checks the swipe fit and removes duplicates and hidden words. You may see fewer results. A late reply never rewrites your text.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
+            Divider()
+            feature("No Full Access needed","hand.raised",
+                    "Your keyboard learns on your device. No Flourish account required.",
+                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard. You can pause learning or erase it at any time. The Privacy page below explains optional reports and iCloud settings.")
+            Divider()
+            feature("Learns your vocabulary","text.book.closed",
+                    "Names, favourite phrases and corrections shape your suggestions.",
+                    "Flourish compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned. In Picks, local means Flourish’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local.", picture:.picks)
+            Divider()
+            feature("Your punctuation, one slide away","ellipsis.rectangle",
+                    "Put the symbols you reach for most beside the period.",
+                    "Tap the period to type it. With the default layout, slide left for a comma or right for a question mark. Lift on the symbol to insert it.\n\nOpen Theme and keys → Punctuation popup to arrange 2 to 8 symbols. The period stays in place. You can also choose a shortcut character for the smiley key and decide whether to tap or hold for emoji search.", picture:.punctuation)
+            Divider()
+            feature("Fine-tune taps and swipes","slider.horizontal.3",
+                    "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. AI can still add alternatives after the gesture locks.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+        }
+    }
+
+    private func pageLink<Destination:View>(_ name:String,_ symbol:String,@ViewBuilder destination:()->Destination) -> some View {
+        NavigationLink(destination:destination()) {
+            HStack {
+                Label(name,systemImage:symbol)
+                Spacer()
+                Image(systemName:"chevron.right").font(.caption.bold())
+            }.font(.headline).frame(minHeight:48).contentShape(Rectangle())
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment:.leading,spacing:22) {
-                    HStack {
-                        Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
-                            .font(.title.bold())
-                        Spacer()
-                        Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:20) {
+                    masthead
+                    setupLinks
+                    playground
+                    DailyTip()
+                    features
+                    VStack(spacing:0) {
+                        Divider()
+                        pageLink("About Flourish","info.circle") { AboutFlourish() }
+                        Divider()
+                        pageLink("Privacy","hand.raised") { FlourishPrivacy() }
+                        Divider()
+                        pageLink("Debug","ladybug") { DebugPlayground() }
                     }
-                    DisclosureGroup("How to install",isExpanded:$guide) {
-                        VStack(alignment:.leading,spacing:12) {
-                            Text("1. Open Settings → General → Keyboard → Keyboards.")
-                            Text("2. Tap Add New Keyboard and choose Flourish.")
-                            Text("3. Return here and tap Start round. Hold the globe to switch keyboards.")
-                        }.padding(.top,8)
-                    }.font(.headline)
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        HStack {
-                            Image(systemName:"slider.horizontal.3")
-                            Text("Keyboard settings").font(.headline)
-                            Spacer()
-                            Text("20 themes").font(.caption)
-                            Image(systemName:"chevron.right")
-                        }.padding(15).background(Color.purple.opacity(0.12),in:RoundedRectangle(cornerRadius:18))
-                    }
-                    VStack(alignment:.leading,spacing:12) {
-                        Text("Try a swipe").font(.title2.bold())
-                        Text("Hold the globe to choose a keyboard. Start a timed round and copy this line.")
-                        Text(phrase).font(.headline).textSelection(.enabled)
-                        TextField("Swipe here",text:$sample,axis:.vertical)
-                            .focused($typing).lineLimit(2...6).padding()
-                            .background(.background,in:RoundedRectangle(cornerRadius:15))
-                            .autocorrectionDisabled()
-                        HStack {
-                            Button(began == nil ? "Start round" : "Finish") {
-                                if began == nil {
-                                    sample = ""
-                                    result = ""
-                                    typing = true
-                                    began = Date()
-                                } else { measure() }
-                            }.buttonStyle(.borderedProminent)
-                            Spacer()
-                            Button("Clear") { sample = ""; began = nil; result = "" }
-                        }
-                        if !result.isEmpty { Text(result).font(.callout.bold()) }
-                    }.padding(20).background(Color.teal.opacity(0.12),in:RoundedRectangle(cornerRadius:24))
-                    NavigationLink {
-                        DebugPlayground()
-                    } label: {
-                        Label("Debug",systemImage:"ladybug").font(.headline)
-                    }
-                    Divider()
-                    Label("Make it yours",systemImage:"hand.draw").font(.headline)
-                    Text("Watch the guesses as you swipe. Pause without lifting to cycle through suggestions. Swipe lock delay controls how long you can keep drawing once the countdown begins. AI may still update the list once. Lift on your choice. Swipe left on ⌫ to undo the swipe. A tap removes one character by default.")
-                    Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots, Flourish suggests up to six words from its dictionary and your typing history. Apple’s on-device AI can suggest up to six more. The countdown cycles through both rows. A sparkle on the left marks the AI row. The moving outline shows which word you’ll insert when you lift.")
-                    Text("Swipe left from ⌫ to delete one word. Turn this off in Swipe settings. Tap letters for completions or space for next-word suggestions. Flourish’s own guesses appear first. AI alternatives appear as soon as they’re ready. Tap a suggestion to insert it. Touch the period and slide one key left for a comma or right for a question mark by default. Edit the symbols under Punctuation popup. Release outside the picker to cancel.")
-                    Label("Apple AI",systemImage:"sparkles").font(.headline)
-                    Text("Flourish asks Apple’s on-device model for twice as many alternatives as there are slots, then shows the best ones that fit. Flourish checks each against your swipe. After you lift, tap either row to correct your swipe. Press space or type punctuation to predict the next word. Turn on Predict after swiping to use the sparkle row for the next word immediately after lifting. AI suggestions appear above the digits. You can hide the number row in Theme and keys. Tap 123 to reach digits and symbols. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
-                    Text("Your typing stays on your device").font(.headline)
-                    Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to add a word or erase learning. No account or Full Access needed.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }.padding(22)
+                }.padding(20).frame(maxWidth:640).frame(maxWidth:.infinity)
             }.scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItemGroup(placement:.keyboard) {
@@ -159,6 +246,109 @@ struct Setup: View {
                 }
             }
         }.tint(scheme == .dark ? .mint : Color(red:0.01,green:0.4,blue:0.42))
+    }
+}
+
+private struct AboutFlourish:View {
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:20) {
+                AuthorPortrait(size:104).frame(maxWidth:.infinity)
+                Text("I built Flourish because I wanted a keyboard that adapts to me. I wanted it to learn how I type, let me decide how it behaves and keep my conversations private.")
+                Text("I use it every day. When I find myself correcting the same word or wishing I had a little longer to choose a suggestion, I have something to work on for the next version.")
+                Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
+                Divider()
+                Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
+            }.padding(24).frame(maxWidth:600,alignment:.leading)
+        }.navigationTitle("About Flourish").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct FlourishPrivacy:View {
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                Label("Your typing stays on your device",systemImage:"hand.raised").font(.headline)
+                Text("Flourish works without Full Access. It uses its dictionary and your typing history to suggest words. When AI is enabled and available, Apple’s on-device model uses nearby text from the current field. The keyboard doesn’t send your words to a server.")
+                Text("What the keyboard remembers").font(.headline)
+                Text("Words, word pairs, corrections and swipe patterns can help you across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
+                Text("What syncs with iCloud").font(.headline)
+                Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Learned words, swipe patterns and reports stay on each device.")
+                Text("Optional reports").font(.headline)
+                Text("Swipe diagnostics are off by default. When enabled, the keyboard keeps up to 50 reports that can include typed letters, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the reports when the keyboard next opens.")
+                Text("Tap ••• → Swipe reports to review or clear reports. Inserting a report shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
+            }.padding(22).frame(maxWidth:600,alignment:.leading)
+        }.navigationTitle("Privacy").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct DailyTip:View {
+    private static let tips:[(String,String)] = [
+        ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
+        ("Wait for the right word","Pause at the end of a swipe. When the outline reaches your word, lift your finger to choose it."),
+        ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again."),
+        ("Teach Flourish a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe."),
+        ("Find a question mark","Touch the period key and slide right to ? on the default layout. Lift to type it."),
+        ("Keep your spelling","When tapping letters, choose the first suggestion to keep your exact spelling and capitalization."),
+        ("See what you’ve taught it","Open ••• → Word lists → Recent to see the last ten words Flourish learned or you added."),
+        ("Give yourself more time","In Swipe settings → Timing and movement, increase Time per word to slow the countdown."),
+        ("Switch from taps to swipes","Type a word, then swipe the next one. Flourish adds the space between them in ordinary text fields."),
+        ("Find an emoji","Tap the smiley beside space and type a search like “cat”. Tap a result to insert it. Your search stays in the keyboard."),
+        ("Undo a swipe with one tap","Prefer to undo a whole swipe? Enable Tap ⌫ to undo a swipe in Swipe settings. Otherwise a tap removes just one character."),
+        ("Hide a typo","Hold a suggestion and choose Forget. You can bring it back later from ••• → Word lists → Hidden."),
+        ("Explore the sparkle row","Hold the sparkles to learn where the extra choices come from. Apple’s on-device AI can add alternatives while you type."),
+        ("Adjust the number of choices","Open Keyboard settings → Typing → Suggestions. Fewer choices leave more room for long words."),
+        ("Change your colours","Open Theme and keys → Theme to try one of 20 palettes. Reopen the keyboard to see the change."),
+        ("Keep digits within reach","With the number row hidden, tap 123 to get the digits. Tap abc to return to letters."),
+        ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Flourish or from on-device AI."),
+        ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Flourish."),
+        ("Make tapping easier","If your finger slips and a tap becomes a swipe, try Higher tap tolerance under Typing."),
+        ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Flourish keeps just one space."),
+        ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
+        ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text."),
+        ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
+        ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
+    ]
+
+    @Environment(\.scenePhase) private var phase
+    @State private var day = Calendar.current.startOfDay(for:Date())
+    @State private var offset = 0
+    private var count:Int { Self.tips.count }
+    private var index:Int {
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day],from:calendar.startOfDay(for:Date(timeIntervalSince1970:0)),to:day).day ?? 0
+        return ((days + offset) % count + count) % count
+    }
+    private func refreshDay() {
+        let today = Calendar.current.startOfDay(for:Date())
+        if day != today { day = today; offset = 0 }
+    }
+    private func step(_ direction:Int) {
+        offset = (offset + direction + count) % count
+    }
+
+    var body:some View {
+        let tip = Self.tips[index]
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Label(offset == 0 ? "Tip of the day" : "Typing tips",systemImage:"lightbulb.fill")
+                    .font(.subheadline.bold()).foregroundStyle(.tint)
+                Spacer()
+                Text("\(index + 1) of \(count)").font(.caption.monospacedDigit())
+            }
+            Text(tip.0).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(tip.1).fixedSize(horizontal:false,vertical:true)
+            HStack {
+                Button { step(-1) } label: { Label("Previous",systemImage:"chevron.left").frame(minHeight:44) }
+                Spacer()
+                Button { step(1) } label: {
+                    HStack { Text("Next"); Image(systemName:"chevron.right") }.frame(minHeight:44)
+                }.accessibilityLabel("Next tip")
+            }.font(.subheadline.bold())
+        }.padding(.horizontal,18).padding(.top,18).padding(.bottom,6)
+            .background(.orange.opacity(0.12),in:RoundedRectangle(cornerRadius:22))
+            .onChange(of:phase) { _,new in if new == .active { refreshDay() } }
+            .onReceive(NotificationCenter.default.publisher(for:.NSCalendarDayChanged)) { _ in refreshDay() }
     }
 }
 

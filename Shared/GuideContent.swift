@@ -111,8 +111,146 @@ struct GuideContent: View {
                     }
                 }
             }
+        case .tolerance:
+            VStack(spacing:6) {
+                HStack(spacing:22) {
+                    toleranceKey("Standard", distance:62)
+                    toleranceKey("Higher", distance:86)
+                }
+                Text("How far a tap can drift").font(.caption)
+            }
+        case .tapUndo:
+            VStack(alignment:.leading,spacing:5) {
+                Text("One tap on ⌫ after a swipe").font(.caption)
+                HStack {
+                    Text("Off").frame(width:36,alignment:.leading)
+                    Text("hello␣").monospaced()
+                    Image(systemName:"arrow.right")
+                    Text("hello").bold()
+                }
+                HStack {
+                    Text("On").frame(width:36,alignment:.leading)
+                    Text("hello␣").monospaced()
+                    Image(systemName:"arrow.right")
+                    Text("Word removed")
+                }
+            }
+        case .digits:
+            VStack(spacing:4) {
+                HStack(spacing:8) {
+                    Image(systemName:"sparkles")
+                    Text("AI suggestions").frame(maxWidth:.infinity)
+                }
+                HStack(spacing:3) {
+                    ForEach(0..<10) { n in
+                        Text(String((n+1)%10)).frame(maxWidth:.infinity).keyShape()
+                    }
+                }
+                Text("q  w  e  r  t  y  u  i  o  p").monospaced()
+            }
+        case .palette:
+            HStack(spacing:8) {
+                ForEach([Palette.lookup(9),Palette.lookup(16)]) { palette in
+                    VStack(spacing:6) {
+                        HStack(spacing:4) {
+                            ForEach(["A","B","⌫"],id:\.self) { key in
+                                Text(key).frame(maxWidth:.infinity).padding(.vertical,6)
+                                    .background(key == "⌫" ? palette.accents : palette.letters,in:RoundedRectangle(cornerRadius:6))
+                            }
+                        }
+                        Text(palette.name).font(.caption.bold())
+                    }.foregroundStyle(palette.ink).padding(8)
+                        .background(palette.base,in:RoundedRectangle(cornerRadius:10))
+                }
+            }
+        case .add:
+            VStack(spacing:5) {
+                HStack {
+                    Text("Nathan")
+                    Image(systemName:"plus")
+                    Text("'").font(.title3.bold()).frame(width:30).keyShape()
+                    Image(systemName:"plus")
+                    Text("s")
+                    Image(systemName:"arrow.right")
+                    Text("Nathan's").bold()
+                }
+                Text("Slide from the period to the apostrophe").font(.caption)
+            }
+        case .learning:
+            VStack(spacing:5) {
+                HStack {
+                    Label("Saved words",systemImage:"checkmark.circle")
+                    Image(systemName:"arrow.right")
+                    Text("Kept").bold()
+                }
+                HStack {
+                    Label("New learning",systemImage:"pause.circle")
+                    Image(systemName:"arrow.right")
+                    Text("Paused").bold()
+                }
+            }
+        case .context:
+            VStack(spacing:6) {
+                HStack(spacing:5) {
+                    Text("I take").opacity(0.6)
+                    Text(" milk in my ").keyShape(selected:true)
+                    Text("___")
+                }
+                Text("Previous words set to 3").font(.caption)
+            }
+        case .scores:
+            VStack(spacing:5) {
+                scoreLine("coffee",100)
+                scoreLine("code",70)
+                scoreLine("come",55)
+                Text("Example match scores out of 100").font(.caption)
+            }
+        case .drift:
+            HStack(spacing:14) {
+                ZStack {
+                    Circle().strokeBorder(style:StrokeStyle(lineWidth:1.5,dash:[4,3])).frame(width:54,height:54)
+                    Image(systemName:"arrow.right").offset(x:6)
+                    Circle().frame(width:6,height:6).offset(x:-6)
+                }
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Inside · Keep waiting")
+                    Text("Outside · Restart pause")
+                }.font(.caption)
+            }
+        case .reports:
+            HStack(spacing:8) {
+                Text("REC").font(.caption.bold()).foregroundStyle(.white).padding(6)
+                    .background(Color(red:0.7,green:0.02,blue:0.15),in:Capsule())
+                Image(systemName:"arrow.right")
+                Text("•••").frame(width:42).keyShape()
+                Image(systemName:"arrow.right")
+                Text("Swipe reports").bold()
+            }
         case nil:
             EmptyView()
+        }
+    }
+
+    private func toleranceKey(_ title:String, distance:CGFloat) -> some View {
+        VStack(spacing:4) {
+            HStack(spacing:0) {
+                Capsule().frame(width:distance,height:5)
+                Spacer(minLength:0)
+            }.frame(width:100).keyShape()
+            Text(title).font(.caption)
+        }
+    }
+
+    private func scoreLine(_ word:String,_ value:Int) -> some View {
+        HStack {
+            Text(word).frame(width:58,alignment:.leading)
+            GeometryReader { g in
+                Capsule().fill(.foreground.opacity(0.15))
+                    .overlay(alignment:.leading) {
+                        Capsule().frame(width:g.size.width * CGFloat(value) / 100)
+                    }
+            }.frame(height:6)
+            Text(String(value)).monospacedDigit().frame(width:40,alignment:.trailing)
         }
     }
 
