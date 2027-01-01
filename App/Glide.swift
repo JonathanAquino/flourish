@@ -88,8 +88,6 @@ struct Setup: View {
                 Spacer(minLength:4)
                 Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
             }
-            Text("A keyboard that gets to know you.").font(.headline)
-            Text("Two rows of suggestions, with on-device AI on supported iPhones. No Full Access needed.").font(.callout)
             NavigationLink {
                 AboutFlourish()
             } label: {
