@@ -213,7 +213,7 @@ import Foundation
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         var contexts = [String]()
-        k.tapRunner = { text,_,_,_ in contexts.append(text); return ("","") }
+        k.tapRunner = { text,_,_,_ in contexts.append(text); return ("cuttlefish","") }
         k.modelRunner = { text,_,_,_,_ in contexts.append(text); return ("","") }
         let words = (1...110).map { "number"+String($0) }
         let expected = words.suffix(100).joined(separator:" ")
@@ -1044,7 +1044,7 @@ import Foundation
         for c in "configurab" { next.type(String(c)) }
         precondition(next.barItems.count == 1)
         try await Task.sleep(for:.milliseconds(320))
-        precondition(requested == 1 && next.barItems.last?.label == "configurable" && next.modelPick == "configurable")
+        precondition(requested == next.history.slots && next.barItems.last?.label == "configurable" && next.modelPick == "configurable")
         next.choose("configurable")
         precondition(next.history.counts["configurable"] == 1)
         print("Configurable, no repetition shortcut, tap and swipe recall, restart, privacy guards and one-word model stub passed")
@@ -1176,6 +1176,58 @@ import Foundation
         print("Usual case, contextual spelling, typed words, protected text, swipe preview, model casing and custom spelling passed")
     }
 
+    @MainActor static func testPrefixRetry(_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:Recognizer("misspoke 2\nmisspelled 1\nmisspent 1"))
+        let sentence = "We need to rename flourish it is too easy to"
+        let prompt = TapPrompt.make(context:sentence,prefix:"missp",hints:TapHints(),count:6)
+        precondition(prompt.contains("missp___") && prompt.contains("up to 12") && !prompt.contains("Local suggestions"))
+        let retry = TapPrompt.make(context:"",prefix:"missp",hints:TapHints(),count:6)
+        precondition(!retry.contains("Sentence") && !retry.contains("flourish") && retry.contains("missp"))
+        var calls = [String]()
+        k.setRecording(UUID())
+        k.tapRunner = { text,prefix,hints,n in
+            precondition(prefix == "missp" && hints.scored.isEmpty && hints.shown.isEmpty && n == 6)
+            calls.append(text)
+            return (text.isEmpty ? "misspell, misspelled" : "flourish, flureh","")
+        }
+        d.beforeCursor = sentence+" "
+        for c in "missp" { k.type(String(c)) }
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(calls == [sentence,""] && k.alternatives == ["misspell"])
+        precondition(d.beforeCursor == sentence+" missp" && k.reports.count == 1)
+        let report = k.reports[0]
+        precondition(report.firstTap?.raw == "flourish, flureh" && report.firstTap?.prompt == prompt)
+        precondition(report.prompt == retry && report.accepted == ["misspell"])
+        let saved = try PropertyListDecoder().decode(SwipeReport.self,from:PropertyListEncoder().encode(report))
+        precondition(saved.text.contains("Prefix-only retry") && saved.text.contains("flureh (prefix or typo mismatch)"))
+        for scenario in ["noContext","match","guardrail","cancel","duplicate","noMatch"] {
+            k.close()
+            calls = []
+            d.beforeCursor = scenario == "noContext" ? "missp" : sentence+" missp"
+            k.tapRunner = { text,_,_,_ in
+                calls.append(text)
+                if scenario == "guardrail" { return ("","Model guardrail triggered") }
+                if scenario == "match" { return ("misspell","") }
+                if text.isEmpty && scenario == "cancel" {
+                    try? await Task.sleep(for:.milliseconds(250))
+                    return ("misspell","")
+                }
+                return (scenario == "duplicate" ? "misspoke" : "flourish","")
+            }
+            k.refresh()
+            try await Task.sleep(for:.milliseconds(100))
+            let repeatOnce = ["cancel","duplicate","noMatch"].contains(scenario)
+            precondition(calls.count == (repeatOnce ? 2 : 1),scenario)
+            if scenario == "cancel" {
+                k.touchBegan()
+                try await Task.sleep(for:.milliseconds(50))
+                precondition(k.modelPick == nil)
+            }
+        }
+        k.close()
+        print("Tap prefix fallback, diagnostics, cancellation and no duplicate requests passed")
+    }
     @MainActor static func testTapAI(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -1217,7 +1269,7 @@ import Foundation
         let tap = k.reports[0], next = k.reports[1]
         precondition(tap.kind == "Tap" && tap.tapPrefix == "cof" && tap.accepted == ["coffin"])
         precondition(tap.text.contains("already visible") && tap.text.contains("prefix or typo mismatch"))
-        precondition(!tap.text.contains("swipe path") && tap.prompt.contains("Complete the prefix: cof"))
+        precondition(!tap.text.contains("swipe path") && tap.prompt.contains("beginning with “cof”"))
         precondition(next.kind == "Next word" && next.text.contains("duplicate") && next.text.contains("invalid single word"))
         precondition(next.prompt.contains("Requested word count: 12") && next.elapsed != nil)
         let archive = try PropertyListEncoder().encode(tap)
@@ -1533,6 +1585,7 @@ import Foundation
         try await testWordLearning(engine,folder.appendingPathComponent("word-learning"))
         try await testLiteral(engine,folder.appendingPathComponent("literal-test"))
         try await testSpelling(engine,folder.appendingPathComponent("case-test"))
+        try await testPrefixRetry(folder.appendingPathComponent("prefix-retry"))
         try await testTapAI(engine,folder.appendingPathComponent("tap-ai"))
         let field = Mock()
         let symbols = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("symbols")),model:engine)
@@ -1800,7 +1853,7 @@ import Foundation
         strict.nextWordMode = false
         strict.adjust(.candidates,by:-99)
         strict.tapRunner = { _,_,hints,_ in
-            precondition(hints.scored.isEmpty && hints.shown.first == "co")
+            precondition(hints.scored.isEmpty && hints.shown.isEmpty)
             return ("tea, coexample, co","")
         }
         strict.setStrategy(.list)
