@@ -53,6 +53,8 @@ The countdown moves left to right through local words, then through available AI
 
 ## Forget a suggestion
 
+Edit the last word you finished in the same field to correct its learned count and preceding pair. For example, changing “those limots” to “those limits” moves one use to “limits” and one pair to “those limits”. A one-use typo disappears without being hidden. Manually saved entries stay available. Deleting the word without replacing it leaves learning alone. Flourish tracks only its own edits in the current keyboard session.
+
 Touch a suggestion to highlight it. Hold for half a second as the bar fills, then tap **Forget** or **Cancel**. With VoiceOver, use the **Forget word** action. Forget removes the word from the current list and deletes its saved spelling, counts, word pairs and swipe corrections across apps. Your document stays unchanged. Flourish stores the lowercase spelling in Hidden in the keyboard’s private storage to suppress both local and AI suggestions. Add a word or finish typing it in full with learning enabled to bring it back. Unhide clears the exclusion without recovering old learning. Erase learning clears Hidden too. Swipe diagnostics are separate.
 
 ## Delete a word · Build 5

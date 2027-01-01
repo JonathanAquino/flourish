@@ -783,6 +783,77 @@ import Foundation
         precondition(hidden.hidden == nil)
         print("Custom chart, deletion, hidden local and AI picks, retyping and restoration passed")
     }
+    @MainActor static func testCorrections(_ folder:URL) throws {
+        for method in ["suffix","middle","middleClose","delete","insert","replace","plural","again","same","saved","other","paused","suggest","punct","swipeReplace","swipeUndo","swipe","singleDelete","dictionary"] {
+            let d = Mock()
+            let store = LocalStore(file:folder.appendingPathComponent("rewrite-"+method))
+            var initial = History()
+            initial.useModel = false
+            if method == "saved" { _ = initial.add("Limots") }
+            try store.save(initial)
+            let k = KeyboardSession(document:d,store:store,model:Recognizer("limits 100\nhello 90"))
+            func type(_ s:String) { for c in s { k.type(String(c)) } }
+            func move(_ suffix:Int) {
+                let text = d.beforeCursor + d.afterCursor
+                d.beforeCursor = String(text.dropLast(suffix))
+                d.afterCursor = String(text.suffix(suffix))
+                k.refresh()
+            }
+            let old = ["dictionary":"hello","insert":"limts","singleDelete":"limiits","plural":"limit"][method] ?? "limots"
+            if method == "again" { type("those limots ") }
+            type("those "+old+(method == "punct" ? "." : " "))
+            precondition(k.history.counts[old] == (method == "again" ? 2 : 1),method)
+            switch method {
+            case "middle","middleClose","insert","singleDelete":
+                move(3)
+                if method != "insert" { k.erase() }
+                if method != "singleDelete" { type("i") }
+                if method == "middleClose" { k.close() } else { move(0) }
+            case "swipeReplace","swipeUndo":
+                k.eraseWord()
+                k.swipe(Recognizer.path("limits"))
+                precondition(k.history.counts[old] == 1)
+                if method == "swipeUndo" {
+                    k.eraseWord()
+                    precondition(k.history.counts[old] == 1 && k.history.counts["limits"] == nil)
+                    continue
+                }
+                k.type(" ")
+            case "delete","replace","dictionary":
+                k.eraseWord()
+                if method == "delete" {
+                    precondition(k.history.counts[old] == 1 && k.history.pairs["those "+old] == 1)
+                    continue
+                }
+                type("limits ")
+            case "plural":
+                k.erase(); type("s ")
+            case "other","paused":
+                if method == "other" { d.documentID = UUID(); k.refresh() } else { k.toggleLearning() }
+                for _ in 0..<4 { k.erase() }
+                type("its ")
+                precondition(k.history.counts[old] == 1 && k.history.counts["limits"] == nil,method)
+                continue
+            case "same":
+                k.erase(); k.erase(); type("s ")
+                precondition(k.history.counts[old] == 1 && k.history.pairs["those limots"] == 1)
+                continue
+            default:
+                for _ in 0..<4 { k.erase() }
+                if method == "suggest" { k.choose("limits") }
+                else if method == "swipe" { type("its"); k.swipe(Recognizer.path("hello")) }
+                else { type("its ") }
+            }
+            precondition(k.history.counts[old] == (method == "again" ? 1 : nil),method)
+            precondition(k.history.counts["limits"] == 1 && k.history.pairs["those limits"] == 1,method)
+            precondition(k.history.pairs["those "+old] == (method == "again" ? 1 : nil),method)
+            precondition(!k.history.isHidden(old),method)
+            if method == "saved" { precondition(k.history.names[old] == "Limots") }
+            else if method != "again" { precondition(k.history.recentAdditions?.contains(old) != true) }
+        }
+        print("Edited words, pairs, original spellings and deletion safeguards passed")
+    }
+
     @MainActor static func testSwipeEndings(_ folder:URL) throws {
         for method in ["cursor","deleteSpace","acceptSpace","undo","suggestion","unrelated","paused"] {
             let d = Mock()
@@ -815,6 +886,7 @@ import Foundation
             }
             let learn = method != "unrelated" && method != "paused"
             precondition(k.history.counts["ellipses"] == (learn ? 1 : nil),method)
+            if learn { precondition(k.history.counts["ellipse"] == nil,method) }
             k.close()
             let next = KeyboardSession(document:d,store:store,model:engine)
             d.beforeCursor = "different text "
@@ -1455,6 +1527,7 @@ import Foundation
             precondition(fresh.history.counts.isEmpty && fresh.reports.isEmpty)
             print("Playground uses isolated test learning and reports with no files")
         }
+        try testCorrections(folder)
         try testSwipeEndings(folder)
         try testRecentAdditions(engine,folder.appendingPathComponent("recent"))
         try await testWordLearning(engine,folder.appendingPathComponent("word-learning"))

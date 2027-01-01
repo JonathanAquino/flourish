@@ -828,6 +828,83 @@ struct SwipeReport:Identifiable,Codable {
               predictionPrefix?.wordKey == end.word else { return }
         tappedLetters = end.word.count
     }
+    // A single in-memory receipt for a counted word. Never infer ownership from
+    // dictionary membership. Only our own keystrokes can change the expected text.
+    private struct LearnedEdit {
+        let doc:UUID, left:String, right:String, original:String, previous:String
+        var spelling:String, separator:String
+        var end:String { left+spelling }
+        @MainActor func matches(_ d:Document) -> Bool {
+            !d.selected && d.allowsCaseEdits && d.allowsWordSpacing && doc == d.documentID &&
+            d.beforeCursor+d.afterCursor == end+separator+right &&
+            (left.count...end.count+separator.count).contains(d.beforeCursor.count)
+        }
+    }
+    private var learnedEdit:LearnedEdit?
+    // A replacement swipe is provisional until accepted, just like a fresh swipe.
+    private var swipeReplacement:LearnedEdit?
+    private func acceptSwipe(_ word:String, rejected:String? = nil) {
+        if let edit = swipeReplacement, edit.original != word {
+            history.undoOccurrence(edit.original,after:edit.previous)
+        }
+        history.accept(word,after:previous,trace:trace,rejected:rejected,
+                       countUse:swipeReplacement?.original != word)
+    }
+    private func rememberUse(_ word:String, in d:Document, separator:String = " ", prior:String? = nil) {
+        learnedEdit = nil
+        guard !history.paused, !d.selected, d.allowsCaseEdits, d.allowsWordSpacing,
+              History.valid(word), history.counts[word] != nil, d.beforeCursor.hasSuffix(separator) else { return }
+        let end = d.beforeCursor.dropLast(separator.count)
+        let spelling = String(end.suffix(word.count))
+        guard spelling.wordKey == word else { return }
+        learnedEdit = LearnedEdit(doc:d.documentID,left:String(end.dropLast(word.count)),right:d.afterCursor,
+            original:word,previous:prior ?? previous,spelling:spelling,separator:separator)
+    }
+    private func trackEdit(_ d:Document, removing:Int = 0, inserting:String = "") {
+        guard var edit = learnedEdit else { return }
+        learnedEdit = nil
+        guard !history.paused, edit.matches(d) else { return }
+        let cursor = d.beforeCursor.count-edit.left.count
+        guard removing <= cursor else { return }
+        if cursor > edit.spelling.count {
+            guard removing > 0 else { return }
+            edit.separator = ""
+        }
+        let start = cursor-removing
+        let tail = edit.spelling.dropFirst(cursor)
+        edit.spelling = String(edit.spelling.prefix(start))+inserting+tail
+        if edit.spelling.count <= 24 { learnedEdit = edit }
+    }
+    // Return false for an unchanged spelling, which has already been counted.
+    private func needsRecord(_ word:String, in d:Document) -> Bool {
+        guard let edit = learnedEdit, edit.matches(d), d.beforeCursor == edit.end else {
+            learnedEdit = nil
+            return true
+        }
+        return consumeEdit(word)
+    }
+    private func consumeEdit(_ word:String) -> Bool {
+        defer { learnedEdit = nil }
+        guard let edit = learnedEdit, !history.paused, History.valid(word) else { return true }
+        guard edit.original != word else { return false }
+        history.undoOccurrence(edit.original,after:edit.previous)
+        return true
+    }
+    private func resumeEdit(_ d:Document, closing:Bool = false) {
+        guard let edit = learnedEdit else { return }
+        guard !history.paused, edit.matches(d) else { learnedEdit = nil; return }
+        if !closing, d.beforeCursor == edit.end, predictionPrefix == edit.spelling {
+            tappedLetters = edit.spelling.count
+        } else if (closing && !edit.separator.isEmpty) || d.beforeCursor.count > edit.end.count,
+                  edit.spelling.wordKey != edit.original,
+                  History.valid(edit.spelling) {
+            // The user left a corrected word that still has its original separator.
+            history.undoOccurrence(edit.original,after:edit.previous)
+            history.record(edit.spelling.wordKey,after:edit.previous)
+            learnedEdit = nil
+            persist()
+        }
+    }
     private var spaceAnchor:(UUID,String,String)?
     private var undoTrace:([CGPoint],String,UUID,String,String)?
     var palette:Palette { Palette.lookup(history.themeID) }
@@ -855,6 +932,7 @@ struct SwipeReport:Identifiable,Codable {
         finish(false)
         predict()
         reopenEnd(in:d)
+        resumeEdit(d)
     }
     private var tapTask:Task<Void,Never>?
     var tapRunner: @MainActor (String,String,TapHints,Int) async -> ModelReply = { context,prefix,hints,count in
@@ -979,6 +1057,7 @@ struct SwipeReport:Identifiable,Codable {
         dismissedWords.insert(word)
         if predictionPrefix?.wordKey == word { tappedLetters = 0 }
         if editableEnd?.word == word { editableEnd = nil }
+        if learnedEdit?.original == word { learnedEdit = nil }
         if undoTrace?.1 == word { undoTrace = nil }
         alternatives.removeAll { $0 == word }
         following.removeAll { $0.candidate == word }
@@ -1116,6 +1195,7 @@ struct SwipeReport:Identifiable,Codable {
         let leading = String(before.dropLast(prefix.count))
         let gap = leading.last.map { !$0.isWhitespace && ".,!?:;".contains($0) } ?? false
         let learn = literal ? typedWord(in:d) == word : choices.contains(word)
+        let correcting = learnedEdit.map { $0.matches(d) && d.beforeCursor == $0.end } ?? false
         let replacement = literal ? prefix+" " : (gap ? " " : "") + suggestion(word)+" "
         if literal {
             // Preserve even unusual casing and characters without retyping the word.
@@ -1126,14 +1206,16 @@ struct SwipeReport:Identifiable,Codable {
         }
         if d.beforeCursor.hasSuffix(replacement) {
             if !history.paused && learn {
+                let record = !correcting || consumeEdit(word)
+                learnedEdit = nil
                 if literal { history.setHidden(word,false) }
                 if let (path,wrong,doc,left,right) = undoTrace, doc == d.documentID, left == leading, right == after, !prefix.isEmpty {
                     history.accept(word,after:previous,trace:path,rejected:wrong)
-                } else { history.record(word,after:previous) }
+                } else if record { history.record(word,after:previous) }
                 if !literal { history.recordPick(word,ai:alternatives.contains(word)) }
                 persist()
             }
-            if learn { rememberEnd(word,in:d) }
+            if learn { rememberEnd(word,in:d); rememberUse(word,in:d) }
             spaceAnchor = (d.documentID,d.beforeCursor,d.afterCursor)
         }
         undoTrace = nil
@@ -1320,7 +1402,7 @@ struct SwipeReport:Identifiable,Codable {
         cancelReport("Cancelled by edit or keyboard change")
         currentReport = nil
         if learn && intact && !history.paused, let word = swipeWord, !dismissedWords.contains(word) {
-            history.accept(word,after:previous,trace:trace)
+            acceptSwipe(word)
             if pickedDuringCountdown { history.recordPick(word,ai:alternatives.contains(word)) }
             persist()
         }
@@ -1328,6 +1410,7 @@ struct SwipeReport:Identifiable,Codable {
         cancelForget()
         dismissedWords.removeAll()
         predictionPrefix = nil
+        swipeReplacement = nil
         pendingTap = nil
         tappedLetters = 0
         choices = []
@@ -1342,9 +1425,11 @@ struct SwipeReport:Identifiable,Codable {
         id = nil
     }
     func close() {
+        if mode == .typing, let d = document { resumeEdit(d,closing:true) }
         emojiQuery = nil
         emojiField = nil
         editableEnd = nil
+        learnedEdit = nil
         sampleResult = nil
         pendingTheme = nil
         undoTrace = nil
@@ -1375,7 +1460,12 @@ struct SwipeReport:Identifiable,Codable {
         else { refresh() }
     }
     func nextKeyboard() { close(); document?.nextKeyboard() }
-    func toggleLearning() { history.paused.toggle(); persist() }
+    func toggleLearning() {
+        learnedEdit = nil
+        swipeReplacement = nil
+        history.paused.toggle()
+        persist()
+    }
     func toggleSteady() { history.steadier.toggle(); persist() }
     func clear() {
         close()
@@ -1446,6 +1536,8 @@ struct SwipeReport:Identifiable,Codable {
         var run = continuing ? tappedLetters : 0
         let boundary = [" ",",",".","!","?",";",":","\n",")"].contains(key)
         let typed = boundary ? typedWord(in:d) : nil
+        let typedPrevious = previous
+        let record = typed.map { needsRecord($0,in:d) } ?? false
         if continuing, d.allowsCaseEdits, boundary,
            let prefix = predictionPrefix, !prefix.isEmpty, run == prefix.count,
            prefix == prefix.lowercased(), !history.isHidden(prefix.wordKey), before.hasSuffix(prefix),
@@ -1462,7 +1554,7 @@ struct SwipeReport:Identifiable,Codable {
             if let (points,wrong,doc,left,right) = undoTrace, doc == d.documentID,
                before == left + (predictionPrefix ?? ""), after == right {
                 history.accept(typed,after:previous,trace:points,rejected:wrong)
-            } else { history.record(typed,after:previous) }
+            } else if record { history.record(typed,after:previous) }
             persist()
         }
         // A possessive can continue a swipe or a tapped suggestion across its auto-space.
@@ -1471,17 +1563,23 @@ struct SwipeReport:Identifiable,Codable {
         if !(trim && key == " ") { editableEnd = nil }
         if key.first?.isLetter != true && !apostrophe { undoTrace = nil }
         spaceAnchor = nil
+        let accepted = trim && intact ? swipeWord : nil
         finish(true)
+        if let accepted { rememberUse(accepted,in:d,prior:typedPrevious) }
         // Some hosts update beforeCursor asynchronously after insertText.
         defer { if key.last?.isNumber != true { predict() } }
         note = ""
         if trim && key == " " { return }
-        if trim { d.delete() }
+        if trim { trackEdit(d,removing:1); d.delete() }
         let text = shift ? key.uppercased() : key
         let letter = key.first?.isLetter == true || apostrophe
         let left = letter && !d.selected ? d.beforeCursor : nil
         let right = left == nil ? "" : d.afterCursor
+        if letter { trackEdit(d,inserting:text) }
+        else if trim, boundary { learnedEdit?.separator = text }
+        else { learnedEdit = nil }
         d.insert(text)
+        if let typed { rememberUse(typed,in:d,separator:text,prior:typedPrevious) }
         if key == " ", let typed { rememberEnd(typed,in:d) }
         if letter {
             if let left, d.beforeCursor == left {
@@ -1538,6 +1636,7 @@ struct SwipeReport:Identifiable,Codable {
         undoTrace = nil
         spaceAnchor = nil
         finish(false)
+        trackEdit(d,removing:n)
         for _ in 0..<n { d.delete() }
         note = ""
         predict()
@@ -1558,11 +1657,13 @@ struct SwipeReport:Identifiable,Codable {
         } else if predictionPrefix?.isEmpty != false { undoTrace = nil }
         spaceAnchor = nil
         finish(false)
+        trackEdit(d,removing:count)
         for _ in 0..<count { document?.delete() }
         tappedLetters = remaining
         note = ""
         predict()
         reopenEnd(in:d)
+        resumeEdit(d)
     }
     func swipe(_ path:[CGPoint],times:[TimeInterval] = []) {
         if let query = emojiQuery {
@@ -1604,7 +1705,9 @@ struct SwipeReport:Identifiable,Codable {
         }
         guard mode == .typing, let d = document else { return }
         reconcileTap(d)
+        let replacement = learnedEdit.flatMap { $0.spelling.isEmpty && $0.matches(d) ? $0 : nil }
         let preceding = typedWord(in:d)
+        let recordPreceding = preceding.map { needsRecord($0,in:d) } ?? false
         finish(true)
         undoTrace = nil
         spaceAnchor = nil
@@ -1628,13 +1731,15 @@ struct SwipeReport:Identifiable,Codable {
         let needsSpace = !d.selected && d.allowsWordSpacing && prefix.last.map {
             $0.isLetter || $0.isNumber || ".,!?;:…)]}".contains($0)
         } == true
-        if needsSpace, let preceding {
+        if needsSpace, recordPreceding, let preceding {
             history.setHidden(preceding,false)
             let prior = prefix.dropLast(preceding.count).suffix(48).split(whereSeparator:{ $0.isWhitespace }).last
             history.record(preceding,after:prior.map { String($0).wordKey } ?? "")
             persist()
         }
         inserted = (needsSpace ? " " : "") + suggestion(word)+" "
+        swipeReplacement = replacement
+        learnedEdit = nil
         d.insert(inserted)
         rememberEnd(word,in:d)
         before = d.beforeCursor
@@ -1698,7 +1803,8 @@ struct SwipeReport:Identifiable,Codable {
         rememberEnd(word,in:d)
         updateReport { $0.selection = "Tapped · "+word }
         if !history.paused {
-            history.accept(word,after:previous,trace:trace,rejected:dismissedWords.contains(original) ? nil : original)
+            acceptSwipe(word,rejected:dismissedWords.contains(original) ? nil : original)
+            rememberUse(word,in:d)
             history.recordPick(word,ai:alternatives.contains(word))
             persist()
         }

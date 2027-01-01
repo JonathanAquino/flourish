@@ -103,12 +103,12 @@ struct History: Codable {
         for i in input.indices { d += Recognizer.distance(input[i],rejected[i]) }
         return max(0,0.4-d/24)
     }
-    mutating func accept(_ word:String, after previous:String, trace:[CGPoint], rejected:String? = nil) {
+    mutating func accept(_ word:String, after previous:String, trace:[CGPoint], rejected:String? = nil, countUse:Bool = true) {
         guard !paused, !isHidden(word), !trace.isEmpty else { return }
         let points = Recognizer.sample(Recognizer.smooth(trace))
         let template = Recognizer.sample(Recognizer.path(word))
         guard points.count == 24, template.count == 24 else { return }
-        record(word,after:previous)
+        if countUse { record(word,after:previous) }
         if let wrong = rejected, wrong != word, !isHidden(wrong) { rejections[wrong] = points }
         rejections.removeValue(forKey:word)
         // Store a rolling average, never a chronological trace log.
@@ -243,6 +243,20 @@ extension History {
         cycleEnabled = prefs.cycle
         strategy = prefs.strategy
         tuning = prefs.numbers
+    }
+    // Undo one accepted occurrence without hiding the spelling or removing a manual entry.
+    mutating func undoOccurrence(_ word:String, after previous:String) {
+        guard !paused, let uses = counts[word], !isHidden(word) else { return }
+        let pair = previous+" "+word
+        if let n = pairs[pair] { pairs[pair] = n > 1 ? n-1 : nil }
+        if uses > 1 { counts[word] = uses-1; return }
+        counts[word] = nil
+        picks?[word] = nil
+        if names[word] == nil {
+            recentAdditions?.removeAll { $0 == word }
+            shapes[word] = nil
+            recent.removeAll { $0 == word }
+        }
     }
     mutating func forget(_ word:String) {
         recentAdditions?.removeAll { $0 == word }
