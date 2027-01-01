@@ -257,8 +257,8 @@ private struct AboutFlourish:View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
                 AuthorPortrait(size:104).frame(maxWidth:.infinity)
-                Text("I built Flourish because I wanted a keyboard that adapts to me. I wanted it to learn how I type, let me decide how it behaves and keep my conversations private.")
-                Text("I use it every day. When I find myself correcting the same word or wishing I had a little longer to choose a suggestion, I have something to work on for the next version.")
+                Text("I built Flourish because I wanted a keyboard that adapts to me. One that learns how I type, gives me control over its behaviour, and keeps my conversations private.")
+                Text("I use it every day, and I’m constantly making it better.")
                 Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
                 Divider()
                 Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
