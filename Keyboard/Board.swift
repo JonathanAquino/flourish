@@ -1440,11 +1440,13 @@ private struct BackupPasteTest: View {
                     .frame(height: 48)
                 Text(result(menuCount)).font(.callout).monospacedDigit()
                 Divider()
-                Text("2. Tap the system Paste button").bold()
+                Text("2. Tap Paste below").bold()
                 HStack(spacing: 12) {
-                    PasteTestButton(status: $buttonStatus).fixedSize()
+                    PasteTestButton(status: $buttonStatus)
+                        .frame(width: 124, height: 44)
                     Text(buttonStatus).font(.callout).monospacedDigit()
                 }.frame(minHeight: 44)
+                Text("If the button is dimmed or missing, iOS hasn’t offered Paste to the keyboard.").font(.caption)
                 Divider()
                 if let destination {
                     Text("Insert “\(BackupSample.text)” into the current document?").font(.callout)
@@ -1542,6 +1544,8 @@ private struct PasteTestButton: UIViewRepresentable {
     func makeUIView(context: Context) -> UIPasteControl {
         let config = UIPasteControl.Configuration()
         config.displayMode = .iconAndLabel
+        config.baseBackgroundColor = .systemBlue
+        config.baseForegroundColor = .white
         let control = UIPasteControl(configuration: config)
         control.target = context.coordinator
         return control
