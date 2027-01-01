@@ -124,7 +124,7 @@ struct ModelSample {
 struct SwipeReport:Identifiable,Codable {
     // A live request's monotonic clock and task cannot survive a restart.
     private enum CodingKeys:String,CodingKey {
-        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions,swipePath,condensedPath
+        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions,swipePath,condensedPath,tapPrefix
     }
     private(set) var id = UUID()
     let context:String
@@ -146,6 +146,41 @@ struct SwipeReport:Identifiable,Codable {
     var cancelledEarly = 0
     var swipePath:String?
     var condensedPath:String?
+    // nil identifies a swipe, an empty prefix a next-word request.
+    var tapPrefix:String?
+    var kind:String { tapPrefix.map { $0.isEmpty ? "Next word" : "Tap" } ?? "Swipe" }
+
+    mutating func recordTap(prefix:String,hints:[String],count:Int,reply:ModelReply,ms:Int,
+                            visible:[String],history:History) {
+        tapPrefix = prefix
+        sent = hints
+        instructions = TapPrompt.instructions
+        prompt = TapPrompt.make(context:context,prefix:prefix.wordKey,hints:hints,count:count)
+        elapsed = ms
+        raw = String(reply.text.prefix(512))
+        accepted = visible
+        status = !reply.reason.isEmpty ? reply.reason :
+            (raw.isEmpty ? "No reply" : visible.isEmpty ? "No new AI suggestions" : "AI matched")
+        guard reply.text.utf8.count < 512 else { rejected = ["Reply too long"]; return }
+        let budget = History.aiBudget(count)
+        var seen = Set<String>()
+        for token in raw.split(whereSeparator:{ $0 == "," || $0.isNewline }) {
+            let text = String(token).trimmingCharacters(in:.whitespaces)
+            guard let word = TapPrompt.matches(text,prefix:prefix.wordKey,count:1).first else {
+                let reason = TapPrompt.matches(text,prefix:"",count:1).isEmpty ? "invalid single word" : "prefix or typo mismatch"
+                rejected.append(text+" ("+reason+")")
+                continue
+            }
+            let reason:String
+            if !seen.insert(word).inserted { reason = "duplicate" }
+            else if seen.count > budget { reason = "over requested count" }
+            else if history.isHidden(word) { reason = "hidden" }
+            else if visible.contains(word) { continue }
+            else if local.contains(where:{ $0.wordKey == word }) { reason = "already visible" }
+            else { reason = "outside visible slots" }
+            rejected.append(text+" ("+reason+")")
+        }
+    }
     // Recover older routes only from the strategy line, never the typed context.
     private func promptPath(_ label:String) -> String? {
         let marker = "List + swipe path. Missing words allowed. "+label+": "
@@ -177,7 +212,7 @@ struct SwipeReport:Identifiable,Codable {
     // Use the recorded request. The live ranking may change while AI is working.
     private var sentWords:String {
         guard !prompt.isEmpty else { return "None" }
-        if let sent { return sent.joined(separator:", ") }
+        if let sent { return sent.isEmpty ? "None" : sent.joined(separator:", ") }
         // Older reports saved the prompt alone, in one of two formats.
         let line = prompt.components(separatedBy:"\n").last ?? ""
         for prefix in ["Swipe candidates (best match first): ","Swipe candidates: "] where line.hasPrefix(prefix) {
@@ -223,6 +258,17 @@ struct SwipeReport:Identifiable,Codable {
                 ("How you selected it",selection)
             ])
         ]
+        if let tapPrefix {
+            result[0] = Section(title:"1. Before AI",fields:[
+                ("Prediction",kind),("Context",context.isEmpty ? "None" : context),
+                ("Typed prefix",tapPrefix.isEmpty ? "None" : tapPrefix),
+                ("Local row",list(local)),("Words sent to on-device AI",sentWords)
+            ])
+            result[1] = Section(title:result[1].title,fields:result[1].fields.filter { $0.label != "AI requests cancelled while swiping" })
+            result[2] = Section(title:"3. Result",fields:[
+                ("AI row",list(order)),("Suggestions per row",String(pageSize))
+            ])
+        }
         if !prompt.isEmpty {
             result.append(Section(title:"Technical details",fields:[
                 (instructions == nil ? "Current AI instructions" : "AI instructions",instructions ?? SwipePrompt.instructions),
@@ -232,7 +278,7 @@ struct SwipeReport:Identifiable,Codable {
         return result
     }
     var text:String {
-        (["Flourish swipe report"] + sections.map { section in
+        (["Flourish "+kind.lowercased()+" report"] + sections.map { section in
             ([section.title] + section.fields.map { $0.label+": "+$0.value }).joined(separator:"\n")
         }).joined(separator:"\n\n")
     }
@@ -242,6 +288,7 @@ struct SwipeReport:Identifiable,Codable {
     @Published private(set) var reports = [SwipeReport]()
     @Published private(set) var recordingID:UUID?
     private var currentReport:UUID?
+    private var recordingGeneration = UUID()
     private var earlyStarted:ContinuousClock.Instant?
     private var earlyResponse:(ModelReply,Int)?
     private var cancellations = 0
@@ -264,6 +311,7 @@ struct SwipeReport:Identifiable,Codable {
         } catch { reportStorageError = true }
     }
     private func resetReportState() {
+        recordingGeneration = UUID()
         earlyResponse = nil
         currentReport = nil
         reports.removeAll()
@@ -304,8 +352,8 @@ struct SwipeReport:Identifiable,Codable {
     }
     var reportField:UUID? { document?.selected == false ? document?.documentID : nil }
     private func updateReport(_ body:(inout SwipeReport)->Void) {
-        guard recording, let currentReport, reports.first?.id == currentReport else { return }
-        body(&reports[0])
+        guard recording, let currentReport, let index = reports.firstIndex(where:{ $0.id == currentReport }) else { return }
+        body(&reports[index])
         saveReports()
     }
     private func cancelReport(_ reason:String) {
@@ -315,7 +363,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func startReport(_ report:SwipeReport) {
         guard recording else { return }
-        currentReport = report.id
+        if report.tapPrefix == nil { currentReport = report.id }
         reports.insert(report,at:0)
         if reports.count > 50 { reports.removeLast() }
         saveReports()
@@ -792,6 +840,16 @@ struct SwipeReport:Identifiable,Codable {
               d.documentID == id, d.beforeCursor == before, d.afterCursor == after else { return false }
         return true
     }
+    private func logTap(_ generation:UUID,context:String,prefix:String,hints:[String],count:Int,
+                        reply:ModelReply,ms:Int) {
+        guard recording, generation == recordingGeneration else { return }
+        let visible = secondItems
+        var report = SwipeReport(context:context,local:topItems.map(\.label),inserted:"",
+                                 order:visible.map(\.label),selection:"",pageSize:history.slots)
+        report.recordTap(prefix:prefix,hints:hints,count:count,reply:reply,ms:ms,
+                         visible:visible.compactMap(\.candidate),history:history)
+        startReport(report)
+    }
     private func suggestForTaps(_ prefix:String,leading:Substring,ranked:[SwipeMatch]) {
         cancelTapPrediction()
         guard history.useModel != false, !history.paused else { return }
@@ -804,13 +862,14 @@ struct SwipeReport:Identifiable,Codable {
         let hints = input.map(\.label)
         let count = missing ? 1 : history.slots
         predictionProgress = .waiting
-        tapTask = Task { [weak self,tapRunner] in
+        tapTask = Task { [weak self,tapRunner,recordingGeneration] in
             guard !Task.isCancelled, self?.tapStillCurrent(prefix) == true else { return }
             let start = ContinuousClock.now
             let reply = await tapRunner(context,letters,hints,count)
             let elapsed = SwipeReport.ms(start)
             guard !Task.isCancelled, let self, self.tapStillCurrent(prefix) else { return }
             self.tapTask = nil
+            defer { self.logTap(recordingGeneration,context:context,prefix:prefix,hints:hints,count:count,reply:reply,ms:elapsed) }
             if reply.text.isEmpty && !reply.reason.isEmpty { self.modelStatus = reply.reason }
             let matches = TapPrompt.matches(reply.text,prefix:letters,count:History.aiBudget(count)).filter { !self.history.isHidden($0) }
             if self.store.transient {
@@ -840,14 +899,17 @@ struct SwipeReport:Identifiable,Codable {
         guard !context.isEmpty else { return }
         let count = history.slots
         predictionProgress = .waiting
-        tapTask = Task { [weak self,tapRunner] in
+        tapTask = Task { [weak self,tapRunner,recordingGeneration] in
             guard !Task.isCancelled else { return }
             // The visible local row contains corrections, so no next-word hints
             // should be excluded as already displayed.
+            let start = ContinuousClock.now
             let reply = await tapRunner(context,"",[],count)
             guard !Task.isCancelled, let self, self.showingSwipeCorrections,
                   self.intact, self.mode == .typing, !self.history.paused,
                   self.history.useModel != false else { return }
+            let ms = SwipeReport.ms(start)
+            defer { self.logTap(recordingGeneration,context:context,prefix:"",hints:[],count:count,reply:reply,ms:ms) }
             let words = TapPrompt.matches(reply.text,prefix:"",count:History.aiBudget(count))
             let forms = Self.acceptedForms(reply.text,words:words)
             self.following = words.filter { !self.history.isHidden($0) }.prefix(count).map { key in

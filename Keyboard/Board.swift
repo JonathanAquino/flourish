@@ -1221,7 +1221,7 @@ private struct ReportBrowser:View {
                     HStack {
                         Button("Newer") { index -= 1 }.disabled(index == 0)
                         Spacer()
-                        Text("\(index+1) of \(controller.reports.count)").monospacedDigit()
+                        Text("\(entry.kind) · \(index+1) of \(controller.reports.count)").monospacedDigit()
                         Spacer()
                         Button("Older") { index += 1 }.disabled(index+1 >= controller.reports.count)
                     }.frame(height:36)
@@ -1254,7 +1254,7 @@ private struct ReportBrowser:View {
                     }.frame(height:40)
                 }
             } else {
-                Text(controller.recording ? "Recording is on. Swipe a word and lift to create a report. Tapping letters doesn’t create one." : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
+                Text(controller.recording ? "Recording is on. Swipe a word or type and wait for an AI result." : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
                     .multilineTextAlignment(.center)
             }
         }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)

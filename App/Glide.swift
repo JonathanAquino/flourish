@@ -198,7 +198,7 @@ private struct SettingsView: View {
         } header: {
             Text("Troubleshooting")
         } footer: {
-            Text("Stays on until you turn it off. Keeps the last 50 swipes, including nearby private text across apps, in protected keyboard storage. Turning this off clears reports when the keyboard next opens. Reopen the keyboard and tap ••• → Swipe reports. Tap ? for details.")
+            Text("Stays on until you turn it off. Keeps the last 50 swipes and completed AI predictions, including typed prefixes and nearby private text across apps, in protected keyboard storage. Turning this off clears reports when the keyboard next opens. Reopen the keyboard and tap ••• → Swipe reports. Tap ? for details.")
         }
     }
     private func load() {
