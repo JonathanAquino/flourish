@@ -240,8 +240,9 @@ struct Board: View {
                 } else if controller.localItems.isEmpty {
                     Text(controller.note.isEmpty ? "Flourish" : controller.note)
                         .font(.headline).frame(maxWidth:.infinity)
-                    Image(systemName:controller.history.paused ? "pause.circle" : "lock.fill")
-                        .frame(width:54).accessibilityLabel(controller.history.paused ? "Learning paused" : "Offline")
+                    if controller.history.paused {
+                        Image(systemName:"pause.circle").frame(width:54).accessibilityLabel("Learning paused")
+                    }
                 } else {
                     strip(controller.topItems)
                 }

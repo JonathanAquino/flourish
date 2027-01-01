@@ -20,7 +20,6 @@ struct Preview:View {
             HStack {
                 Label("Flourish",systemImage:"hand.draw.fill").font(.largeTitle.bold())
                 Spacer()
-                Label("Offline practice",systemImage:"lock.fill").foregroundStyle(.teal)
             }
             VStack(alignment:.leading,spacing:14) {
                 Text("Drag across the letters to type").font(.title2.bold())

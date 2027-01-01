@@ -1,6 +1,6 @@
 # Flourish
 
-An offline English swipe keyboard for iPhone, with a separate Apple silicon Mac practice window. The two use the same SwiftUI board, recognizer and learning code. No server, API key, account, analytics, clipboard or external package is needed. The keyboard sets RequestsOpenAccess to false.
+An English swipe keyboard for iPhone, with a separate Apple silicon Mac practice window. The two use the same SwiftUI board, recognizer and learning code. No server, API key, account, analytics, clipboard or external package is needed. The keyboard sets RequestsOpenAccess to false.
 
 ## Try the Mac app
 
@@ -94,7 +94,7 @@ The same keyboard extension uses its private model in every app that allows Flou
 
 Run `bash Tools/test.sh` from this directory. It checks settings and project syntax, scans for common networking and sharing APIs, tests the shared Swift code, and builds for the simulator if its SDK is installed. These checks cannot prove privacy or accuracy on an iPhone.
 
-Before sharing publicly, test rapid swipes, text selection, undo, training persistence after relaunch and across apps, offline operation, accessibility, memory usage and layout on iPhone. Check that reset survives a restart. Review the dictionary, choose a code licence, add release artwork and prepare App Store disclosures. This is a development project.
+Before sharing publicly, test rapid swipes, text selection, undo, training persistence after relaunch and across apps, typing in airplane mode, accessibility, memory usage and layout on iPhone. Check that reset survives a restart. Review the dictionary, choose a code licence, add release artwork and prepare App Store disclosures. This is a development project.
 
 ## Capitalization
 
