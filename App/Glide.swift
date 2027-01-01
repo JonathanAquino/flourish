@@ -95,6 +95,13 @@ struct Setup: View {
                         Spacer()
                         Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
                     }
+                    DisclosureGroup("How to install",isExpanded:$guide) {
+                        VStack(alignment:.leading,spacing:12) {
+                            Text("1. Open Settings → General → Keyboard → Keyboards.")
+                            Text("2. Tap Add New Keyboard and choose Flourish.")
+                            Text("3. Return here and tap Start round. Hold the globe to switch keyboards.")
+                        }.padding(.top,8)
+                    }.font(.headline)
                     NavigationLink {
                         SettingsView()
                     } label: {
@@ -133,13 +140,6 @@ struct Setup: View {
                     } label: {
                         Label("Debug",systemImage:"ladybug").font(.headline)
                     }
-                    DisclosureGroup("Set up the keyboard",isExpanded:$guide) {
-                        VStack(alignment:.leading,spacing:12) {
-                            Text("1. Open Settings → General → Keyboard → Keyboards.")
-                            Text("2. Tap Add New Keyboard and choose Flourish.")
-                            Text("3. Return here and tap Start round. Hold the globe to switch keyboards.")
-                        }.padding(.top,8)
-                    }.font(.headline)
                     Divider()
                     Label("Make it yours",systemImage:"hand.draw").font(.headline)
                     Text("Watch the guesses as you swipe. Pause without lifting to cycle through suggestions. Swipe lock delay controls how long you can keep drawing once the countdown begins. AI may still update the list once. Lift on your choice. Swipe left on ⌫ to undo the swipe. A tap removes one character by default.")
