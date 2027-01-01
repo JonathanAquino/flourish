@@ -99,7 +99,7 @@ struct Setup: View {
                     Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots you get up to six local words and six different AI suggestions. The countdown cycles through both rows. A sparkle on the left marks the AI row. The moving outline shows which word you’ll insert when you lift.")
                     Text("Swipe left from ⌫ to delete one word. Turn this off in Swipe settings. Tap letters for completions or space for next-word suggestions. Local guesses appear first. AI alternatives appear as soon as they’re ready. Tap a suggestion to insert it. Touch the period and slide one key left for a comma or right for a question mark by default. Edit the symbols under Punctuation popup. Release outside the picker to cancel.")
                     Label("Apple AI",systemImage:"sparkles").font(.headline)
-                    Text("Flourish asks Apple’s on-device model for the number of words you choose in Suggestions. Flourish checks each against your swipe. After you lift, AI can suggest alternatives. Only tapping one changes your word. AI suggestions replace the digits. Tap 123 to pin numbers until you tap abc. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
+                    Text("Flourish asks Apple’s on-device model for the number of words you choose in Suggestions. Flourish checks each against your swipe. By default, AI helps during the hold countdown. After you lift, tap the top row to correct the swipe or the sparkle row to add the next word. Turn off Predict after swiping for AI corrections after lifting. AI suggestions replace the digits. Tap 123 to pin numbers until you tap abc. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
                     Label("Your typing stays local",systemImage:"lock").font(.headline)
                     Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to practice, add a word or erase learning. No account or Full Access needed.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -242,6 +242,9 @@ private struct SettingsView: View {
     private var typing:some View {
         Section {
             option(.live,$prefs.live)
+            if prefs.live {
+                option(.nextWord,Binding(get:{ prefs.nextWordMode ?? true },set:{ prefs.nextWordMode = $0 }))
+            }
             number(.words)
             option(.steady,$prefs.steady,"Higher tap tolerance")
             option(.learning,$prefs.paused)

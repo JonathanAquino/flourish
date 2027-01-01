@@ -18,6 +18,85 @@ import Foundation
 }
 
 @main struct Suite {
+    @MainActor static func testNextWordMode(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        let path = Recognizer.path("good")
+        var swipes = 0
+        var contexts = [String]()
+        k.modelRunner = { _,words,_,_,_ in
+            swipes += 1
+            return (words[6].word,"")
+        }
+        k.tapRunner = { context,prefix,_,_ in
+            if !prefix.isEmpty { return ("coexample, cexample","") }
+            contexts.append(context)
+            return ("morning, sunshine, Vancouver","")
+        }
+        k.swipe(path)
+        let corrections = k.localItems
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(d.beforeCursor == "Good " && contexts == ["Good"] && swipes == 0)
+        precondition(k.localItems == corrections && k.aiItems.first?.label == "morning")
+        k.selectBarItem(k.aiItems[0])
+        precondition(d.beforeCursor == "Good morning " && k.history.pickTotals.ai == 1)
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(contexts.last == "Good morning")
+        k.type("c")
+        k.type("o")
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(k.localItems.first?.label == "co" && k.aiItems.map(\.label) == ["coexample"])
+        k.erase()
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(k.localItems.first?.label == "c" && k.aiItems.map(\.label) == ["coexample","cexample"])
+        precondition(contexts.count == 2)
+        k.erase()
+        try await Task.sleep(for:.milliseconds(100))
+        precondition(contexts.count == 3 && !k.aiItems.isEmpty)
+        k.close()
+        d.beforeCursor = "very "
+        k.adjust(.pause,by:-99)
+        k.previewSwipe(path)
+        try await Task.sleep(for:.milliseconds(140))
+        precondition(swipes == 0 && k.showsNumberRow)
+        try await Task.sleep(for:.milliseconds(330))
+        precondition(swipes == 1 && !k.liveAlternatives.isEmpty)
+        k.swipe(path)
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(k.aiItems.first?.label == "morning" && k.localItems.first?.label == "good")
+        k.selectBarItem(k.localItems[1])
+        precondition(!d.beforeCursor.contains("morning") && d.beforeCursor != "very good ")
+        k.close()
+        d.beforeCursor = "very "
+        k.swipe(path)
+        k.erase()
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(d.beforeCursor == "very " && contexts.last == "very")
+        k.close()
+        for end in [" ",":",",",";","!","?","."] {
+            d.beforeCursor = ""
+            for c in "hello" { k.type(String(c)) }
+            let requests = contexts.count
+            k.type(end)
+            try await Task.sleep(for:.milliseconds(100))
+            precondition(contexts.count == requests+1 && contexts.last == (end == " " ? "hello" : "hello"+end))
+            let suggestion = k.aiItems.first { $0.candidate == "sunshine" }!
+            k.selectBarItem(suggestion)
+            let gap = end == " " ? "" : " "
+            precondition(d.beforeCursor == "hello"+end+gap+suggestion.label+" ")
+            k.close()
+        }
+        d.beforeCursor = "very "
+        k.swipe(path)
+        // The earlier correction can change which word wins this swipe.
+        let withColon = String(d.beforeCursor.dropLast()) + ":"
+        k.type(":")
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(d.beforeCursor == withColon && contexts.last == withColon)
+        k.close()
+        print("Tap AI completions, held AI, swipe correction, append, punctuation, backspace and undo passed")
+    }
+
     @MainActor static func testNumbers(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -78,6 +157,7 @@ import Foundation
         precondition(duplicate.pick == nil && duplicate.words == local)
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        k.nextWordMode = false
         let path = Recognizer.path("good")
         k.modelRunner = { _,words,_,_,_ in (words[6..<12].map(\.word).joined(separator:","),"") }
         d.beforeCursor = "very "
@@ -536,6 +616,7 @@ import Foundation
     @MainActor static func testSpelling(_ engine:Recognizer,_ file:URL) async throws {
         let field = Mock()
         let k = KeyboardSession(document:field,store:LocalStore(file:file),model:engine)
+        k.nextWordMode = false
         for leading in ["","Done. ","Why? ","Yes! ","First line\n","   "] {
             k.close()
             field.beforeCursor = leading
@@ -907,6 +988,7 @@ import Foundation
         precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
+        try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()
@@ -994,6 +1076,7 @@ import Foundation
         field.beforeCursor = ""
         print("Tap to swipe spacing, correction, punctuation, no duplicate space and undo passed")
         let logged = KeyboardSession(document:field,store:LocalStore(file:folder.appendingPathComponent("report-test")),model:engine)
+        logged.nextWordMode = false
         logged.modelRunner = { _,_,_,_,_ in ("god, good, god, x, 45","") }
         field.beforeCursor = "test very "
         logged.swipe(path)
@@ -1085,6 +1168,7 @@ import Foundation
         let store = LocalStore(file:folder.appendingPathComponent("history"))
         let d = Mock()
         let s = KeyboardSession(document:d,store:store,model:engine)
+        s.nextWordMode = false
         let left = CGSize(width:-95,height:4)
         for (input,expected) in [
             ("hello world   ","hello "),("hello world!","hello "),("I can’t","I "),
@@ -1191,6 +1275,7 @@ import Foundation
         precondition(TapPrompt.matches("cold, coffee, tea",prefix:"co",count:6) == ["cold","coffee"])
         let strictDoc = Mock()
         let strict = KeyboardSession(document:strictDoc,store:LocalStore(file:folder.appendingPathComponent("strict")),model:engine)
+        strict.nextWordMode = false
         strict.adjust(.candidates,by:-99)
         strict.tapRunner = { _,_,hints,_ in
             precondition(hints.count == 1 && hints[0].hasSuffix(" 100"))
@@ -1266,6 +1351,7 @@ import Foundation
         // Both paths end on D, so the second preview keeps the first request alive.
         let delayedDoc = Mock()
         let delayed = KeyboardSession(document:delayedDoc,store:LocalStore(file:folder.appendingPathComponent("late-rank")),model:engine)
+        delayed.nextWordMode = false
         delayed.setRecording(UUID())
         delayed.modelRunner = { _,words,_,_,_ in
             try? await Task.sleep(for:.milliseconds(250))
@@ -1288,6 +1374,7 @@ import Foundation
         var calls = [(String,[SwipeMatch],Int)]()
         let mock = Mock()
         let ai = KeyboardSession(document:mock,store:store,model:engine)
+        ai.nextWordMode = false
         ai.modelRunner = { context,words,count,_,_ in
             calls.append((context,words,count))
             return ("god, good, gore, shoes, nonsense","")
@@ -1491,6 +1578,7 @@ import Foundation
         s.choose("god")
         precondition(d.beforeCursor=="God " && s.history.counts["god"]==1)
         let fresh = KeyboardSession(document:d,store:store,model:engine)
+        fresh.nextWordMode = false
         precondition(engine.rank(path,history:fresh.history,previous:"").first=="god")
         fresh.swipe(Recognizer.path("morning"))
         fresh.type(",")

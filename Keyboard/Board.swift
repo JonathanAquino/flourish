@@ -563,7 +563,8 @@ struct Board: View {
         let words = Array(items.dropFirst(page*controller.history.slots).prefix(controller.history.slots))
         suggestionRows(words) { index,item in
                 let held = controller.heldChoice
-                let selected = held != nil ? item.candidate == held : !item.isAI && page == 0 && index == 0
+                let canHighlight = !item.isAI || !controller.nextWordMode
+                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && page == 0 && index == 0
                 SuggestionLabel(word:item.label)
                         .font(.system(size:held != nil && selected ? 17 : 15,
                                       weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))

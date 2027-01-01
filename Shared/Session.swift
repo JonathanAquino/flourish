@@ -324,6 +324,9 @@ struct SwipeReport:Identifiable,Codable {
     private func modelContext(_ prefix:String) -> String {
         prefix.suffix(480).split(whereSeparator:{$0.isWhitespace}).suffix(history.value(.context)).joined(separator:" ")
     }
+    // Default to local swipe matching. The model predicts the following word
+    // after commit and can still offer corrections during a deliberate hold.
+    @Published var nextWordMode = true
     private func startEarly() {
         guard history.useModel != false, !history.paused, let previewPath, let d = document else { return }
         earlyContext = modelContext(d.beforeCursor)
@@ -409,6 +412,7 @@ struct SwipeReport:Identifiable,Codable {
         do {
             if let preferences = try KeyboardPreferences.load(from:KeyboardPreferences.file()) {
                 history.use(preferences)
+                nextWordMode = preferences.nextWordMode ?? true
                 preferenceStatus = "App settings · " + palette.name
             } else { preferenceStatus = "Using existing settings · " + palette.name }
             setRecording(DiagnosticSettings.read())
@@ -453,6 +457,7 @@ struct SwipeReport:Identifiable,Codable {
                 guard !Task.isCancelled, self?.liveGuesses.isEmpty == false else { return }
                 self?.freezeChoices()
                 self?.startScan()
+                if self?.nextWordMode == true { self?.startEarly() }
             } catch { return }
         }
     }
@@ -556,7 +561,7 @@ struct SwipeReport:Identifiable,Codable {
                     self?.previewRanking = ranking
                     self?.previewPath = current
                     if self?.liveGuesses != guesses { self?.liveGuesses = guesses }
-                    if self?.mode == .typing, self?.early == nil, self?.newestPath == nil {
+                    if self?.mode == .typing, self?.nextWordMode == false, self?.early == nil, self?.newestPath == nil {
                         self?.startEarly()
                     }
                 }
@@ -592,7 +597,8 @@ struct SwipeReport:Identifiable,Codable {
     var showsNumberRow:Bool {
         guard mode == .typing else { return false }
         if symbols || pendingForget != nil || history.paused || history.useModel == false { return true }
-        return liveGuesses.isEmpty ? alternatives.isEmpty : liveAlternatives.isEmpty
+        if !liveGuesses.isEmpty { return liveAlternatives.isEmpty }
+        return showingSwipeCorrections ? following.isEmpty : alternatives.isEmpty
     }
     func toggleSymbols() {
         endPreview()
@@ -719,6 +725,33 @@ struct SwipeReport:Identifiable,Codable {
             self.alternatives = result.alternatives
         }
     }
+    // Tapping a following word appends it. Keep these separate from the
+    // correction candidates, even if a word occurs in both lists.
+    private var showingSwipeCorrections:Bool { nextWordMode && !inserted.isEmpty }
+    @Published private var following = [BarItem]()
+    private func predictAfterSwipe(_ word:String) {
+        guard intact, !history.paused, history.useModel != false,
+              after.first?.isLetter != true, after.first?.isNumber != true else { return }
+        let context = modelContext(before)
+        guard !context.isEmpty else { return }
+        let count = history.slots
+        tapTask = Task { [weak self,tapRunner] in
+            guard !Task.isCancelled else { return }
+            // The visible local row contains corrections, so no next-word hints
+            // should be excluded as already displayed.
+            let reply = await tapRunner(context,"",[],count)
+            guard !Task.isCancelled, let self, self.showingSwipeCorrections,
+                  self.intact, self.mode == .typing, !self.history.paused,
+                  self.history.useModel != false else { return }
+            let words = TapPrompt.matches(reply.text,prefix:"",count:count)
+            let forms = Self.acceptedForms(reply.text,words:words)
+            self.following = words.filter { !self.history.isHidden($0) }.map { key in
+                let label = self.history.names[key] ?? forms[key] ?? self.engine.preferredSpelling(key,after:word)
+                    ?? (key == "i" || key.hasPrefix("i'") ? "I"+key.dropFirst() : key)
+                return BarItem(label:label,candidate:key,isAI:true)
+            }
+        }
+    }
     // Keep literal text out of the model hints and dictionary rankings.
     struct BarItem:Hashable {
         let label:String
@@ -750,6 +783,7 @@ struct SwipeReport:Identifiable,Codable {
         if editableEnd?.word == word { editableEnd = nil }
         if undoTrace?.1 == word { undoTrace = nil }
         alternatives.removeAll { $0 == word }
+        following.removeAll { $0.candidate == word }
         cancelForget()
     }
     func changeWord(_ key:String,restore:Bool) -> Bool {
@@ -781,12 +815,13 @@ struct SwipeReport:Identifiable,Codable {
             items.append(BarItem(label:literal,candidate:nil,isAI:false))
         }
         for word in choices where !dismissedWords.contains(word) && !history.isHidden(word) {
+            if showingSwipeCorrections && alternatives.contains(word) { continue }
             let label = suggestion(word)
             if label != literal {
                 items.append(BarItem(label:label,candidate:word,isAI:alternatives.contains(word)))
             }
         }
-        return items
+        return items + following
     }
     var localItems:[BarItem] {
         barItems.filter { !$0.isAI }
@@ -795,6 +830,21 @@ struct SwipeReport:Identifiable,Codable {
         barItems.filter(\.isAI)
     }
     func selectBarItem(_ item:BarItem) {
+        if showingSwipeCorrections && item.isAI {
+            guard following.contains(item), let word = item.candidate, let committed = swipeWord,
+                  let d = document, intact else { return }
+            finish(true)
+            before = d.beforeCursor
+            after = d.afterCursor
+            id = d.documentID
+            previous = committed
+            capital = false
+            choices = [word]
+            alternatives = [word]
+            choiceForms = [word:item.label]
+            complete(word,prefix:"")
+            return
+        }
         if let word = item.candidate { choose(word); return }
         guard let prefix = predictionPrefix, !prefix.isEmpty, prefix == item.label else { return }
         touchBegan()
@@ -927,6 +977,7 @@ struct SwipeReport:Identifiable,Codable {
         request?.cancel()
         timeout?.cancel()
         alternatives = []
+        following = []
         if modelStatus == "Checking…" { modelStatus = "Test cancelled" }
     }
     private func ask(context:String,matches:[SwipeMatch],test:Bool,route:String?,reuse:ModelJob? = nil) {
@@ -1327,6 +1378,7 @@ struct SwipeReport:Identifiable,Codable {
                 order:selected == nil ? choices : ordered,selection:selected == nil ? "Quick swipe" : "Held · "+word,pageSize:history.slots)
             report.cancelledEarly = cancelled + (job != nil && !reusable && response == nil ? 1 : 0)
             if history.useModel == false { report.status = "AI off" }
+            else if nextWordMode && selected == nil { report.status = "Local swipe · AI predicts the following word separately" }
             else if selected != nil || (job != nil && reusable) {
                 if let started {
                     report.started = started
@@ -1343,7 +1395,11 @@ struct SwipeReport:Identifiable,Codable {
             }
             startReport(report)
         }
-        if selected != nil {
+        if nextWordMode {
+            job?.cancel()
+            alternatives = heldAlternatives
+            predictAfterSwipe(word)
+        } else if selected != nil {
             // Keep the AI preference independent of the word chosen on lift.
             alternatives = heldAlternatives
         } else {
