@@ -178,7 +178,7 @@ struct Setup: View {
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
-                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. AI can still add alternatives after the gesture locks.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown and AI updates pause while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
         }
     }
 
@@ -256,6 +256,56 @@ private struct FlourishPrivacy:View {
 
 private struct DailyTip:View {
     private static let tips:[(String,String)] = [
+        ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a word in either row. Lift when it’s outlined to insert it."),
+        ("Changed your mind?","While sliding across the suggestions, move back down to the letters. The countdown starts again on the choice you left."),
+        ("Cancel without waiting","Once the swipe locks, slide to the red × on the second row and lift. Flourish won’t type or learn that swipe."),
+        ("Take your time choosing","Slide into the suggestion rows after the swipe locks. The countdown pauses and new AI suggestions wait while you choose."),
+        ("Slide up sooner","If sliding up adds letters to your swipe, wait a little longer after the countdown starts. Or set Swipe lock delay to 0 ms to lock immediately."),
+        ("Finish a tricky turn","Do pauses halfway through a word lock your swipe too soon? Increase Pause to start under Swipe settings → Timing and movement."),
+        ("Allow a little wobble","If the countdown keeps restarting while you hold still, increase Movement tolerance. Try one step at a time."),
+        ("Skip the countdown","Turn off Cycle on pause if you prefer to lift and tap a correction. You’ll still see guesses as you swipe."),
+        ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Flourish replaces the word in your text."),
+        ("Add an ending","With one-character backspace, tap ⌫ once after swiping “ellipse” to remove the space. Type “s” and press space to get “ellipses”."),
+        ("Keep a word where you found it","Lift on the third word in a countdown and it stays in the third slot. You can still tap another choice to correct it."),
+        ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe."),
+        ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on."),
+        ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Flourish’s dictionary."),
+        ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Flourish can try again using just the letters you typed."),
+        ("Back up a few letters","Backspace into a word and watch the suggestions change. Both rows can help finish the letters that are left."),
+        ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Flourish trying to finish it as a word."),
+        ("Get more room for text","Turn off Number row under Theme and keys. The keyboard gets shorter and you can still reach the digits with 123."),
+        ("Find more symbols","Tap 123, then #+= for symbols like €, £ and ¥. Tap 123 again to return to the first symbol page."),
+        ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period."),
+        ("Cancel a punctuation choice","Opened the symbol popup by accident? Move your finger outside the picker and lift to leave your text alone."),
+        ("Put an apostrophe closer","In Punctuation popup, select a spot next to the period and choose the apostrophe. The two symbols swap places."),
+        ("Make room for a dollar sign","The period popup holds up to eight symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use."),
+        ("Put the comma back on tap","Open Theme and keys → Key beside space and turn off Emoji search on tap. Tap for your shortcut and hold for emoji search."),
+        ("Give a favourite emoji its own key","Under Key beside space, paste a single emoji as your shortcut and tap Use. With emoji search on tap, hold the smiley to insert it."),
+        ("Swipe to find an emoji","Open emoji search and swipe “tiger” instead of tapping each letter. Tap the checkmark to insert the first result."),
+        ("Fix a name’s capitalization","In ••• → Word lists → Custom, swipe left and tap Edit. Change “nathan” to “Nathan” and save. You’ll have one entry with the original counts."),
+        ("Keep a special spelling","Open Custom, swipe left on a learned word and tap Edit. Save it as written to make it a manually added word."),
+        ("Save punctuation with a name","Try adding “Nathan’s” or “Jean-Luc” in ••• → Add a word. Hold the period key and slide to the punctuation you need."),
+        ("Catch a typo before it sticks","Edit a word you just finished, then press space. A typo learned only once drops out when you replace it. Manually saved words stay."),
+        ("Bring back a hidden word","Add it again with ••• → Add a word. With learning on, you can also type the whole word and finish it with a space."),
+        ("Search your vocabulary","In Word lists, tap the magnifying glass, enter part of a word and tap Show. Your search stays out of the message you’re writing."),
+        ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Flourish’s suggestions and four times from Apple’s AI suggestions."),
+        ("See what follows “good”","Open Word lists → Pairs and search for “good”. Look for combinations like “good morning” and “good luck” and compare their counts."),
+        ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI."),
+        ("Why only one AI word?","Flourish skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below."),
+        ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app."),
+        ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons."),
+        ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed."),
+        ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Flourish’s swipe candidates. Tap typing can still suggest new completions."),
+        ("Use Flourish without AI","Turn off AI under Typing. You’ll still get immediate suggestions from the dictionary and your typing history."),
+        ("See why a word was skipped","With Swipe diagnostics on, open ••• → Swipe reports. Find AI predictions discarded to see why a word didn’t make the row."),
+        ("Read your swipe path","In a swipe report, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
+        ("Know when you’re recording","The red REC badge means diagnostics are on. Reports can include nearby text. Turn off Swipe diagnostics in Troubleshooting when you’re done."),
+        ("Check which build is running","Tap ••• and look beside the Flourish icon. That’s the build of the keyboard you’re typing with."),
+        ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
+        ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
+        ("Keep your typing on your device","Leave Full Access off when you install Flourish. Swipe typing, personal vocabulary and supported on-device AI all work without it."),
+        ("Pick up where you left off","Browse with Previous and Next. Flourish remembers your place and moves forward one tip each day."),
+        ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
         ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
         ("Wait for the right word","Pause at the end of a swipe. Lift on the word you want. If none fit, lift when the red × at the end of the second row lights up."),
         ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again."),
@@ -284,27 +334,29 @@ private struct DailyTip:View {
     ]
 
     @Environment(\.scenePhase) private var phase
-    @State private var day = Calendar.current.startOfDay(for:Date())
-    @State private var offset = 0
+    @AppStorage("dailyTip.position") private var position = ""
+    @State private var day = TipPosition.day(Date())
+    @State private var browsing = false
     private var count:Int { Self.tips.count }
     private var index:Int {
-        let calendar = Calendar.current
-        let days = calendar.dateComponents([.day],from:calendar.startOfDay(for:Date(timeIntervalSince1970:0)),to:day).day ?? 0
-        return ((days + offset) % count + count) % count
+        TipPosition.index(position, day:day, titles:Self.tips.map { $0.0 })
     }
     private func refreshDay() {
-        let today = Calendar.current.startOfDay(for:Date())
-        if day != today { day = today; offset = 0 }
+        let today = TipPosition.day(Date())
+        if day != today { browsing = false; day = today }
     }
     private func step(_ direction:Int) {
-        offset = (offset + direction + count) % count
+        refreshDay()
+        let next = (index + direction + count) % count
+        position = TipPosition.save(title:Self.tips[next].0, day:day)
+        browsing = true
     }
 
     var body:some View {
         let tip = Self.tips[index]
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Label(offset == 0 ? "Tip of the day" : "Typing tips",systemImage:"lightbulb.fill")
+                Label(!browsing ? "Tip of the day" : "Typing tips",systemImage:"lightbulb.fill")
                     .font(.subheadline.bold()).foregroundStyle(.tint)
                 Spacer()
                 Text("\(index + 1) of \(count)").font(.caption.monospacedDigit())

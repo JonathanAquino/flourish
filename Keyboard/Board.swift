@@ -40,6 +40,20 @@ private struct AIHelpButton:View {
     }
 }
 
+private struct SwipeFrames: PreferenceKey {
+    static let defaultValue = [SwipeRegion:CGRect]()
+    static func reduce(value:inout [SwipeRegion:CGRect],nextValue:()->[SwipeRegion:CGRect]) {
+        value.merge(nextValue(),uniquingKeysWith:{ _,new in new })
+    }
+}
+private extension View {
+    func swipeFrame(_ region:SwipeRegion) -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(key:SwipeFrames.self,value:[region:geometry.frame(in:.named("swipeBoard"))])
+        })
+    }
+}
+
 @MainActor
 struct Board: View {
     @ObservedObject var controller: KeyboardSession
@@ -47,6 +61,10 @@ struct Board: View {
     @State private var times = [TimeInterval]()
     @GestureState private var dragging = false
     @State private var tracing = false
+    @State private var swipeFrames = SwipeFrames.defaultValue
+    private func steer(_ location:CGPoint) {
+        controller.steerSwipe(SwipeRegion.hit(location,frames:swipeFrames))
+    }
     @State private var confirm = false
     @State private var help:Guide?
     private func question(_ item:Guide) -> some View {
@@ -118,7 +136,7 @@ struct Board: View {
         .gesture(DragGesture(minimumDistance:0)
         .updating($dragging) { _, active, _ in active = true }
         .onChanged { value in
-            guard !controller.swipeLocked else { return }
+            if controller.swipeLocked { steer(value.location); return }
             if points.isEmpty || points.first != value.startLocation { points = [value.startLocation]; times = [value.time.timeIntervalSinceReferenceDate] }
             guard w > 0, h > 0, Recognizer.distance(points.last!,value.location) > 2 else { return }
             if points.count >= 1000 {
@@ -142,6 +160,7 @@ struct Board: View {
             if controller.mode == .add || !points.contains(where:{ Recognizer.distance($0,start) > w*(controller.history.steadier ? 0.86 : 0.62) }) {
                 controller.type(String(Array(rows[y])[x]))
             } else {
+                if controller.swipeLocked { steer(value.location) }
                 let path = controller.swipeLocked ? points : points+[value.location]
                 controller.swipe(path.map { CGPoint(x:$0.x/w,y:$0.y/h) },
                     times:controller.swipeLocked ? times : times+[value.time.timeIntervalSinceReferenceDate])
@@ -169,7 +188,7 @@ struct Board: View {
                     .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
                     .background(index == (controller.scanIndex ?? 0) ? letters : accents,in:RoundedRectangle(cornerRadius:9))
                     .overlay(alignment:.bottom) {
-                        if controller.scanIndex == index {
+                        if controller.scanIndex == index && !controller.steeringSwipe {
                             ScanProgress(color:controller.palette.trail,seconds:controller.history.interval).id(index)
                                 .frame(height:3).padding(.horizontal,7).padding(.bottom,3)
                         }
@@ -179,7 +198,7 @@ struct Board: View {
                             RoundedRectangle(cornerRadius:9).strokeBorder(controller.palette.trail,lineWidth:controller.scanIndex == nil ? 2 : 3)
                         }
                     }
-                .padding(1)
+                .padding(1).swipeFrame(.word(index))
         }.padding(1).allowsHitTesting(false)
     }
     private func strip(_ items:[KeyboardSession.BarItem]) -> some View {
@@ -216,7 +235,8 @@ struct Board: View {
                 strip(items)
             }
             if live && controller.showsSwipeCancel {
-                SwipeCancelKey(active:controller.cancelHighlighted,seconds:controller.history.interval)
+                SwipeCancelKey(active:controller.cancelHighlighted,seconds:controller.history.interval,paused:controller.steeringSwipe)
+                    .swipeFrame(.cancel)
             }
         }
     }
@@ -638,7 +658,7 @@ struct Board: View {
             VStack(spacing:0) {
                 if let query = controller.emojiQuery {
                     EmojiResults(query:query) { controller.endEmoji($0) }.frame(height:bar)
-                } else { header.frame(height:bar) }
+                } else { header.frame(height:bar).swipeFrame(.localRow) }
                 switch controller.mode {
                 #if os(iOS)
                 case .tuning, .themes: settings
@@ -657,7 +677,7 @@ struct Board: View {
                     if typing {
                         if let query = controller.emojiQuery {
                             searchBar(query).frame(height:h)
-                        } else if controller.showsAIRow { aiRow.frame(height:h) }
+                        } else if controller.showsAIRow { aiRow.frame(height:h).swipeFrame(.aiRow) }
                         if controller.showsNumberRow { digits.frame(height:h) }
                     } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
                         guesses().frame(height:h)
@@ -669,7 +689,7 @@ struct Board: View {
                     if let page = controller.symbolPage, controller.mode == .typing {
                         symbolGrid(page,size:CGSize(width:g.size.width,height:3*h))
                     } else {
-                        grid(CGSize(width:g.size.width,height:3*h))
+                        grid(CGSize(width:g.size.width,height:3*h)).swipeFrame(.grid)
                     }
                     if controller.mode == .typing {
                         bottom(g.size.width).frame(height:h)
@@ -686,7 +706,9 @@ struct Board: View {
                     }
                 }
             }
-        }.foregroundStyle(ink)
+        }.coordinateSpace(name:"swipeBoard")
+        .onPreferenceChange(SwipeFrames.self) { swipeFrames = $0 }
+        .foregroundStyle(ink)
         .background(controller.palette.base)
         .allowsHitTesting(help == nil).accessibilityHidden(help != nil)
         .overlay {
@@ -959,6 +981,7 @@ private struct PunctuationTouch:UIViewRepresentable {
 private struct SwipeCancelKey:View {
     let active:Bool
     let seconds:Double
+    let paused:Bool
     private let red = Color(red:0.76,green:0.05,blue:0.15)
     var body:some View {
         Image(systemName:"xmark")
@@ -969,8 +992,10 @@ private struct SwipeCancelKey:View {
             .overlay {
                 if active {
                     RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:2)
-                    ScanProgress(color:.white,seconds:seconds).frame(height:3)
-                        .padding(.horizontal,5).padding(.bottom,5).frame(maxHeight:.infinity,alignment:.bottom)
+                    if !paused {
+                        ScanProgress(color:.white,seconds:seconds).frame(height:3)
+                            .padding(.horizontal,5).padding(.bottom,5).frame(maxHeight:.infinity,alignment:.bottom)
+                    }
                 }
             }
             .padding(2).allowsHitTesting(false)

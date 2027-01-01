@@ -21,6 +21,25 @@ extension Document {
     var allowsWordSpacing:Bool { true }
 }
 
+// Frames are reported by the rendered controls, including their padding.
+// The gesture stays attached to the letter grid until the finger lifts.
+enum SwipeRegion: Hashable {
+    case grid, localRow, aiRow, word(Int), cancel
+
+    static func hit(_ location:CGPoint, frames:[SwipeRegion:CGRect]) -> SwipeRegion? {
+        guard let grid = frames[.grid] else { return nil }
+        let point = CGPoint(x:grid.minX + location.x,y:grid.minY + location.y)
+        if grid.contains(point) { return .grid }
+        if frames[.cancel]?.contains(point) == true { return .cancel }
+        for (region,frame) in frames {
+            if case .word = region, frame.contains(point) { return region }
+        }
+        if frames[.localRow]?.contains(point) == true { return .localRow }
+        if frames[.aiRow]?.contains(point) == true { return .aiRow }
+        return nil
+    }
+}
+
 // A single touch can select, open Forget, or page, never more than one.
 struct SuggestionTouch {
     enum Action:Equatable { case tap, forget, cancel }
@@ -434,6 +453,37 @@ struct SwipeReport:Identifiable,Codable {
     // Cancel is a separate stop so an arriving AI word cannot take its place.
     private enum ScanStop:Equatable { case word(Int), cancel }
     @Published private var scanStop:ScanStop?
+    @Published private var pausedStop:ScanStop?
+    private var deferredReply:ModelReply?
+    var steeringSwipe:Bool { pausedStop != nil }
+
+    func steerSwipe(_ region:SwipeRegion?) {
+        guard swipeLocked, let region, let current = scanStop else { return }
+        if region == .grid {
+            guard let previous = pausedStop else { return }
+            pausedStop = nil
+            scanStop = previous
+            if let reply = deferredReply {
+                deferredReply = nil
+                showHeldReply(reply)
+            }
+            runCountdown()
+            return
+        }
+        if !steeringSwipe {
+            pausedStop = current
+            cycleTask?.cancel()
+            cycleTask = nil
+        }
+        // Gaps, status labels and the sparkle icon keep the last highlight.
+        switch region {
+        case .word(let i) where liveGuesses.indices.contains(i):
+            if current != .word(i) { scanStop = .word(i) }
+        case .cancel where showsSwipeCancel:
+            if current != .cancel { scanStop = .cancel }
+        default: break
+        }
+    }
     var showsSwipeCancel:Bool { scanStop != nil && showsAIRow }
     var cancelHighlighted:Bool { scanStop == .cancel }
     var scanIndex:Int? {
@@ -612,6 +662,8 @@ struct SwipeReport:Identifiable,Codable {
         anchor = nil
         frozenPath = nil
         lockAt = nil
+        if steeringSwipe { pausedStop = nil }
+        deferredReply = nil
         if scanStop != nil { scanStop = nil }
         if scanUsesModel {
             liveGuesses.removeLast(liveAlternatives.count)
@@ -678,6 +730,7 @@ struct SwipeReport:Identifiable,Codable {
         newestPath = nil
     }
     private func showHeldReply(_ reply:ModelReply) {
+        if steeringSwipe { deferredReply = reply; return }
         guard let path = frozenPath ?? previewPath, mode == .typing else { return }
         let picks = SwipePicks.check(reply.text,candidates:earlyWords.map(\.word),trace:path,history:history)
         guard !picks.accepted.isEmpty else {
@@ -696,8 +749,11 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func startScan() {
         if lockAt == nil { lockAt = ContinuousClock.now.advanced(by:.milliseconds(history.value(.lockDelay) * SwipeSetting.lockStepMS)) }
-        cycleTask?.cancel()
         scanStop = .word(0)
+        runCountdown()
+    }
+    private func runCountdown() {
+        cycleTask?.cancel()
         let interval = history.interval
         cycleTask = Task { [weak self] in
             while !Task.isCancelled && self != nil {
@@ -1782,6 +1838,7 @@ struct SwipeReport:Identifiable,Codable {
         let job = held == nil || resumeHeld ? early : nil
         if job != nil { early = nil }
         let cycling = scanIndex != nil
+        let slid = steeringSwipe
         let selected = held == nil ? nil : liveGuesses.dropFirst(scanIndex ?? 0).first
         let local = previewRanking
         let ordered = liveGuesses
@@ -1847,7 +1904,7 @@ struct SwipeReport:Identifiable,Codable {
         let reusable = earlyRoute == route && earlyContext == context && earlyWords.prefix(limit) == matches.prefix(limit)
         if recording {
             var report = SwipeReport(context:context,local:ranked,inserted:inserted,
-                order:selected == nil ? choices : ordered,selection:selected == nil ? "Quick swipe" : "Held · "+word,pageSize:history.slots)
+                order:selected == nil ? choices : ordered,selection:selected == nil ? "Quick swipe" : (slid ? "Slide · " : "Held · ")+word,pageSize:history.slots)
             report.swipePath = Recognizer.route(held ?? path)
             report.condensedPath = condensed
             report.cancelledEarly = cancelled + (job != nil && !reusable && response == nil ? 1 : 0)

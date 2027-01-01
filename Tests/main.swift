@@ -436,6 +436,80 @@ import Foundation
         k.close()
         print("Emoji search, swipe, cancellation, shortcut, field changes and insertion passed")
     }
+    @MainActor static func testSteering(_ engine:Recognizer,_ file:URL) async throws {
+        for gap in [0,44] {
+            let frames:[SwipeRegion:CGRect] = [
+                .grid:CGRect(x:0,y:88+gap,width:390,height:132),
+                .localRow:CGRect(x:0,y:0,width:390,height:44),
+                .aiRow:CGRect(x:0,y:44,width:390,height:44),
+                .word(0):CGRect(x:32,y:0,width:179,height:44),
+                .word(1):CGRect(x:211,y:0,width:179,height:44),
+                .word(2):CGRect(x:28,y:44,width:325,height:44),
+                .cancel:CGRect(x:353,y:44,width:37,height:44)]
+            func hit(_ x:Int,_ y:Int) -> SwipeRegion? {
+                SwipeRegion.hit(CGPoint(x:x,y:y-88-gap),frames:frames)
+            }
+            precondition(hit(10,10) == .localRow && hit(275,30) == .word(1))
+            precondition(hit(17,64) == .aiRow && hit(250,64) == .word(2))
+            precondition(hit(378,64) == .cancel && hit(90,120+gap) == .grid)
+            if gap > 0 { precondition(hit(170,103) == nil) }
+        }
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        d.beforeCursor = "very "
+        let path = Recognizer.path("good")
+        k.adjust(.words,by:-99)
+        k.adjust(.pause,by:-99)
+        k.adjust(.seconds,by:-99)
+        k.adjust(.lockDelay,by:-99)
+        var reply = false
+        k.modelRunner = { _,words,_,_,_ in
+            while !reply && !Task.isCancelled { try? await Task.sleep(for:.milliseconds(10)) }
+            return (words[2...3].map(\.word).joined(separator:","),"")
+        }
+        func start() async throws {
+            k.previewSwipe(path)
+            k.steerSwipe(.word(1))
+            precondition(!k.steeringSwipe)
+            let deadline = ContinuousClock.now.advanced(by:.seconds(3))
+            while !k.swipeLocked && ContinuousClock.now < deadline {
+                try await Task.sleep(for:.milliseconds(10))
+            }
+            precondition(k.swipeLocked && k.scanIndex == 0)
+        }
+        try await start()
+        k.steerSwipe(.aiRow)
+        k.steerSwipe(.word(1))
+        let before = k.liveGuesses
+        reply = true
+        try await Task.sleep(for:.milliseconds(710))
+        precondition(k.steeringSwipe && k.scanIndex == 1 && k.liveGuesses == before && !k.scanUsesModel)
+        k.steerSwipe(.grid)
+        precondition(!k.steeringSwipe && k.scanIndex == 0 && k.liveAlternatives.count == 2)
+        try await Task.sleep(for:.milliseconds(580))
+        precondition(k.scanIndex == 1)
+        k.steerSwipe(.cancel)
+        precondition(k.cancelHighlighted)
+        k.steerSwipe(.word(2))
+        let ai = k.liveAlternatives[0]
+        k.swipe(path)
+        precondition(k.heldChoice == ai && d.beforeCursor == "very "+ai+" " && !k.steeringSwipe)
+        k.eraseWord()
+        try await start()
+        k.steerSwipe(.cancel)
+        k.swipe(path)
+        precondition(d.beforeCursor == "very " && !k.steeringSwipe && !k.swipeLocked)
+        k.toggleModel()
+        try await start()
+        precondition(!k.showsAIRow)
+        let local = k.liveGuesses[1]
+        k.steerSwipe(.word(1))
+        k.swipe(path)
+        precondition(k.heldChoice == local && d.beforeCursor == "very "+local+" ")
+        k.close()
+        print("Locked steering, row geometry, delayed AI, resume, cancel and local-only selection passed")
+    }
+
     @MainActor static func testCancel(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -1622,6 +1696,15 @@ import Foundation
         try testCompactAndDelete(engine,folder.appendingPathComponent("compact"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
+        let titles = ["First","Second","Third"]
+        let bookmark = TipPosition.save(title:"Third",day:50)
+        precondition(TipPosition.index(bookmark,day:50,titles:titles) == 2)
+        precondition(TipPosition.index(bookmark,day:51,titles:titles) == 0)
+        precondition(TipPosition.index(bookmark,day:55,titles:titles) == 1)
+        precondition(TipPosition.index(bookmark,day:50,titles:titles.reversed()) == 0)
+        precondition(TipPosition.index("",day:50,titles:titles) == 2)
+        print("Tip position survives relaunch, wraparound, missed days and reordering")
+        try await testSteering(engine,folder.appendingPathComponent("steering-test"))
         try await testCancel(engine,folder.appendingPathComponent("cancel-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()
