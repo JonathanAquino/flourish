@@ -244,8 +244,10 @@ struct Board: View {
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
             case .pasteTest: Text("Backup test").bold().frame(maxWidth:.infinity)
             case .settings:
-                Label("Flourish Build \(Bundle.main.flourishBuild)",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill").lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth:.infinity)
+                HStack(spacing:7) {
+                    flourishIcon
+                    Text("Flourish Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
+                }.frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
                     .frame(maxWidth:.infinity)
@@ -317,11 +319,17 @@ struct Board: View {
     private var settings: some View {
         ScrollView {
             VStack(spacing:4) {
-                keyboardSizeButton(minimized:false).frame(height:44)
+                HStack(spacing:0) {
+                    keyboardSizeButton(minimized:false)
+                    question(.minimize)
+                }.frame(height:44)
                 if Bundle.main.bundleURL.pathExtension == "appex" {
-                    key("Import backup · Paste test",false) {
-                        confirm = false
-                        controller.mode = .pasteTest
+                    HStack(spacing:0) {
+                        key("Import backup · Paste test",false) {
+                            confirm = false
+                            controller.mode = .pasteTest
+                        }
+                        question(.pasteTest)
                     }.frame(height:44)
                 }
                 HStack(spacing:0) {
@@ -583,17 +591,29 @@ struct Board: View {
                 .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
     }
+    private var flourishIcon: some View {
+        #if os(iOS)
+        let name = Bundle.main.bundleURL.pathExtension == "appex" ? "Flourish" : "FlourishMark"
+        #else
+        let name = "Flourish"
+        #endif
+        return Image(decorative:name)
+            .resizable().scaledToFit().frame(width:22,height:22)
+            .clipShape(RoundedRectangle(cornerRadius:5,style:.continuous))
+    }
     private func keyboardSizeButton(minimized:Bool) -> some View {
         Button {
             confirm = false
             if minimized { controller.maximize() } else { controller.minimize() }
         } label: {
-            Label(minimized ? "Maximize keyboard" : "Minimize keyboard",
-                  systemImage:minimized ? "point.topleft.down.to.point.bottomright.curvepath.fill" : "chevron.down")
-                .font(.system(size:15,weight:.semibold,design:.rounded))
+            HStack(spacing:6) {
+                if minimized { flourishIcon } else { Image(systemName:"chevron.down") }
+                Text(minimized ? "Maximize keyboard" : "Minimize keyboard")
+            }
+                .font(.system(size:15,weight:.medium,design:.rounded))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
-                .background(accents,in:RoundedRectangle(cornerRadius:9))
+                .background(minimized ? accents : letters,in:RoundedRectangle(cornerRadius:9))
                 .padding(2).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }

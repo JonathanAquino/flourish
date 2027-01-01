@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        F97000000000000000000001 /* Flourish.png in Resources */ = {isa = PBXBuildFile; fileRef = F97000000000000000000002; };
         F93000000000000000000001 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
         F93000000000000000000002 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
         E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
@@ -62,6 +63,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        F97000000000000000000002 /* Flourish.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Assets.xcassets/FlourishMark.imageset/Flourish.png; sourceTree = SOURCE_ROOT; };
         F93000000000000000000003 /* GuideShots */ = {isa = PBXFileReference; lastKnownFileType = folder; path = GuideShots; sourceTree = "<group>"; };
         E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Preferences.swift; sourceTree = "<group>"; };
         D81000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/GuideContent.swift; sourceTree = "<group>"; };
@@ -112,6 +114,7 @@
 				000000000000000000000019 /* words.txt */,
 				F93000000000000000000003 /* GuideShots */,
 				D00000000000000000000003 /* Assets.xcassets */,
+				F97000000000000000000002 /* Flourish.png */,
 				D00000000000000000000001 /* casing.txt */,
 				A65000000000000000000003 /* emoji.txt */,
 				00000000000000000000001A /* Keyboard/Info.plist */,
@@ -219,6 +222,7 @@
 			files = (
 				00000000000000000000004F /* words.txt in Resources */,
 				F93000000000000000000002 /* GuideShots in Resources */,
+				F97000000000000000000001 /* Flourish.png in Resources */,
 				D00000000000000000000002 /* casing.txt in Resources */,
 				A65000000000000000000004 /* emoji.txt in Resources */,
 			);
@@ -275,7 +279,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 96;
+				CURRENT_PROJECT_VERSION = 97;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -289,7 +293,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 96;
+				CURRENT_PROJECT_VERSION = 97;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
