@@ -18,6 +18,49 @@ import Foundation
 }
 
 @main struct Suite {
+    @MainActor static func testNumbers(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        var calls = 0
+        k.tapRunner = { _,_,_,_ in calls += 1; return ("today","") }
+        d.beforeCursor = "Pay "
+        k.refresh()
+        precondition(!k.barItems.isEmpty)
+        for c in "1,234.50" {
+            k.type(String(c))
+            precondition(k.barItems.isEmpty && k.showsNumberRow)
+            k.refresh()
+            precondition(k.barItems.isEmpty && k.showsNumberRow)
+        }
+        precondition(d.beforeCursor == "Pay 1,234.50")
+        k.erase()
+        precondition(k.barItems.isEmpty)
+        for value in ["At 12:", "On 2026-12-","Call 604-", "Total ٣"] {
+            d.beforeCursor = value
+            k.refresh()
+            precondition(k.barItems.isEmpty && k.showsNumberRow)
+        }
+        d.beforeCursor = "Pay "
+        d.afterCursor = "23"
+        k.refresh()
+        precondition(k.barItems.isEmpty)
+        d.afterCursor = ""
+        d.delayInsert = true
+        k.type("1")
+        precondition(k.barItems.isEmpty)
+        d.flushInsert()
+        k.refresh()
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(k.barItems.isEmpty && k.showsNumberRow && calls == 0)
+        d.delayInsert = false
+        k.type(" ")
+        precondition(!k.localItems.isEmpty)
+        k.type("c")
+        precondition(k.localItems.first?.label == "c")
+        k.close()
+        print("Numeric input suppresses local and AI suggestions until the next word")
+    }
+
     @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
         let local = ["a","b","c","d","e","f","g","h","i","j"]
         precondition(SwipePrompt.make("word",scored(local),6).contains("Already visible: a, b, c, d, e, f."))
@@ -864,6 +907,7 @@ import Foundation
         precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
+        try await testNumbers(engine,folder.appendingPathComponent("number-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()
         try testCapacity(folder.appendingPathComponent("capacity"))

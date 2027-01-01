@@ -803,6 +803,12 @@ struct SwipeReport:Identifiable,Codable {
     private func predict() {
         guard mode == .typing, let d = document, !d.selected else { return }
         let value = d.beforeCursor
+        // Keep the digits available throughout a number, including the pause
+        // after a decimal point, grouping mark, date separator or time colon.
+        let right = d.afterCursor.first
+        guard right?.isNumber != true, value.last?.isNumber != true else { return }
+        if let last = value.last, ".,:/-–’'٫٬".contains(last),
+           value.dropLast().last?.isNumber == true { return }
         let prefix = String(value.reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed())
         guard d.afterCursor.first?.isLetter != true else { return }
         let leading = value.dropLast(prefix.count)
@@ -1166,7 +1172,8 @@ struct SwipeReport:Identifiable,Codable {
         if key.first?.isLetter != true && !apostrophe { undoTrace = nil }
         spaceAnchor = nil
         finish(true)
-        defer { predict() }
+        // Some hosts update beforeCursor asynchronously after insertText.
+        defer { if key.last?.isNumber != true { predict() } }
         note = ""
         if trim && key == " " { return }
         if trim { d.delete() }
