@@ -14,3 +14,7 @@ Run `python3 Tools/train.py /path/to/eng_sentences_CC0.tsv.bz2` in the project d
 The same CC0 input produces casing.txt, separate from the unchanged word and pair counts. For a lowercase key, Flourish looks up its usual spelling using the last token of a row. Two-token rows include the preceding lowercase word as context. The training script ignores sentence-initial words, requires a repeated form with at least 90% agreement and fewer than three lowercase observations, and records context-specific spellings after three or more unanimous examples. This snapshot has 2,079 standalone spellings and 350 context rows. Some words have several meanings and the source can reflect topic bias.
 
 - casing.txt SHA-256 10f4068ab12c55a57ab34a5a1cce58a3a5a9e914107036cdc946965a1d74e509
+
+## Offline emoji search
+
+Run `python3 Tools/emoji.py DIRECTORY` with [emoji-test.txt](https://unicode.org/Public/emoji/16.0/emoji-test.txt), CLDR 46 English [annotations](https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotations/en.xml) and [derived annotations](https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotationsDerived/en.xml) saved as annotations.xml and annotationsDerived.xml, and [license.txt](https://www.unicode.org/license.txt). The bundled emoji.txt contains the Unicode license, fully qualified emoji sequences, normalized English names and keywords. The keyboard uses the system font.

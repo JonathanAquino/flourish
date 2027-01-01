@@ -223,13 +223,21 @@ private struct SettingsView: View {
     @State private var shortcutDraft = ""
     @FocusState private var editingShortcut:Bool
     private func setShortcut(_ value:String) {
+        prefs.emojiKey = emojiOnTap
         prefs.shortcut = value
         shortcutDraft = ""
         editingShortcut = false
         saveImmediate(theme:false)
     }
+    private var emojiOnTap:Bool { prefs.emojiKey ?? (KeyboardPreferences.keyLabel(prefs.shortcut) == ",") }
     private var shortcutEditor:some View {
         VStack(alignment:.leading,spacing:4) {
+            Toggle("Emoji search on tap",isOn:Binding(get:{ emojiOnTap },set:{
+                prefs.emojiKey = $0
+                saveImmediate(theme:false)
+            }))
+            Text(emojiOnTap ? "Hold the smiley to type “"+KeyboardPreferences.keyLabel(prefs.shortcut)+"”." : "Hold the character to search emoji.")
+                .font(.footnote).foregroundStyle(.secondary)
             HStack {
                 TextField("Type or paste one character",text:$shortcutDraft)
                     .focused($editingShortcut).textFieldStyle(.roundedBorder)
@@ -351,7 +359,7 @@ private struct SettingsView: View {
             Text("Typing")
         } footer: {
             if saved == nil {
-                Text("Tap Apply to keyboard to start using these settings. Theme, comma key, punctuation, swipe strategy and diagnostics save immediately.")
+                Text("Tap Apply to keyboard to start using these settings. Theme, key beside space, punctuation, swipe strategy and diagnostics save immediately.")
             } else {
                 Text("Changes save automatically. Reopen the keyboard to use them.")
             }
@@ -382,9 +390,9 @@ private struct SettingsView: View {
                     shortcutEditor
                 } label: {
                     HStack {
-                        Text("Comma key")
+                        Text("Key beside space")
                         Spacer()
-                        Text(verbatim:KeyboardPreferences.keyLabel(prefs.shortcut))
+                        Text(verbatim:emojiOnTap ? "☺︎" : KeyboardPreferences.keyLabel(prefs.shortcut))
                             .font(.title2).foregroundStyle(.secondary)
                     }
                 }

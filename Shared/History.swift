@@ -54,6 +54,8 @@ struct History: Codable {
         recentAdditions = [key] + (recentAdditions ?? []).filter { $0 != key }.prefix(9)
     }
     var offset = CGPoint.zero
+    var emojiKey:Bool?
+    var opensEmoji:Bool { emojiKey ?? (shortcutLabel == ",") }
     var shortcut:String?
     var shortcutLabel:String { KeyboardPreferences.keyLabel(shortcut) }
     var punctuation:String?
@@ -203,6 +205,7 @@ extension History {
     }
 
     mutating func use(_ prefs:KeyboardPreferences) {
+        if let emoji = prefs.emojiKey { emojiKey = emoji }
         if let shortcut = prefs.shortcut { self.shortcut = KeyboardPreferences.keyLabel(shortcut) }
         if let marks = prefs.punctuation { punctuation = PunctuationPicker(marks).text }
         if let value = prefs.strategy { strategy = value }

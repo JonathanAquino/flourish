@@ -209,6 +209,51 @@ import Foundation
         print("Numeric input suppresses local and AI suggestions until the next word")
     }
 
+    @MainActor static func testEmoji(_ engine:Recognizer,_ file:URL) {
+        let d = Mock()
+        d.beforeCursor = "keep "
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        let index = EmojiIndex.shared
+        for (q,icon) in [("coffee","☕"),("Canada","🇨🇦"),("thumbs up","👍"),("love","❤️"),("lol","😂")] {
+            precondition(index.results(q).prefix(10).contains(icon))
+        }
+        var h = History()
+        h.use(KeyboardPreferences(shortcut:";"))
+        precondition(!h.opensEmoji)
+        h.use(KeyboardPreferences(emojiKey:true,shortcut:";"))
+        precondition(h.opensEmoji && h.shortcutLabel == ";")
+        k.shortcutKey(held:false)
+        k.erase()
+        k.eraseWord()
+        k.type("c")
+        k.type("a")
+        k.type("x")
+        k.erase()
+        k.refresh()
+        precondition(k.emojiQuery == "ca" && d.beforeCursor == "keep ")
+        k.type("t")
+        k.type(" ")
+        k.type("d")
+        k.eraseWord()
+        precondition(k.emojiQuery == "cat")
+        k.clearEmoji()
+        k.swipe(Recognizer.path("good"))
+        precondition(k.emojiQuery?.isEmpty == false && k.reports.isEmpty && k.history.counts.isEmpty)
+        k.endEmoji()
+        precondition(k.emojiQuery == nil && d.beforeCursor == "keep ")
+        k.shortcutKey(held:false)
+        for c in "coffee" { k.type(String(c)) }
+        k.type("\n")
+        precondition(d.beforeCursor == "keep ☕" && k.emojiQuery == nil)
+        k.shortcutKey(held:true)
+        precondition(d.beforeCursor == "keep ☕,")
+        k.shortcutKey(held:false)
+        d.documentID = UUID()
+        k.endEmoji("😂")
+        precondition(d.beforeCursor == "keep ☕,")
+        k.close()
+        print("Emoji search, swipe, cancellation, shortcut, field changes and insertion passed")
+    }
     @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
         for n in 2...10 {
             let request = "Requested word count: \(2*n)"
@@ -1130,6 +1175,7 @@ import Foundation
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
+        testEmoji(engine,folder.appendingPathComponent("emoji"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()
         try testCapacity(folder.appendingPathComponent("capacity"))

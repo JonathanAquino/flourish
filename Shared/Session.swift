@@ -552,7 +552,31 @@ struct SwipeReport:Identifiable,Codable {
     }
 
     // One ranking at a time. While it runs, keep just the newest finger position.
+    @Published private(set) var emojiQuery:String? { didSet {
+        if (emojiQuery == nil) != (oldValue == nil) { layoutChanged?() }
+    } }
+    private var emojiField:UUID?
+    func shortcutKey(held:Bool) {
+        if emojiQuery != nil { endEmoji(); return }
+        if history.opensEmoji == held { shift = false; type(history.shortcutLabel); return }
+        guard mode == .typing, let d = document else { return }
+        close()
+        emojiField = d.documentID
+        emojiQuery = ""
+    }
+    func endEmoji(_ icon:String? = nil) {
+        guard emojiQuery != nil else { return }
+        let sameField = document?.documentID == emojiField
+        emojiQuery = nil
+        emojiField = nil
+        symbolPage = nil
+        shift = false
+        if sameField, let icon { document?.insert(icon) }
+        refresh()
+    }
+    func clearEmoji() { if emojiQuery != nil { emojiQuery = "" } }
     func previewSwipe(_ path:[CGPoint]) {
+        guard emojiQuery == nil else { return }
         guard (mode == .typing || mode == .practice), !symbols, path.count > 1 else { return }
         guard !swipeLocked else { return }
         if mode == .typing, anchor == nil { refreshStrategy() }
@@ -616,7 +640,7 @@ struct SwipeReport:Identifiable,Codable {
         mode == .typing && !history.paused && history.useModel != false && (!symbols || numberRowEnabled)
     }
     // Never resize for an asynchronous model reply or a changing swipe path.
-    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsAIRow ? 1 : 0) }
+    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsAIRow || emojiQuery != nil ? 1 : 0) }
     func boardHeight(wide:Bool) -> CGFloat {
         guard mode == .typing else { return wide ? 222 : 300 }
         return CGFloat(typingRows) * (wide ? 37 : 44)
@@ -688,6 +712,10 @@ struct SwipeReport:Identifiable,Codable {
         note = storageWarning ? "Temporary theme" : theme.name+" applied"
     }
     func refresh() {
+        if emojiQuery != nil {
+            guard document?.documentID != emojiField else { return }
+            close()
+        }
         guard mode == .typing, let d = document else { return }
         reconcileTap(d)
         #if os(macOS)
@@ -1136,6 +1164,8 @@ struct SwipeReport:Identifiable,Codable {
         id = nil
     }
     func close() {
+        emojiQuery = nil
+        emojiField = nil
         editableEnd = nil
         sampleResult = nil
         pendingTheme = nil
@@ -1202,6 +1232,12 @@ struct SwipeReport:Identifiable,Codable {
     }
     func type(_ key:String) {
         defer { shift = false }
+        if let query = emojiQuery {
+            if key == "\n" {
+                if let icon = EmojiIndex.shared.results(query).first { endEmoji(icon) }
+            } else if query.count < 48 { emojiQuery = query + key.lowercased() }
+            return
+        }
         let apostrophe = key == "'" || key == "’"
         if mode == .add {
             if key.count == 1, key.first?.isLetter == true || apostrophe, spelling.count < 24 {
@@ -1299,6 +1335,10 @@ struct SwipeReport:Identifiable,Codable {
         return count
     }
     func eraseWord() {
+        if let query = emojiQuery {
+            emojiQuery = query.split(separator:" ").dropLast().joined(separator:" ")
+            return
+        }
         guard mode == .typing, history.swipeDeleteEnabled, let d = document else { return }
         if intact { erase(); return }
         let n = d.selected ? 1 : Self.backwardWordLength(d.beforeCursor)
@@ -1311,6 +1351,7 @@ struct SwipeReport:Identifiable,Codable {
         predict()
     }
     func erase() {
+        if let query = emojiQuery { emojiQuery = String(query.dropLast()); return }
         if mode == .add { if !spelling.isEmpty { spelling.removeLast() }; return }
         guard mode == .typing else { return }
         guard let d = document else { return }
@@ -1330,6 +1371,13 @@ struct SwipeReport:Identifiable,Codable {
         reopenEnd(in:d)
     }
     func swipe(_ path:[CGPoint]) {
+        if let query = emojiQuery {
+            if path.count > 1, let word = engine.rank(path,history:history,previous:"").first {
+                let space = query.isEmpty || query.hasSuffix(" ") ? "" : " "
+                emojiQuery = String((query + space + word).prefix(48))
+            }
+            return
+        }
         if mode == .typing, anchor == nil { refreshStrategy() }
         // Once the preview freezes, lifting accepts the visible highlight even while AI is pending.
         let held = frozenPath

@@ -451,6 +451,57 @@ struct Board: View {
             }.frame(maxHeight:56)
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
+    private var emojiKey:some View {
+        let emoji = controller.history.opensEmoji
+        let mark = controller.history.shortcutLabel
+        return GeometryReader { g in
+            let h = max(0,g.size.height - 4)
+            VStack(spacing:0) {
+                if emoji {
+                    Text(verbatim:mark).font(.system(size:h*0.36,weight:.bold))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(height:h*0.36).offset(y:mark == "," || mark == "." ? -1 : 1)
+                    Image(systemName:"face.smiling").font(.system(size:h*0.47))
+                        .frame(height:h*0.58)
+                } else {
+                    Image(systemName:"face.smiling").font(.system(size:h*0.28))
+                        .frame(height:h*0.36)
+                    Text(verbatim:mark).font(.system(size:h*0.52,weight:.medium))
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(height:h*0.58)
+                }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+        }
+        .contentShape(Rectangle())
+        .gesture(LongPressGesture(minimumDuration:0.4).exclusively(before:TapGesture()).onEnded { action in
+            switch action {
+            case .first: controller.shortcutKey(held:true)
+            case .second: controller.shortcutKey(held:false)
+            }
+        })
+        .accessibilityElement(children:.ignore).accessibilityAddTraits(.isButton)
+        .accessibilityLabel(emoji ? "Search emoji" : mark)
+        .accessibilityAction { controller.shortcutKey(held:false) }
+        .accessibilityAction(named:Text(emoji ? "Insert "+mark : "Search emoji")) { controller.shortcutKey(held:true) }
+    }
+    private func searchBar(_ query:String) -> some View {
+        HStack(spacing:0) {
+            Button { controller.endEmoji() } label: {
+                Image(systemName:"chevron.left").frame(width:42).frame(maxHeight:.infinity).contentShape(Rectangle())
+            }.accessibilityLabel("Cancel emoji search")
+            HStack(spacing:8) {
+                Image(systemName:"magnifyingglass").font(.callout)
+                Text(query.isEmpty ? "Search emoji" : query).opacity(query.isEmpty ? 0.7 : 1)
+                    .lineLimit(1).truncationMode(.head).frame(maxWidth:.infinity,alignment:.leading)
+                if !query.isEmpty {
+                    Button { controller.clearEmoji() } label: {
+                        Image(systemName:"xmark.circle.fill").frame(width:40).frame(maxHeight:.infinity).contentShape(Rectangle())
+                    }.accessibilityLabel("Clear search")
+                }
+            }.padding(.leading,12).frame(maxHeight:.infinity)
+                .background(letters,in:RoundedRectangle(cornerRadius:10)).padding(2)
+        }.buttonStyle(.plain)
+    }
     private func bottom(_ width:CGFloat) -> some View {
         let picker = PunctuationPicker(controller.history.punctuation)
         return HStack(spacing:0) {
@@ -470,14 +521,14 @@ struct Board: View {
                         .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
                 }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
             }
-            key(controller.history.shortcutLabel) {
-                controller.shift = false
-                controller.type(controller.history.shortcutLabel)
-            }
+            if controller.emojiQuery != nil {
+                key("abc") { controller.endEmoji() }.accessibilityLabel("Close emoji search")
+            } else { emojiKey }
             key("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
             PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
                 .frame(width:width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
-            key("↵") { controller.type("\n") }.accessibilityLabel("Return")
+            key(controller.emojiQuery == nil ? "↵" : "✓") { controller.type("\n") }
+                .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
     }
     var body: some View {
@@ -486,7 +537,9 @@ struct Board: View {
             let bar = typing ? g.size.height/CGFloat(controller.typingRows) : min(40,g.size.height*0.16)
             let h = typing ? bar : (g.size.height-bar)/5
             VStack(spacing:0) {
-                header.frame(height:bar)
+                if let query = controller.emojiQuery {
+                    EmojiResults(query:query) { controller.endEmoji($0) }.frame(height:bar)
+                } else { header.frame(height:bar) }
                 switch controller.mode {
                 #if os(iOS)
                 case .tuning, .themes: settings
@@ -502,7 +555,9 @@ struct Board: View {
                 case .review: review
                 default:
                     if typing {
-                        if controller.showsAIRow { aiRow.frame(height:h) }
+                        if let query = controller.emojiQuery {
+                            searchBar(query).frame(height:h)
+                        } else if controller.showsAIRow { aiRow.frame(height:h) }
                         if controller.showsNumberRow { digits.frame(height:h) }
                     } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
                         guesses().frame(height:h)
@@ -1186,5 +1241,27 @@ private struct ReportBrowser:View {
                     .multilineTextAlignment(.center)
             }
         }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)
+    }
+}
+
+private struct EmojiResults:View {
+    let query:String
+    let insert:(String)->Void
+    var body:some View {
+        let results = EmojiIndex.shared.results(query)
+        if results.isEmpty {
+            Text("No matching emoji").font(.subheadline).frame(maxWidth:.infinity)
+        } else {
+            ScrollView(.horizontal,showsIndicators:false) {
+                LazyHStack(spacing:0) {
+                    ForEach(results,id:\.self) { icon in
+                        Button { insert(icon) } label: {
+                            Text(verbatim:icon).font(.system(size:26)).frame(width:44)
+                                .frame(maxHeight:.infinity).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.id(query)
+        }
     }
 }

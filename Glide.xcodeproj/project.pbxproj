@@ -19,14 +19,18 @@
 		00000000000000000000004A /* Keyboard/Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Keyboard/Board.swift */; };
 		00000000000000000000004F /* words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* words.txt */; };
 		D00000000000000000000002 /* casing.txt in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* casing.txt */; };
+		A65000000000000000000004 /* emoji.txt in Resources */ = {isa = PBXBuildFile; fileRef = A65000000000000000000003 /* emoji.txt */; };
 		000000000000000000000078 /* Shared/Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Shared/Session.swift */; };
+		A65000000000000000000001 /* Shared/Emoji.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65000000000000000000000 /* Shared/Emoji.swift */; };
 		B00000000000000000000001 /* Shared/History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* Shared/History.swift */; };
 		B00000000000000000000002 /* Shared/Recognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* Shared/Recognizer.swift */; };
 		B00000000000000000000003 /* Keyboard/Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Keyboard/Board.swift */; };
 		B00000000000000000000004 /* Shared/Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Shared/Session.swift */; };
+		A65000000000000000000002 /* Shared/Emoji.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65000000000000000000000 /* Shared/Emoji.swift */; };
 		B00000000000000000000005 /* words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* words.txt */; };
 		B00000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000003 /* Assets.xcassets */; };
 		B00000000000000000000006 /* casing.txt in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* casing.txt */; };
+		A65000000000000000000005 /* emoji.txt in Resources */ = {isa = PBXBuildFile; fileRef = A65000000000000000000003 /* emoji.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,9 +70,11 @@
 		000000000000000000000019 /* words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = words.txt; sourceTree = "<group>"; };
 		D00000000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D00000000000000000000001 /* casing.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = casing.txt; sourceTree = "<group>"; };
+		A65000000000000000000003 /* emoji.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji.txt; sourceTree = "<group>"; };
 		00000000000000000000001A /* Keyboard/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Keyboard/Info.plist; sourceTree = "<group>"; };
 		00000000000000000000001B /* DATA.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = DATA.md; sourceTree = "<group>"; };
 		00000000000000000000001C /* Shared/Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Session.swift; sourceTree = "<group>"; };
+		A65000000000000000000000 /* Shared/Emoji.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Emoji.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,9 +106,11 @@
 				000000000000000000000019 /* words.txt */,
 				D00000000000000000000003 /* Assets.xcassets */,
 				D00000000000000000000001 /* casing.txt */,
+				A65000000000000000000003 /* emoji.txt */,
 				00000000000000000000001A /* Keyboard/Info.plist */,
 				00000000000000000000001B /* DATA.md */,
 				00000000000000000000001C /* Shared/Session.swift */,
+				A65000000000000000000000 /* Shared/Emoji.swift */,
 				F00000000000000000000001,
                 E00000000000000000000001,
 				000000000000000000000004 /* Products */,
@@ -192,6 +200,7 @@
 				B00000000000000000000005,
 				B00000000000000000000007 /* Assets.xcassets in Resources */,
 				B00000000000000000000006,
+				A65000000000000000000005,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,6 +210,7 @@
 			files = (
 				00000000000000000000004F /* words.txt in Resources */,
 				D00000000000000000000002 /* casing.txt in Resources */,
+				A65000000000000000000004 /* emoji.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -215,6 +225,7 @@
 				B00000000000000000000002,
 				B00000000000000000000003,
 				B00000000000000000000004,
+				A65000000000000000000002,
 				00000000000000000000003D /* App/Glide.swift in Sources */,
 				F00000000000000000000002,
                 E00000000000000000000002,
@@ -230,6 +241,7 @@
 				000000000000000000000049 /* Keyboard/Controller.swift in Sources */,
 				00000000000000000000004A /* Keyboard/Board.swift in Sources */,
 				000000000000000000000078 /* Shared/Session.swift in Sources */,
+				A65000000000000000000001 /* Shared/Emoji.swift in Sources */,
 				F00000000000000000000003,
                 E00000000000000000000003,
 			);
@@ -251,7 +263,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 64;
+				CURRENT_PROJECT_VERSION = 65;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -265,7 +277,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 64;
+				CURRENT_PROJECT_VERSION = 65;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
