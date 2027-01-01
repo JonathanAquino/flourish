@@ -211,7 +211,7 @@ struct Board: View {
             }
             switch controller.mode {
             case .frequencies:
-                Text("Word frequencies").bold().frame(maxWidth:.infinity)
+                Text("Word lists").bold().frame(maxWidth:.infinity)
                 question(.frequencies)
             case .reports: Text("Swipe reports").bold().frame(maxWidth:.infinity)
             case .tuning: Text("Swipe settings").bold().frame(maxWidth:.infinity)
@@ -291,7 +291,7 @@ struct Board: View {
         ScrollView {
             VStack(spacing:4) {
                 HStack(spacing:0) {
-                    key("Word frequencies",false) { confirm = false; controller.mode = .frequencies }
+                    key("Word lists",false) { confirm = false; controller.mode = .frequencies }
                     question(.frequencies)
                 }.frame(height:44)
                 HStack(spacing:0) {
@@ -325,7 +325,7 @@ struct Board: View {
     private var settings: some View {
         VStack(spacing:0) {
             HStack(spacing:0) {
-                key("Word frequencies",false) { confirm = false; controller.mode = .frequencies }
+                key("Word lists",false) { confirm = false; controller.mode = .frequencies }
                 question(.frequencies)
             }
             HStack(spacing:0) {
