@@ -239,7 +239,7 @@ struct Board: View {
             case .themes: Text("Themes").frame(maxWidth:.infinity)
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
             case .settings:
-                Text("Build \(Bundle.main.flourishBuild) · \(controller.history.counts.count) learned").lineLimit(1).minimumScaleFactor(0.7)
+                Text("Flourish Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
