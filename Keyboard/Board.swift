@@ -175,7 +175,19 @@ struct Board: View {
                     .frame(width:28).opacity(empty ? 0.35 : 1).accessibilityLabel("AI suggestions")
             }
             if empty {
-                Spacer(minLength:0)
+                let progress = controller.aiProgress
+                HStack(spacing:7) {
+                    if progress == .waiting {
+                        ProgressView().controlSize(.small).tint(ink).accessibilityHidden(true)
+                    }
+                    Text(verbatim:progress.label)
+                        .font(.system(size:14,weight:.medium,design:.rounded))
+                        .lineLimit(1).minimumScaleFactor(0.72)
+                }
+                .foregroundStyle(ink.opacity(0.87))
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .padding(.trailing,14)
+                .allowsHitTesting(false)
             } else if live {
                 guesses(ai:true)
             } else {

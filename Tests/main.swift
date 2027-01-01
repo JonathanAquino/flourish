@@ -209,6 +209,45 @@ import Foundation
         print("Numeric input suppresses local and AI suggestions until the next word")
     }
 
+    @MainActor static func testAIProgress(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        k.refresh()
+        precondition(k.aiProgress == .idle)
+        k.tapRunner = { _,_,_,_ in ("","Model guardrail triggered") }
+        k.type("c")
+        precondition(k.aiProgress == .waiting)
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress.label == "Model guardrail triggered")
+        k.tapRunner = { _,_,_,_ in ("","Empty model reply") }
+        k.type("o")
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress.label == "AI returned no words")
+        k.tapRunner = { _,_,_,_ in ("cof","") }
+        k.type("f")
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress.label == "AI suggestions already shown above")
+        k.close()
+        d.beforeCursor = "very "
+        k.modelRunner = { _,_,_,_,_ in ("123","") }
+        k.swipe(Recognizer.path("good"))
+        precondition(k.aiProgress == .waiting)
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress.label == "No matching AI suggestions")
+        k.close()
+        k.swipe(Recognizer.path("good"))
+        k.touchBegan()
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress == .idle)
+        k.close()
+        k.nextWordMode = true
+        k.tapRunner = { _,_,_,_ in ("","Model timed out") }
+        k.swipe(Recognizer.path("good"))
+        try await Task.sleep(for:.milliseconds(75))
+        precondition(k.aiProgress.label == "Model timed out")
+        k.close()
+        print("AI row feedback for waiting, errors, no words, duplicates, no matches and cancellation passed")
+    }
     @MainActor static func testStarters(_ engine:Recognizer,_ file:URL) throws {
         let d = Mock()
         let store = LocalStore(file:file)
@@ -1214,6 +1253,7 @@ import Foundation
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
+        try await testAIProgress(engine,folder.appendingPathComponent("progress"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))

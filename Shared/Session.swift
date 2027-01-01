@@ -354,6 +354,31 @@ struct SwipeReport:Identifiable,Codable {
     }
     // The space inserted by a swipe is provisional until the user commits it.
     @Published var nextWordMode = KeyboardPreferences().predictAfterSwipe
+    enum AIProgress:Equatable {
+        case idle, waiting, info(String)
+        var label:String {
+            switch self {
+            case .idle: return ""
+            case .waiting: return "Waiting for on-device AI…"
+            case .info(let message): return message
+            }
+        }
+        static func finished(_ reply:ModelReply, matched:Bool, visible:Bool) -> Self {
+            if visible { return .idle }
+            if reply.text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+                if reply.reason.isEmpty || reply.reason == "Empty model reply" { return .info("AI returned no words") }
+                return .info(reply.reason)
+            }
+            return .info(matched ? "AI suggestions already shown above" : "No matching AI suggestions")
+        }
+    }
+    @Published private var previewProgress = AIProgress.idle
+    @Published private var predictionProgress = AIProgress.idle
+    var aiProgress:AIProgress {
+        guard showsAIRow, pendingForget == nil, emojiQuery == nil else { return .idle }
+        if !liveGuesses.isEmpty { return previewProgress }
+        return showingStarters ? .idle : predictionProgress
+    }
     private func startEarly() {
         guard history.useModel != false, !history.paused, let previewPath, let d = document else { return }
         earlyContext = modelContext(d.beforeCursor)
@@ -362,6 +387,7 @@ struct SwipeReport:Identifiable,Codable {
         earlyRoute = history.swipeStrategy == .path ? Recognizer.route(previewPath) : nil
         let input = Array(earlyWords.prefix(history.value(.swipeCandidates)))
         let started = ContinuousClock.now
+        previewProgress = .waiting
         earlyStarted = started
         early = Task { [weak self,modelRunner,earlyContext,earlyRoute,count = history.slots] in
             let value = await modelRunner(earlyContext,input,count,earlyRoute,false)
@@ -453,6 +479,7 @@ struct SwipeReport:Identifiable,Codable {
     }
 
     private func stopScan() {
+        if previewProgress != .idle { previewProgress = .idle }
         if recording && early != nil && earlyResponse == nil { cancellations += 1 }
         earlyStarted = nil
         earlyContext = ""
@@ -538,6 +565,7 @@ struct SwipeReport:Identifiable,Codable {
         guard let path = frozenPath ?? previewPath, mode == .typing else { return }
         let picks = SwipePicks.check(reply.text,candidates:earlyWords.map(\.word),trace:path,history:history)
         guard !picks.accepted.isEmpty else {
+            previewProgress = .finished(reply,matched:false,visible:false)
             modelStatus = reply.reason.isEmpty ? "No matching suggestions" : reply.reason
             return
         }
@@ -545,6 +573,7 @@ struct SwipeReport:Identifiable,Codable {
         liveForms = Self.acceptedForms(reply.text,words:picks.accepted)
         let result = SuggestionSplit(local:previewRanking.map(\.word),ai:picks.accepted,slots:history.slots)
         // Append without touching scanIndex or restarting the current timer.
+        previewProgress = .finished(reply,matched:true,visible:!result.alternatives.isEmpty)
         liveAlternatives = result.alternatives
         liveGuesses = previewRanking.prefix(history.slots).map(\.word) + liveAlternatives
         modelStatus = "Hold · " + String(picks.accepted.count) + " matched"
@@ -769,6 +798,7 @@ struct SwipeReport:Identifiable,Codable {
         let input = missing ? [] : Array(ranked.prefix(history.value(.candidates)))
         let hints = input.map(\.label)
         let count = missing ? 1 : history.slots
+        predictionProgress = .waiting
         tapTask = Task { [weak self,tapRunner] in
             guard !Task.isCancelled, self?.tapStillCurrent(prefix) == true else { return }
             let start = ContinuousClock.now
@@ -781,12 +811,16 @@ struct SwipeReport:Identifiable,Codable {
             if self.store.transient {
                 self.modelStatus = (matches.isEmpty ? (reply.reason.isEmpty ? "No matching reply" : reply.reason) : "Tap AI") + " · " + String(elapsed) + " ms"
             }
-            guard !matches.isEmpty else { return }
+            guard !matches.isEmpty else {
+                self.predictionProgress = .finished(reply,matched:false,visible:false)
+                return
+            }
             self.choiceForms = Self.acceptedForms(reply.text,words:matches)
             let literal = prefix.isEmpty ? nil : prefix
             let result = SuggestionSplit(local:self.choices,ai:matches,slots:self.history.slots,literal:literal,
                                          label:{ self.suggestion($0) })
             self.choices = result.words
+            self.predictionProgress = .finished(reply,matched:true,visible:!result.alternatives.isEmpty)
             self.alternatives = result.alternatives
         }
     }
@@ -800,6 +834,7 @@ struct SwipeReport:Identifiable,Codable {
         let context = modelContext(before)
         guard !context.isEmpty else { return }
         let count = history.slots
+        predictionProgress = .waiting
         tapTask = Task { [weak self,tapRunner] in
             guard !Task.isCancelled else { return }
             // The visible local row contains corrections, so no next-word hints
@@ -815,6 +850,8 @@ struct SwipeReport:Identifiable,Codable {
                     ?? (key == "i" || key.hasPrefix("i'") ? "I"+key.dropFirst() : key)
                 return BarItem(label:label,candidate:key,isAI:true)
             }
+            self.tapTask = nil
+            self.predictionProgress = .finished(reply,matched:false,visible:!self.following.isEmpty)
         }
     }
     // Keep literal text out of the model hints and dictionary rankings.
@@ -1016,6 +1053,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private var awaitingAlternatives = false
     func touchBegan() {
+        if predictionProgress == .waiting { predictionProgress = .idle }
         cancelTapPrediction()
         if mode == .typing && awaitingAlternatives {
             cancelReport("Cancelled by next touch")
@@ -1039,6 +1077,7 @@ struct SwipeReport:Identifiable,Codable {
         }
         guard !picks.accepted.isEmpty else {
             awaitingAlternatives = false
+            predictionProgress = .finished((response,""),matched:false,visible:false)
             modelStatus = "No match · "+String(elapsed)+" ms"
             return
         }
@@ -1050,9 +1089,11 @@ struct SwipeReport:Identifiable,Codable {
         choices = result.words
         updateReport { $0.order = choices }
         alternatives = result.alternatives
+        predictionProgress = .finished((response,""),matched:true,visible:!alternatives.isEmpty)
         modelStatus = String(picks.accepted.count)+" matched · "+String(elapsed)+" ms"
     }
     private func stopModel() {
+        predictionProgress = .idle
         cancelTapPrediction()
         awaitingAlternatives = false
         activeJob?.cancel()
@@ -1070,6 +1111,7 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         stopModel()
+        if !test { predictionProgress = .waiting }
         awaitingAlternatives = !test
         modelStatus = "Checking…"
         let start = ContinuousClock.now
@@ -1100,6 +1142,7 @@ struct SwipeReport:Identifiable,Codable {
                 self.sampleResult = detail
                 self.modelStatus = result.text.isEmpty ? result.reason : detail.summary
             } else if result.text.isEmpty {
+                self.predictionProgress = .finished(result,matched:false,visible:false)
                 self.cancelReport(result.reason)
                 self.modelStatus = result.reason
                 self.awaitingAlternatives = false
