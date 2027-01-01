@@ -6,6 +6,7 @@ import Foundation
     var afterCursor = ""
     var documentID = UUID()
     var selected = false
+    var selectedText: String?
     var allowsWordSpacing = true
     var delayInsert = false
     var pending = ""
@@ -347,13 +348,28 @@ import Foundation
         let fieldID = sampleDoc.documentID
         precondition(!sample.insertBackupSample(into:fieldID))
         sample.mode = .pasteTest
+        precondition(sample.checkSelectedSample() == .empty)
         sampleDoc.selected = true
+        sampleDoc.selectedText = "Flourish-example"
+        precondition(sample.checkSelectedSample() == .match(16))
+        sampleDoc.selectedText = "Flourish-examplE"
+        precondition(sample.checkSelectedSample() == .different(16))
+        sampleDoc.selectedText = BackupSample.largeText
+        precondition(sample.checkSelectedSample() == .match(100_000))
+        sampleDoc.selectedText?.removeLast()
+        precondition(sample.checkSelectedSample() == .different(99_999))
+        precondition(sampleDoc.beforeCursor.isEmpty && sampleDoc.selected)
+        sampleDoc.selectedText = nil
         precondition(!sample.insertBackupSample(into:fieldID))
         sampleDoc.selected = false
         precondition(!sample.insertBackupSample(into:UUID()) && sampleDoc.beforeCursor.isEmpty)
         precondition(sample.insertBackupSample(into:fieldID))
         precondition(sampleDoc.beforeCursor == "Flourish-example" && sampleDoc.beforeCursor.count == 16)
         precondition(sample.mode == .typing && !sample.insertBackupSample(into:fieldID))
+        sample.mode = .pasteTest
+        sampleDoc.beforeCursor = ""
+        precondition(sample.insertBackupSample(into:fieldID,large:true))
+        precondition(BackupSample.check(sampleDoc.beforeCursor) == .match(100_000))
         print("Sample export checks the destination and inserts only the fixed test string")
         print("Done restores starters and completions without a host callback")
         for n in 2...10 {

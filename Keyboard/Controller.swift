@@ -17,7 +17,8 @@ final class KeyboardViewController: UIInputViewController, Document {
     var beforeCursor: String { textDocumentProxy.documentContextBeforeInput ?? "" }
     var afterCursor: String { textDocumentProxy.documentContextAfterInput ?? "" }
     var documentID: UUID { textDocumentProxy.documentIdentifier }
-    var selected: Bool { textDocumentProxy.selectedText?.isEmpty == false }
+    var selectedText: String? { textDocumentProxy.selectedText }
+    var selected: Bool { selectedText?.isEmpty == false }
     var allowsWordSpacing:Bool {
         switch textDocumentProxy.keyboardType {
         case .URL, .emailAddress, .numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad: return false

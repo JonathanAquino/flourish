@@ -325,7 +325,7 @@ struct Board: View {
                 }.frame(height:44)
                 if Bundle.main.bundleURL.pathExtension == "appex" {
                     HStack(spacing:0) {
-                        key("Import backup · Paste test",false) {
+                        key("Import selected text",false) {
                             confirm = false
                             controller.mode = .pasteTest
                         }
@@ -1423,8 +1423,17 @@ private struct BackupPasteTest: View {
     let controller: KeyboardSession
     @State private var destination: UUID?
     @State private var failed = false
+    @State private var large = false
+    @State private var selectionResult: BackupSample.Result?
     @State private var menuCount: Int?
     @State private var buttonStatus = "No text received"
+
+    private func prepare(_ useLarge: Bool) {
+        selectionResult = nil
+        large = useLarge
+        destination = controller.reportField
+        failed = destination == nil
+    }
 
     private func result(_ count: Int?) -> String {
         guard let count else { return "No text received" }
@@ -1434,37 +1443,51 @@ private struct BackupPasteTest: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Copy “\(BackupSample.text)” from a note or use Export sample below. Each method should show \(BackupSample.text.count) characters. Nothing is restored.")
-                    .font(.callout)
-                Text("1. Hold the field and choose Paste").bold()
-                PasteTestField(count: $menuCount)
-                    .frame(height: 48)
-                Text(result(menuCount)).font(.callout).monospacedDigit()
-                Divider()
-                Text("2. Tap Paste below").bold()
-                HStack(spacing: 12) {
-                    PasteTestButton(status: $buttonStatus)
-                        .frame(width: 124, height: 44)
-                    Text(buttonStatus).font(.callout).monospacedDigit()
-                }.frame(minHeight: 44)
-                Text("If the button is dimmed or missing, iOS hasn’t offered Paste to the keyboard.").font(.caption)
-                Divider()
+                Text("Export a sample into a blank note, then Select All in the note. This test only checks the selected text.").font(.callout)
                 if let destination {
-                    Text("Insert “\(BackupSample.text)” into the current document?").font(.callout)
+                    Text(large ? "Insert 100,000 test characters into this document?" : "Insert “\(BackupSample.text)” into this document?")
                     HStack {
                         Button("Cancel") { self.destination = nil }
                         Button("Insert sample") {
-                            failed = !controller.insertBackupSample(into: destination)
+                            failed = !controller.insertBackupSample(into: destination, large: large)
                             self.destination = nil
                         }
                     }.buttonStyle(.bordered)
                 } else {
-                    Button("Export sample…") {
-                        destination = controller.reportField
-                        failed = destination == nil
-                    }.buttonStyle(.bordered)
+                    Button("Check selection") {
+                        failed = false
+                        selectionResult = controller.checkSelectedSample()
+                    }.buttonStyle(.borderedProminent)
+                    switch selectionResult {
+                    case .match(let count): Text("Exact match · \(count) characters").bold()
+                    case .different(let count): Text("Received \(count) characters. The text doesn’t match either sample.")
+                    case .empty: Text("No selection received. Select the sample in the note and try again.")
+                    case nil: EmptyView()
+                    }
+                    HStack {
+                        Button("Export sample…") { prepare(false) }
+                        Button("Export large sample…") { prepare(true) }
+                    }.buttonStyle(.bordered).font(.subheadline)
                 }
-                if failed { Text("Place the cursor in an empty field and try again.").font(.caption) }
+                if failed { Text("Place the cursor in an empty note and try again.").font(.caption) }
+                Divider()
+                DisclosureGroup("Other paste tests") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("1. Hold the field and choose Paste").bold()
+                        PasteTestField(count: $menuCount)
+                            .frame(height: 48)
+                        Text(result(menuCount)).font(.callout).monospacedDigit()
+                        Divider()
+                        Text("2. Tap Paste below").bold()
+                        HStack(spacing: 12) {
+                            PasteTestButton(status: $buttonStatus)
+                                .frame(width: 124, height: 44)
+                            Text(buttonStatus).font(.callout).monospacedDigit()
+                        }.frame(minHeight: 44)
+                        Text("If the button is dimmed or missing, iOS hasn’t offered Paste to the keyboard.").font(.caption)
+                        Divider()
+                    }
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
         }
     }

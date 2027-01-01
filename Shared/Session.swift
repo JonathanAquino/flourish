@@ -7,6 +7,7 @@ import CoreGraphics
     var afterCursor:String { get }
     var documentID:UUID { get }
     var selected:Bool { get }
+    var selectedText:String? { get }
     var allowsCaseEdits:Bool { get }
     var allowsWordSpacing:Bool { get }
     func insert(_ text:String)
@@ -15,6 +16,7 @@ import CoreGraphics
 }
 
 extension Document {
+    var selectedText:String? { nil }
     var allowsCaseEdits:Bool { true }
     var allowsWordSpacing:Bool { true }
 }
@@ -407,10 +409,15 @@ struct SwipeReport:Identifiable,Codable {
         case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review, pasteTest
     }
 
-    func insertBackupSample(into field: UUID) -> Bool {
+    func checkSelectedSample() -> BackupSample.Result {
+        guard mode == .pasteTest, let text = document?.selectedText, !text.isEmpty else { return .empty }
+        return BackupSample.check(text)
+    }
+
+    func insertBackupSample(into field: UUID, large: Bool = false) -> Bool {
         guard mode == .pasteTest, let d = document, !d.selected, d.documentID == field else { return false }
         close()
-        d.insert(BackupSample.text)
+        d.insert(large ? BackupSample.largeText : BackupSample.text)
         return true
     }
     var layoutChanged:(() -> Void)?
