@@ -8,7 +8,9 @@
 
 /* Begin PBXBuildFile section */
         E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
+        D81000000000000000000002 = {isa = PBXBuildFile; fileRef = D81000000000000000000001; };
         E00000000000000000000003 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
+        D81000000000000000000003 = {isa = PBXBuildFile; fileRef = D81000000000000000000001; };
 		F00000000000000000000003 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
 		F00000000000000000000002 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
 		00000000000000000000003D /* App/Glide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* App/Glide.swift */; };
@@ -59,6 +61,7 @@
 
 /* Begin PBXFileReference section */
         E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Preferences.swift; sourceTree = "<group>"; };
+        D81000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/GuideContent.swift; sourceTree = "<group>"; };
 		F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Palette.swift; sourceTree = "<group>"; };
 		000000000000000000000008 /* Glide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Glide.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000009 /* GlideKeys.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = GlideKeys.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -113,6 +116,7 @@
 				A65000000000000000000000 /* Shared/Emoji.swift */,
 				F00000000000000000000001,
                 E00000000000000000000001,
+                D81000000000000000000001,
 				000000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -229,6 +233,7 @@
 				00000000000000000000003D /* App/Glide.swift in Sources */,
 				F00000000000000000000002,
                 E00000000000000000000002,
+                D81000000000000000000002,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -244,6 +249,7 @@
 				A65000000000000000000001 /* Shared/Emoji.swift in Sources */,
 				F00000000000000000000003,
                 E00000000000000000000003,
+                D81000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -263,7 +269,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -277,7 +283,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

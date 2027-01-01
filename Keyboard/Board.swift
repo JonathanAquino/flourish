@@ -638,7 +638,7 @@ struct Board: View {
                         Spacer()
                     }.padding(5)
                     ScrollView {
-                        Text(item.detail).font(.callout).fixedSize(horizontal:false,vertical:true)
+                        GuideContent(item:item).font(.callout).fixedSize(horizontal:false,vertical:true)
                             .frame(maxWidth:.infinity,alignment:.leading).padding(12)
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)

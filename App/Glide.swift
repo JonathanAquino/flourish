@@ -488,7 +488,7 @@ private struct SettingsView: View {
             if let item = help {
                 NavigationStack {
                     ScrollView {
-                        Text(item.detail).frame(maxWidth:.infinity,alignment:.leading).padding()
+                        GuideContent(item:item).frame(maxWidth:.infinity,alignment:.leading).padding()
                     }.navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
                         .toolbar { Button("Done") { help = nil } }
                 }.presentationDetents([.medium,.large])
