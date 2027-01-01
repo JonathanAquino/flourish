@@ -72,26 +72,6 @@ private struct AuthorPortrait: View {
 
 struct Setup: View {
     @State private var sample = ""
-    @State private var began: Date?
-    @State private var result = ""
-    private let phrase = "Good morning please call me when you get home from work"
-    private func measure() {
-        guard let began else { return }
-        let minutes = max(1, Date().timeIntervalSince(began))/60
-        let words = sample.lowercased().split(whereSeparator: { $0.isWhitespace })
-        let goal = phrase.lowercased().split(whereSeparator: { $0.isWhitespace })
-        var costs = Array(0...goal.count)
-        for (i,word) in words.enumerated() {
-            var next = [i+1]
-            for (j,target) in goal.enumerated() {
-                next.append(min(costs[j+1]+1,next[j]+1,costs[j]+(word == target ? 0 : 1)))
-            }
-            costs = next
-        }
-        result = "\(Int(Double(words.count)/minutes)) words/min  ·  \(costs.last ?? 0) word edits needed out of \(goal.count)"
-        self.began = nil
-        typing = false
-    }
     @FocusState private var typing: Bool
     @State private var guide = false
     @Environment(\.colorScheme) var scheme
@@ -150,27 +130,18 @@ struct Setup: View {
 
     private var playground: some View {
         VStack(alignment:.leading,spacing:12) {
-            Label("Try a swipe",systemImage:"hand.draw").font(.title3.bold())
-                .accessibilityAddTraits(.isHeader)
-            Text("Try your own words or start a timed round and copy this line.").font(.callout)
-            Text(phrase).font(.headline).textSelection(.enabled)
+            HStack {
+                Label("Try a swipe",systemImage:"hand.draw").font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Clear") { sample = "" }
+                    .frame(minWidth:44,minHeight:44)
+                    .disabled(sample.isEmpty)
+            }
             TextField("Swipe here",text:$sample,axis:.vertical)
                 .focused($typing).lineLimit(2...6).padding(14)
                 .background(.background,in:RoundedRectangle(cornerRadius:14))
                 .autocorrectionDisabled()
-            HStack {
-                Button(began == nil ? "Start round" : "Finish") {
-                    if began == nil {
-                        sample = ""
-                        result = ""
-                        typing = true
-                        began = Date()
-                    } else { measure() }
-                }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(scheme == .dark ? Color.black : Color.white)
-                Spacer()
-                Button("Clear") { sample = ""; began = nil; result = "" }.frame(minHeight:44)
-            }
-            if !result.isEmpty { Text(result).font(.callout.bold()) }
         }.padding(18).background(Color.teal.opacity(scheme == .dark ? 0.20 : 0.13),in:RoundedRectangle(cornerRadius:22))
     }
 
