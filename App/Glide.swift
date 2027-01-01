@@ -206,7 +206,7 @@ struct Setup: View {
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
-                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. AI can still add alternatives after the gesture locks.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves along the top row, then the AI row if available. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. AI can still add alternatives after the gesture locks.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
         }
     }
 
@@ -285,7 +285,7 @@ private struct FlourishPrivacy:View {
 private struct DailyTip:View {
     private static let tips:[(String,String)] = [
         ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
-        ("Wait for the right word","Pause at the end of a swipe. When the outline reaches your word, lift your finger to choose it."),
+        ("Wait for the right word","Pause at the end of a swipe. Lift on the word you want. If none fit, lift when the red × at the end of the second row lights up."),
         ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again."),
         ("Teach Flourish a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe."),
         ("Find a question mark","Touch the period key and slide right to ? on the default layout. Lift to type it."),

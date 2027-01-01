@@ -389,7 +389,18 @@ struct SwipeReport:Identifiable,Codable {
     // Receiving a reply must not restart the movement grace period.
     private var lockAt:ContinuousClock.Instant?
     var swipeLocked:Bool { lockAt.map { ContinuousClock.now >= $0 } ?? false }
-    @Published private(set) var scanIndex:Int?
+    // Cancel is a separate stop so an arriving AI word cannot take its place.
+    private enum ScanStop:Equatable { case word(Int), cancel }
+    @Published private var scanStop:ScanStop?
+    var showsSwipeCancel:Bool { scanStop != nil && showsAIRow }
+    var cancelHighlighted:Bool { scanStop == .cancel }
+    var scanIndex:Int? {
+        switch scanStop {
+        case .word(let index): return index
+        case .cancel: return liveGuesses.count
+        case nil: return nil
+        }
+    }
     @Published private(set) var liveAlternatives = [String]()
     var liveModelPick:String? { liveAlternatives.first }
     var liveLocalCount:Int { liveGuesses.count - liveAlternatives.count }
@@ -559,7 +570,7 @@ struct SwipeReport:Identifiable,Codable {
         anchor = nil
         frozenPath = nil
         lockAt = nil
-        if scanIndex != nil { scanIndex = nil }
+        if scanStop != nil { scanStop = nil }
         if scanUsesModel {
             liveGuesses.removeLast(liveAlternatives.count)
             liveAlternatives = []
@@ -644,7 +655,7 @@ struct SwipeReport:Identifiable,Codable {
     private func startScan() {
         if lockAt == nil { lockAt = ContinuousClock.now.advanced(by:.milliseconds(history.value(.lockDelay) * SwipeSetting.lockStepMS)) }
         cycleTask?.cancel()
-        scanIndex = 0
+        scanStop = .word(0)
         let interval = history.interval
         cycleTask = Task { [weak self] in
             while !Task.isCancelled && self != nil {
@@ -656,7 +667,13 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func advanceScan() {
         guard let scanIndex, !liveGuesses.isEmpty else { return }
-        self.scanIndex = (scanIndex+1) % liveGuesses.count
+        if cancelHighlighted {
+            scanStop = .word(0)
+        } else if scanIndex + 1 < liveGuesses.count {
+            scanStop = .word(scanIndex + 1)
+        } else {
+            scanStop = showsSwipeCancel ? .cancel : .word(0)
+        }
     }
 
     // One ranking at a time. While it runs, keep just the newest finger position.
@@ -1556,6 +1573,10 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         if mode == .typing, anchor == nil { refreshStrategy() }
+        if cancelHighlighted {
+            endPreview()
+            return
+        }
         // Once the preview freezes, lifting accepts the visible highlight even while AI is pending.
         let held = frozenPath
         let gestureTimes = held == nil ? times : previewTimes

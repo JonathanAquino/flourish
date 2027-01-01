@@ -407,6 +407,37 @@ import Foundation
         k.close()
         print("Emoji search, swipe, cancellation, shortcut, field changes and insertion passed")
     }
+    @MainActor static func testCancel(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        d.beforeCursor = "very "
+        let path = Recognizer.path("good")
+        k.adjust(.words,by:-4)
+        k.adjust(.pause,by:-99)
+        k.adjust(.seconds,by:-99)
+        var releaseReply = false
+        k.modelRunner = { _,words,_,_,_ in
+            while !releaseReply && !Task.isCancelled { try? await Task.sleep(for:.milliseconds(10)) }
+            return (words[2...3].map(\.word).joined(separator:","),"")
+        }
+        k.previewSwipe(path)
+        precondition(!k.showsSwipeCancel)
+        let deadline = ContinuousClock.now.advanced(by:.seconds(4))
+        while !k.cancelHighlighted && ContinuousClock.now < deadline {
+            try await Task.sleep(for:.milliseconds(10))
+        }
+        precondition(k.showsSwipeCancel && k.cancelHighlighted && k.liveGuesses.count == 2)
+        releaseReply = true
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(k.cancelHighlighted && k.liveAlternatives.count == 2)
+        k.swipe(path)
+        precondition(!k.showsSwipeCancel && k.scanIndex == nil && k.liveGuesses.isEmpty)
+        precondition(d.beforeCursor == "very " && k.history.counts.isEmpty && k.history.pickTotals.total == 0)
+        k.swipe(path)
+        precondition(d.beforeCursor == "very good ")
+        k.close()
+    }
+
     @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
         for n in 2...10 {
             let request = "Requested word count: \(2*n)"
@@ -475,11 +506,12 @@ import Foundation
         k.adjust(.seconds,by:-99)
         k.modelRunner = { _,words,_,_,_ in (words[2...3].map(\.word).joined(separator:","),"") }
         k.previewSwipe(path)
-        for target in [0,1,2,3,0,1,2] {
+        for target in [0,1,2,3,4,0,1,2] {
             let deadline = ContinuousClock.now.advanced(by:.seconds(2))
             while k.scanIndex != target && ContinuousClock.now < deadline {
                 try await Task.sleep(for:.milliseconds(15))
             }
+            precondition(k.showsSwipeCancel && k.cancelHighlighted == (target == 4))
             precondition(k.scanIndex == target && k.liveLocalCount == 2 && k.liveAlternatives.count == 2)
         }
         let bottom = k.liveAlternatives
@@ -1400,6 +1432,7 @@ import Foundation
         try testCompactAndDelete(engine,folder.appendingPathComponent("compact"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
+        try await testCancel(engine,folder.appendingPathComponent("cancel-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()
         try testCapacity(folder.appendingPathComponent("capacity"))

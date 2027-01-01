@@ -27,9 +27,15 @@ struct GuideContent: View {
         case .rows, .cycle:
             VStack(spacing: 5) {
                 suggestionLine(["coffee", "code", "come"], ai: false)
-                suggestionLine(["cove", "cope", "core"], ai: true)
+                HStack(spacing:4) {
+                    suggestionLine(["cove", "cope", "core"], ai: true)
+                    if item.picture == .cycle {
+                        Image(systemName:"xmark").font(.caption.bold()).foregroundStyle(.white)
+                            .frame(width:26,height:28).background(Color(red:0.76,green:0.05,blue:0.15),in:RoundedRectangle(cornerRadius:7))
+                    }
+                }
                 if item.picture == .cycle {
-                    Text("Lift to choose the outlined word").font(.caption)
+                    Text("Lift on a word to choose it or on × to cancel").font(.caption)
                 }
             }
         case .picks:

@@ -215,6 +215,9 @@ struct Board: View {
             } else {
                 strip(items)
             }
+            if live && controller.showsSwipeCancel {
+                SwipeCancelKey(active:controller.cancelHighlighted,seconds:controller.history.interval)
+            }
         }
     }
     private var header: some View {
@@ -923,6 +926,29 @@ private struct PunctuationTouch:UIViewRepresentable {
     }
 }
 #endif
+
+private struct SwipeCancelKey:View {
+    let active:Bool
+    let seconds:Double
+    private let red = Color(red:0.76,green:0.05,blue:0.15)
+    var body:some View {
+        Image(systemName:"xmark")
+            .font(.system(size:15,weight:.heavy))
+            .foregroundStyle(active ? Color.white : red)
+            .frame(width:33).frame(maxHeight:.infinity)
+            .background(active ? red : Color(red:1,green:0.9,blue:0.91),in:RoundedRectangle(cornerRadius:9))
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:2)
+                    ScanProgress(color:.white,seconds:seconds).frame(height:3)
+                        .padding(.horizontal,5).padding(.bottom,5).frame(maxHeight:.infinity,alignment:.bottom)
+                }
+            }
+            .padding(2).allowsHitTesting(false)
+            .accessibilityLabel("Lift on the highlighted X to cancel this swipe")
+            .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
 
 private struct ScanProgress:View {
     let color:Color
