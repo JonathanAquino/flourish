@@ -290,6 +290,21 @@ import Foundation
         let k = KeyboardSession(document:d,store:store,model:engine)
         k.refresh()
         precondition(k.showingStarters && k.topItems.prefix(3).map(\.label) == ["Why","How","The"])
+        let first = k.topItems, second = k.secondItems
+        k.gear()
+        precondition(k.mode == .settings && k.choices.isEmpty)
+        k.gear()
+        precondition(k.showingStarters && k.topItems == first && k.secondItems == second)
+        d.beforeCursor = "hel"
+        k.refresh()
+        let completions = k.topItems
+        k.gear()
+        k.mode = .frequencies
+        k.gear()
+        precondition(!completions.isEmpty && k.topItems == completions && d.beforeCursor == "hel")
+        d.beforeCursor = ""
+        k.refresh()
+        print("Done restores starters and completions without a host callback")
         for n in 2...10 {
             k.adjust(.words,by:n-k.history.slots)
             let visible = Array(k.topItems.prefix(n)) + k.secondItems

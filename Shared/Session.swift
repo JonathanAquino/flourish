@@ -1341,6 +1341,8 @@ struct SwipeReport:Identifiable,Codable {
         let show = mode == .typing
         close()
         if show { mode = .settings }
+        // Done leaves the document unchanged, so the host may send no text callback.
+        else { refresh() }
     }
     func nextKeyboard() { close(); document?.nextKeyboard() }
     func toggleLearning() { history.paused.toggle(); persist() }
