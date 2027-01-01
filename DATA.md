@@ -7,7 +7,7 @@ The bundled words.txt contains counts generated from the English CC0 subset of T
 - Input SHA-256 5f618742ccf2485934b2f56573d6b4f61bc7a6ccc6e87e0c12ddb6a47f554cfa
 - Output SHA-256 1f78ea586872ec70065ac18875506824a0feb91caf548760923b42c4dc7584e6
 
-Run `python3 Tools/train.py /path/to/eng_sentences_CC0.tsv.bz2` in the project directory. The upstream snapshot changes regularly. The bundled model contains 39,063 word types and 13,987 bigram counts, including uncommon terms, names and potentially offensive words. Review suggestion quality and vocabulary before distribution. No personal training history is bundled. No licence for public distribution of the app source has been chosen yet.
+Run `python3 Tools/train.py /path/to/eng_sentences_CC0.tsv.bz2` in the project directory. The upstream snapshot changes regularly. The bundled model contains 39,063 word types and 13,987 bigram counts, including uncommon terms, names and potentially offensive words. Review suggestion quality and vocabulary before distribution. No personal training history is bundled.
 
 ## Usual spelling
 

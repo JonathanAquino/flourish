@@ -1,18 +1,18 @@
 # Flourish
 
-An English swipe keyboard for iPhone, with a separate Apple silicon Mac practice window. The two use the same SwiftUI board, recognizer and learning code. No server, API key, account, analytics, clipboard or external package is needed. The keyboard sets RequestsOpenAccess to false.
+Flourish is an English swipe keyboard for iPhone. The first row shows suggestions from the swipe recognizer and your learned vocabulary. On supported devices, a second row offers alternatives from Apple’s on-device language model. The keyboard runs without Full Access.
 
 ## Try the Mac app
 
-Extract Flourish-Practice.zip and open Flourish Practice. It runs on Apple silicon and targets macOS 15 or newer. Drag from letter to letter with the mouse or trackpad. This is a practice window only. It does not replace the system keyboard. To rebuild locally, run `bash Tools/mac.sh` from this directory. The Mac build is signed locally and has no notarization.
+On an Apple silicon Mac with macOS 15 or later and Xcode installed, run `bash Tools/mac.sh` from the repository root. Open `Flourish Practice.app` in the parent folder. Drag from letter to letter with the mouse or trackpad. This standalone practice window uses the same SwiftUI board, recognizer and learning code as the keyboard. The build is signed locally and has no notarization.
 
 ## Install on an iPhone
 
 1. Install full Xcode on the Mac, launch it and add your Apple Account under Xcode Settings → Accounts.
-2. Open Glide.xcodeproj. In Signing & Capabilities select your Personal Team and automatic signing for both Glide and GlideKeys. If needed give the app a unique bundle ID and append .GlideKeys to that ID for the extension. For another team, replace group.ca.jona.GlideOffline with a unique App Group in Glide.entitlements, App/Flourish.entitlements and Shared/Preferences.swift and register it for both targets.
+2. Open `Glide.xcodeproj`. In Signing & Capabilities, select your development team and automatic signing for both Glide and GlideKeys. Give the app a unique bundle ID and append `.GlideKeys` to that ID for the extension. Replace `group.ca.jona.GlideOffline` in `Glide.entitlements`, `App/Flourish.entitlements` and `Shared/Preferences.swift` with your own App Group and register it for both targets.
 3. Connect the unlocked iPhone, trust the Mac, enable Developer Mode if requested and select the iPhone as the destination. Choose the Glide app scheme and press Run. The host app uses iCloud Key-Value Storage. Use a developer team that supports this entitlement.
 4. On iPhone go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Flourish. Leave Full Access off. Hold the globe in a text field and choose Flourish.
-5. Try the same timed sentence with your current keyboard and Flourish. Start each round with the desired keyboard already selected. Finish calculates words per minute and the minimum word edits still needed, ignoring case and whitespace. Scores are in memory only. Repeat a few rounds in alternating order.
+5. Open **Try a swipe** in Flourish and swipe a word. Pause on the last letter until the choices lock, slide to a suggestion, then lift to select it.
 
 ## Preferences on iPhone
 
@@ -128,3 +128,9 @@ Open Debug from the Flourish home screen. The embedded keyboard works even when 
 The first tracked snapshot is build 54. Keep working changes on topic branches or commit tested changes on main. Tag each verified release with its build number, for example `build-54`. The app and keyboard still use the original Glide project names and bundle identifiers so upgrades retain the same storage.
 
 Run `bash Tools/test.sh` from the repository root. Keep personal Xcode settings and signing credentials out of Git. For command-line device builds, create an ignored `Signing.local.xcconfig` containing `DEVELOPMENT_TEAM = YOUR_TEAM_ID` and pass `-xcconfig Signing.local.xcconfig` to xcodebuild. Use synthetic input for tests and keep real keyboard reports off GitHub.
+
+## License
+
+Flourish’s source code and documentation are available under the [MIT License](LICENSE). See [DATA.md](DATA.md) for the CC0 sentence data and the Unicode license included in [emoji.txt](emoji.txt).
+
+The author portrait and Flourish app icon are excluded from the MIT grant. Please use your own portrait, app name and icon when distributing a fork.
