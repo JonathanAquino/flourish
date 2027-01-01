@@ -59,8 +59,17 @@ enum TapPrompt {
     """
     static func make(context:String,prefix:String,hints:TapHints,count:Int) -> String {
         if !prefix.isEmpty {
-            let sentence = context.isEmpty ? "" : "Sentence: \(context) \(prefix)___\n"
-            return sentence + "Return up to \(History.aiBudget(count)) complete English words beginning with “\(prefix)”, separated by commas."
+            let limit = History.aiBudget(count)
+            if context.isEmpty {
+                return "Return up to \(limit) complete English words beginning with “\(prefix)”, separated by commas."
+            }
+            return """
+            Complete the word beginning with “\(prefix)” in the following sentence.
+
+            \(context) \(prefix)___
+
+            Return up to \(limit) complete words beginning with “\(prefix)”, separated by commas.
+            """
         }
         let shown = hints.shown
         let task = "Predict next word"

@@ -1181,9 +1181,15 @@ import Foundation
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:Recognizer("misspoke 2\nmisspelled 1\nmisspent 1"))
         let sentence = "We need to rename flourish it is too easy to"
         let prompt = TapPrompt.make(context:sentence,prefix:"missp",hints:TapHints(),count:6)
-        precondition(prompt.contains("missp___") && prompt.contains("up to 12") && !prompt.contains("Local suggestions"))
+        precondition(prompt == """
+        Complete the word beginning with “missp” in the following sentence.
+
+        We need to rename flourish it is too easy to missp___
+
+        Return up to 12 complete words beginning with “missp”, separated by commas.
+        """)
         let retry = TapPrompt.make(context:"",prefix:"missp",hints:TapHints(),count:6)
-        precondition(!retry.contains("Sentence") && !retry.contains("flourish") && retry.contains("missp"))
+        precondition(retry == "Return up to 12 complete English words beginning with “missp”, separated by commas.")
         var calls = [String]()
         k.setRecording(UUID())
         k.tapRunner = { text,prefix,hints,n in
