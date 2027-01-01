@@ -968,6 +968,16 @@ struct SwipeReport:Identifiable,Codable {
         var updated = history
         if restore { updated.setHidden(word,false) }
         else { updated.forget(word) }
+        return saveListChange(updated)
+    }
+    func deleteListEntry(_ key:String,from group:History.FrequencyGroup) -> Bool {
+        guard group != .hidden else { return false }
+        guard group == .pairs else { return changeWord(key,restore:false) }
+        var updated = history
+        updated.pairs.removeValue(forKey:key)
+        return saveListChange(updated)
+    }
+    private func saveListChange(_ updated:History) -> Bool {
         do {
             guard readable else { throw CocoaError(.fileReadCorruptFile) }
             saveRevision += 1

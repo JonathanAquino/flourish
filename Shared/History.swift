@@ -16,6 +16,7 @@ struct History: Codable {
         var local = 0
         var ai = 0
         var total:Int { local + ai }
+        var sourceSummary:String { "\(local) local, \(ai) AI" }
         var aiPercent:Int { total == 0 ? 0 : Int((100 * Double(ai) / Double(total)).rounded()) }
     }
     private(set) var picks:[String:Picks]?

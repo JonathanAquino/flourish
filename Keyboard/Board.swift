@@ -1071,7 +1071,8 @@ private struct FrequencyBrowser:View {
     }
 
     private func update(_ row:History.Frequency,restore:Bool) {
-        failed = !controller.changeWord(row.id,restore:restore)
+        let saved = restore ? controller.changeWord(row.id,restore:true) : controller.deleteListEntry(row.id,from:group)
+        failed = !saved
     }
     private var pickSummary:some View {
         let totals = history.pickTotals
@@ -1096,10 +1097,9 @@ private struct FrequencyBrowser:View {
             Text(verbatim:group == .recent ? controller.suggestion(row.id) : row.label).lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength:2)
             if group == .picks, let picks = history.picks?[row.id] {
-                HStack(spacing:12) {
-                    Text("Local \(picks.local)")
-                    Label("AI \(picks.ai)",systemImage:"sparkles")
-                }.fixedSize().font(.caption.bold()).monospacedDigit()
+                Text(verbatim:picks.sourceSummary)
+                    .font(.caption.bold()).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
             } else if group == .hidden {
                 Button("Unhide") { update(row,restore:true) }
                     .font(.subheadline.bold()).padding(.horizontal,10).frame(height:36)
@@ -1107,13 +1107,13 @@ private struct FrequencyBrowser:View {
                     .accessibilityLabel("Unhide "+row.label)
             } else {
                 Text(row.displayCount).fontWeight(.bold).monospacedDigit()
-                #if os(macOS)
-                if group != .pairs {
-                    Button("Delete",role:.destructive) { update(row,restore:false) }
-                        .foregroundStyle(.white).padding(6).background(.red,in:RoundedRectangle(cornerRadius:6))
-                }
-                #endif
             }
+            #if os(macOS)
+            if group != .hidden {
+                Button("Delete",role:.destructive) { update(row,restore:false) }
+                    .foregroundStyle(.white).padding(6).background(.red,in:RoundedRectangle(cornerRadius:6))
+            }
+            #endif
         }
         .font(.callout).padding(.horizontal,10).frame(minHeight:42)
         .background {
@@ -1128,7 +1128,7 @@ private struct FrequencyBrowser:View {
 
     @ViewBuilder private func frequencyRow(_ row:History.Frequency,peak:Int) -> some View {
         #if os(iOS)
-        if group == .words || group == .recent || group == .custom {
+        if group != .hidden {
             SwipeWordRow(word:row.id,revealed:$revealed,remove:{
                 revealed = nil
                 update(row,restore:false)
@@ -1196,7 +1196,10 @@ private struct FrequencyBrowser:View {
                 if group == .recent {
                     Text("Last 10 additions · Newest first · Swipe left to delete")
                         .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                } else if group == .words || group == .custom {
+                } else if group == .pairs {
+                    Text("Swipe left to forget a pair and keep both words.")
+                        .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                } else if group != .hidden {
                     Text("Swipe left to delete learning and hide a word.")
                         .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
                 }

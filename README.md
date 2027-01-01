@@ -112,7 +112,7 @@ Open ••• → Word lists on the keyboard. Words and Pairs show personal cou
 
 ### Local and AI picks
 
-Open **••• → Word lists → Picks**. The totals compare taps on suggested words and selections made by lifting during the countdown. A held swipe is counted when you keep it and move on. Immediate swipe undo cancels it, and replacing it from the bar counts only the replacement. Taps on your exact typed text, automatic quick swipes and practice are excluded. Local picks count even when AI is unavailable, so the percentages measure usage rather than prediction accuracy.
+Open **••• → Word lists → Picks**. “3 local, 4 AI” means you chose the word three times from Flourish’s own predictions and four times from Apple’s on-device AI. Both run on your device. The tab counts distinct words. Swipe left and tap Delete in Picks to forget and hide the word. In Pairs, Delete removes only the learned association in that order. Both words and any reverse pairing remain available. The totals compare taps on suggested words and selections made by lifting during the countdown. A held swipe is counted when you keep it and move on. Immediate swipe undo cancels it, and replacing it from the bar counts only the replacement. Taps on your exact typed text, automatic quick swipes and practice are excluded. Local picks count even when AI is unavailable, so the percentages measure usage rather than prediction accuracy.
 
 Search filters the list sorted by total selections. The summary covers all retained words. Pick counts start with build 58 and continue past 100. They stay in the keyboard’s protected learning file without sentences or timestamps. Pause learning stops counting. Forget, word eviction and Erase learning remove the corresponding totals.
 
