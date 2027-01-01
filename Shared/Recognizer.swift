@@ -108,15 +108,74 @@ struct Recognizer {
     }
 
     // Encode the gesture in keyboard units without sharing coordinates or timing.
+    // Keep turns that depart from a straight segment by about three quarters of a key.
+    // Timing is optional. A slow stretch can mark a letter even on a straight line.
+    static func condensedRoute(_ trace:[CGPoint], times:[TimeInterval] = []) -> String {
+        guard let first = trace.first else { return "" }
+        let last = trace.count - 1
+        var anchors:Set<Int> = [0,last]
+        if times.count == trace.count, last > 1 {
+            var start = 0
+            for end in 1...last {
+                while start < end && distance(trace[start],trace[end]) > 0.38 { start += 1 }
+                let middle = (start+end)/2
+                guard times[end]-times[start] >= 0.09,
+                      distance(trace[middle],first) > 0.55,
+                      distance(trace[middle],trace[last]) > 0.55,
+                      anchors.allSatisfy({ distance(trace[$0],trace[middle]) > 0.5 }) else { continue }
+                anchors.insert(middle)
+                if anchors.count >= 24 { break }
+            }
+        }
+        // Smooth small stair steps when measuring deviations. Keep the actual
+        // touch position for each selected key, especially at reversals.
+        var line = trace
+        if last > 1 {
+            for i in 1..<last {
+                let a = trace[i-1], b = trace[i], c = trace[i+1]
+                if distance(a,b) <= 1.5 && distance(b,c) <= 1.5 {
+                    line[i] = CGPoint(x:(a.x+2*b.x+c.x)/4,y:(a.y+2*b.y+c.y)/4)
+                }
+            }
+        }
+        while anchors.count < 24 {
+            var best:CGFloat = 0.72
+            var split:Int?
+            let ordered = anchors.sorted()
+            for (lo,hi) in zip(ordered,ordered.dropFirst()) {
+                let a = line[lo], b = line[hi], dx = b.x-a.x, dy = b.y-a.y
+                let lengthSquared = max(0.000001,dx*dx+dy*dy)
+                for i in (lo+1)..<hi {
+                    let p = line[i]
+                    let t = min(1,max(0,((p.x-a.x)*dx+(p.y-a.y)*dy)/lengthSquared))
+                    let deviation = distance(p,CGPoint(x:a.x+t*dx,y:a.y+t*dy))
+                    if deviation > best { best = deviation; split = i }
+                }
+            }
+            guard let split else { break }
+            anchors.insert(split)
+        }
+        var groups = [String]()
+        for i in anchors.sorted() {
+            let nearest = nearbyKeys(trace[i])
+            var group = String(nearest[0].0)
+            if nearest[1].1 - nearest[0].1 <= 0.3 { group += "/" + String(nearest[1].0) }
+            if groups.last != group { groups.append(group) }
+        }
+        return groups.joined(separator:" → ")
+    }
+
+    private static func nearbyKeys(_ point:CGPoint) -> [(Character,CGFloat)] {
+        keys.map { ($0.key,distance($0.value,point)) }.sorted { lhs,rhs in
+            if lhs.1 == rhs.1 { return lhs.0 < rhs.0 }
+            return lhs.1 < rhs.1
+        }
+    }
+
     static func route(_ trace:[CGPoint]) -> String {
         var groups = [String]()
         for point in sample(smooth(trace)) {
-            var closest:[(Character,CGFloat)] = []
-            for (key,center) in keys { closest.append((key,distance(center,point))) }
-            closest.sort { lhs,rhs in
-                if lhs.1 == rhs.1 { return lhs.0 < rhs.0 }
-                return lhs.1 < rhs.1
-            }
+            let closest = nearbyKeys(point)
             let group = String(closest.prefix(3).map { $0.0 })
             if groups.last != group { groups.append(group) }
         }

@@ -22,6 +22,7 @@ private struct SuggestionLabel:View {
 struct Board: View {
     @ObservedObject var controller: KeyboardSession
     @State private var points = [CGPoint]()
+    @State private var times = [TimeInterval]()
     @GestureState private var dragging = false
     @State private var tracing = false
     @State private var confirm = false
@@ -96,18 +97,23 @@ struct Board: View {
         .updating($dragging) { _, active, _ in active = true }
         .onChanged { value in
             guard !controller.swipeLocked else { return }
-            if points.isEmpty || points.first != value.startLocation { points = [value.startLocation] }
+            if points.isEmpty || points.first != value.startLocation { points = [value.startLocation]; times = [value.time.timeIntervalSinceReferenceDate] }
             guard w > 0, h > 0, Recognizer.distance(points.last!,value.location) > 2 else { return }
-            if points.count >= 1000 { points = stride(from:0,to:points.count,by:2).map { points[$0] } }
+            if points.count >= 1000 {
+                let indices = stride(from:0,to:points.count,by:2)
+                times = indices.map { times[$0] }
+                points = indices.map { points[$0] }
+            }
+            times.append(value.time.timeIntervalSinceReferenceDate)
             points.append(value.location)
             if !tracing {
                 tracing = Recognizer.distance(value.startLocation,value.location) > w*(controller.history.steadier ? 0.86 : 0.62)
             }
             if tracing && controller.mode != .add {
-                controller.previewSwipe(points.map { CGPoint(x:$0.x/w,y:$0.y/h) })
+                controller.previewSwipe(points.map { CGPoint(x:$0.x/w,y:$0.y/h) },times:times)
             }
         }.onEnded { value in
-            defer { points = []; tracing = false; controller.endPreview() }
+            defer { points = []; times = []; tracing = false; controller.endPreview() }
             let start = value.startLocation
             let y = max(0,min(2,Int(start.y/h)))
             let x = max(0,min(rows[y].count-1,Int(start.x/w-[0,0.5,1.5][y])))
@@ -115,11 +121,12 @@ struct Board: View {
                 controller.type(String(Array(rows[y])[x]))
             } else {
                 let path = controller.swipeLocked ? points : points+[value.location]
-                controller.swipe(path.map { CGPoint(x:$0.x/w,y:$0.y/h) })
+                controller.swipe(path.map { CGPoint(x:$0.x/w,y:$0.y/h) },
+                    times:controller.swipeLocked ? times : times+[value.time.timeIntervalSinceReferenceDate])
             }
         })
         .onChange(of:dragging) { _,active in
-            if !active { points = []; tracing = false; controller.endPreview() }
+            if !active { points = []; times = []; tracing = false; controller.endPreview() }
         }
         .onDisappear { controller.endPreview() }
         .overlay(alignment:.bottomLeading) {
@@ -271,7 +278,7 @@ struct Board: View {
                         sampleRow("Accepted",result.accepted.isEmpty ? "None" : result.accepted.joined(separator:", "))
                         sampleRow("Rejected",result.rejected.isEmpty ? "None" : result.rejected.joined(separator:"\n"))
                         sampleRow("Text sent",result.context.isEmpty ? "No preceding words" : result.context+" ___")
-                        if let route = result.route { sampleRow("Swipe path · Nearest key first",route) }
+                        if let route = result.route { sampleRow("Condensed swipe path",route) }
                         sampleRow("Match scores · Requested "+String(result.requested)+" suggestions",result.candidates.joined(separator:", "))
                     }
                 }

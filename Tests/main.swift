@@ -472,8 +472,17 @@ import Foundation
         var report = SwipeReport(context:"Can you come up with clearer",local:words,inserted:"names ",
             order:Array(words.prefix(6)),selection:"Held · names",pageSize:6)
         report.status = "AI off"
+        let spinner = Recognizer.path("sdffghhjioooikjnhggfdeer")
+        let route = Recognizer.condensedRoute(spinner)
+        print("Reconstructed spinner condensed path",route)
+        precondition(route.hasPrefix("s → ") && route.hasSuffix(" → r") && route.contains("o") && route.contains("n") && route.count < 30)
+        precondition(Recognizer.condensedRoute(Recognizer.path("spinner")) == "s → p → i → n → e → r")
+        let straight = Recognizer.path("qweertt")
+        precondition(Recognizer.condensedRoute(straight,times:[0,0.01,0.02,0.03,0.04,0.05,3]) == "q → t")
+        precondition(Recognizer.condensedRoute(straight,times:[0,0.01,0.02,0.14,0.15,0.16,3]) == "q → e → t")
+        precondition(Recognizer.condensedRoute([CGPoint(x:8.95,y:0.5)]) == "o/p")
         report.swipePath = "hyu uyg yut"
-        precondition(report.text.contains("Swipe path: h → u → y") && report.text.contains("Path included in AI prompt: No swipe request"))
+        precondition(report.text.contains("Full swipe path: h → u → y") && report.text.contains("Path included in AI prompt: No swipe request"))
         precondition(report.sections.count == 3 && report.text.contains("Words sent to on-device AI: None"))
         precondition(report.text.contains("AI response time: No request"))
         report.recordRequest(report.context,scored(words),6)
@@ -498,10 +507,10 @@ import Foundation
         old["prompt"] = "Text so far: hello ___\nSwipe candidates: name, names"
         let legacy = try JSONDecoder().decode(SwipeReport.self,from:JSONSerialization.data(withJSONObject:old))
         precondition(legacy.text.contains("Words sent to on-device AI: name, names\n"))
-        precondition(legacy.text.contains("Swipe path: Not recorded"))
-        old["prompt"] = SwipePrompt.make("hello",scored(words),6,route:"hyu uyg")
+        precondition(legacy.text.contains("Full swipe path: Not recorded"))
+        old["prompt"] = SwipePrompt.make("hello",scored(words),6,route:"hyu uyg").replacingOccurrences(of:"Condensed swipe path:",with:"Swipe path:")
         let recovered = try JSONDecoder().decode(SwipeReport.self,from:JSONSerialization.data(withJSONObject:old))
-        precondition(recovered.text.contains("Swipe path: h → u") && recovered.text.contains("Path included in AI prompt: Yes"))
+        precondition(recovered.text.contains("Full swipe path: h → u") && recovered.text.contains("Path included in AI prompt: Full"))
         print("Swipe path display, List privacy, no AI and legacy recovery passed")
     }
     @MainActor static func testCapacity(_ file:URL) throws {
@@ -1391,8 +1400,8 @@ import Foundation
         logged.swipe(path)
         try await Task.sleep(for:.milliseconds(70))
         let firstReport = logged.reports[0]
-        precondition(firstReport.swipePath == Recognizer.route(path) && firstReport.text.contains("Path included in AI prompt: Yes"))
-        precondition(firstReport.context == "test very" && firstReport.prompt.contains("test very ___") && firstReport.prompt.contains("Swipe path:"))
+        precondition(firstReport.swipePath == Recognizer.route(path) && firstReport.text.contains("Path included in AI prompt: Condensed"))
+        precondition(firstReport.context == "test very" && firstReport.prompt.contains("test very ___") && firstReport.prompt.contains("Condensed swipe path: "+Recognizer.condensedRoute(path)) && !firstReport.prompt.contains(Recognizer.route(path)))
         precondition(firstReport.raw.hasPrefix("god") && firstReport.accepted == ["god","good"] && firstReport.rejected.count == 3)
         precondition(firstReport.local.first == "good" && firstReport.order.prefix(2) == ["good","god"])
         precondition(firstReport.sent?.first == "good 100" && firstReport.prompt.contains("good 100"))
@@ -1401,6 +1410,7 @@ import Foundation
         precondition(logged.reports[0].selection == "Tapped · god")
         let restored = reopened(reportSession)
         precondition(restored.reports.first?.text == logged.reports[0].text && !restored.reportStorageError)
+        precondition(restored.reports.first?.condensedPath == Recognizer.condensedRoute(path))
         precondition(restored.reports.first?.id == firstReport.id && restored.reports.first?.swipePath == firstReport.swipePath)
         logged.mode = .reports
         let initialField = field.documentID
@@ -1439,7 +1449,7 @@ import Foundation
         logged.erase()
         logged.setStrategy(.list)
         logged.swipe(path)
-        precondition(logged.reports[0].swipePath == Recognizer.route(path) && !logged.reports[0].prompt.contains("Swipe path:"))
+        precondition(logged.reports[0].swipePath == Recognizer.route(path) && !logged.reports[0].prompt.contains("swipe path:") && logged.reports[0].condensedPath == Recognizer.condensedRoute(path))
         logged.erase()
         logged.toggleModel()
         for n in 0...51 {
@@ -1447,6 +1457,7 @@ import Foundation
             logged.swipe(path)
             logged.erase()
         }
+        precondition(logged.reports[0].condensedPath == Recognizer.condensedRoute(path) && logged.reports[0].prompt.isEmpty)
         precondition(logged.reports.count == 50 && logged.reports.last?.context == "test 2")
         precondition(reopened(reportSession).reports.count == 50)
         logged.clearReports()
@@ -1626,7 +1637,7 @@ import Foundation
         sampleSession.testModel()
         try await Task.sleep(for:.milliseconds(80))
         let detail = sampleSession.sampleResult!
-        precondition(detail.route == Recognizer.route(Recognizer.path("coffee")))
+        precondition(detail.route == Recognizer.condensedRoute(Recognizer.path("coffee")))
         precondition(detail.raw == "Coffee, coffee, 42, planet" && detail.accepted == ["coffee"])
         precondition(detail.rejected == ["coffee (duplicate)","42 (invalid word)","planet (poor swipe match)"])
         precondition(detail.context == "in my" && detail.candidates.count == 2 && detail.candidates.first?.hasSuffix(" 100") == true && detail.candidates.contains(where: { $0.hasPrefix("coffee ") }) && detail.requested == 12)

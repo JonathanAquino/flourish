@@ -92,12 +92,12 @@ enum SwipePrompt {
     Predict the next single word in an unfinished phrase. More words may follow. Consider adjectives before nouns and other words that need a continuation.
     Each word has a relative match score from 0 to 100 combining swipe fit, word and pair frequency, and corrections. Higher is better. The best local match scores 100. Scores are not probabilities.
     Use grammar and meaning to resolve close scores. Give a large lead more weight. Skip words marked already visible, even the highest score. Keep the remaining order when context is empty. Return words only, without scores.
-    Without a swipe path choose only supplied words. With a swipe path you may add a missing word if the context and route support it. Each group shows the closest key followed by two nearby keys. Keys crossed in transit can be skipped and repeated letters may share a point.
+    Without a swipe path choose only supplied words. With a swipe path you may add a missing word if the context and route support it. The condensed path shows the start, likely turns or pauses and end. A slash separates alternatives at one point, closest first. Intermediate letters may be missing and repeated letters may share a point.
     Use natural spelling and capitalization for proper nouns, brands and acronyms. Keep ordinary words lowercase.
     No explanations, numbers or Markdown. No repeated words.
     """
     static func make(_ context:String,_ words:[SwipeMatch],_ count:Int,route:String? = nil,sample:Bool = false) -> String {
-        let rule = route.map { "List + swipe path. Missing words allowed. Swipe path: "+$0 } ?? "Choose from list. Only return supplied words."
+        let rule = route.map { "List + swipe path. Missing words allowed. Condensed swipe path: "+$0 } ?? "Choose from list. Only return supplied words."
         let shown = words.prefix(count).map(\.word).joined(separator:", ")
         let excluded = sample ? "" : "Already visible: \(shown). Exclude these already visible words. Return only different alternatives.\n"
         return "Requested word count: \(History.aiBudget(count))\nText so far: "+context+" ___\n\(rule)\n\(excluded)Swipe candidates (word and match score): "+words.map(\.label).joined(separator:", ")
@@ -124,7 +124,7 @@ struct ModelSample {
 struct SwipeReport:Identifiable,Codable {
     // A live request's monotonic clock and task cannot survive a restart.
     private enum CodingKeys:String,CodingKey {
-        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions,swipePath
+        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions,swipePath,condensedPath
     }
     private(set) var id = UUID()
     let context:String
@@ -145,9 +145,10 @@ struct SwipeReport:Identifiable,Codable {
     var pageSize:Int
     var cancelledEarly = 0
     var swipePath:String?
+    var condensedPath:String?
     // Recover older routes only from the strategy line, never the typed context.
-    private var promptPath:String? {
-        let marker = "List + swipe path. Missing words allowed. Swipe path: "
+    private func promptPath(_ label:String) -> String? {
+        let marker = "List + swipe path. Missing words allowed. "+label+": "
         var lines = prompt.split(separator:"\n").dropLast()
         if lines.last?.hasPrefix("Already visible: ") == true { lines = lines.dropLast() }
         guard let line = lines.last, line.hasPrefix(marker) else { return nil }
@@ -191,15 +192,17 @@ struct SwipeReport:Identifiable,Codable {
     }
     var sections:[Section] {
         func list(_ words:[String]) -> String { words.isEmpty ? "None" : words.joined(separator:", ") }
-        let sentPath = promptPath
-        let route = swipePath ?? sentPath
+        let full = promptPath("Swipe path")
+        let short = promptPath("Condensed swipe path")
+        let route = swipePath ?? full
         let keys = route?.split(separator:" ").compactMap { $0.first }.map(String.init).joined(separator:" → ")
-        let pathStatus = prompt.isEmpty ? "No swipe request" : (sentPath == nil ? "No" : "Yes")
+        let pathStatus = prompt.isEmpty ? "No swipe request" : (short != nil ? "Condensed" : full != nil ? "Full" : "No")
         let timing = elapsed.map { String($0)+" ms" } ?? (pending ? "Pending" : prompt.isEmpty ? "No request" : "Unavailable")
         var result = [
             Section(title:"1. Before AI",fields:[
                 ("Text before swipe",context.isEmpty ? "None" : context),
-                ("Swipe path",keys ?? "Not recorded"),
+                ("Condensed swipe path",condensedPath ?? short ?? "Not recorded"),
+                ("Full swipe path",keys ?? "Not recorded"),
                 ("Nearest key and two neighbours",route ?? "Not recorded"),
                 ("Path included in AI prompt",pathStatus),
                 ("Non-AI predictions",list(local)),
@@ -323,7 +326,8 @@ struct SwipeReport:Identifiable,Codable {
     @Published var choices = [String]()
     @Published private(set) var liveGuesses = [String]()
     private var previewTask: Task<Void,Never>?
-    private var newestPath: [CGPoint]?
+    private var newestPath: (points:[CGPoint],times:[TimeInterval])?
+    private var previewTimes = [TimeInterval]()
 
     // Receiving a reply must not restart the movement grace period.
     private var lockAt:ContinuousClock.Instant?
@@ -383,7 +387,7 @@ struct SwipeReport:Identifiable,Codable {
         earlyContext = modelContext(d.beforeCursor)
         earlyWords = previewRanking
         guard !earlyWords.isEmpty else { return }
-        earlyRoute = history.swipeStrategy == .path ? Recognizer.route(previewPath) : nil
+        earlyRoute = history.swipeStrategy == .path ? Recognizer.condensedRoute(previewPath,times:previewTimes) : nil
         let input = Array(earlyWords.prefix(history.value(.swipeCandidates)))
         let started = ContinuousClock.now
         previewProgress = .waiting
@@ -619,14 +623,14 @@ struct SwipeReport:Identifiable,Codable {
         refresh()
     }
     func clearEmoji() { if emojiQuery != nil { emojiQuery = "" } }
-    func previewSwipe(_ path:[CGPoint]) {
+    func previewSwipe(_ path:[CGPoint],times:[TimeInterval] = []) {
         guard emojiQuery == nil else { return }
         guard (mode == .typing || mode == .practice), !symbols, path.count > 1 else { return }
         guard !swipeLocked else { return }
         if mode == .typing, anchor == nil { refreshStrategy() }
         watchPause(path)
         guard frozenPath == nil else { return }
-        newestPath = path
+        newestPath = (path,times)
         guard previewTask == nil else { return }
         touchBegan()
         let prefix = mode == .practice ? "" : document?.beforeCursor ?? ""
@@ -637,13 +641,14 @@ struct SwipeReport:Identifiable,Codable {
             while !Task.isCancelled, let current = self?.newestPath {
                 self?.newestPath = nil
                 let ranking = await Task.detached(priority:.userInitiated) {
-                    engine.matches(current,history:history,previous:context)
+                    engine.matches(current.points,history:history,previous:context)
                 }.value
                 guard !Task.isCancelled else { return }
                 if !ranking.isEmpty {
                     let guesses = ranking.prefix(history.slots).map(\.word)
                     self?.previewRanking = ranking
-                    self?.previewPath = current
+                    self?.previewPath = current.points
+                    self?.previewTimes = current.times
                     if self?.liveGuesses != guesses { self?.liveGuesses = guesses }
                     if self?.mode == .typing, self?.nextWordMode == false, self?.early == nil, self?.newestPath == nil {
                         self?.startEarly()
@@ -660,6 +665,7 @@ struct SwipeReport:Identifiable,Codable {
         cancellations = 0
         previewRanking = []
         previewPath = nil
+        previewTimes = []
         previewPrevious = ""
         previewTask?.cancel()
         previewTask = nil
@@ -1045,7 +1051,7 @@ struct SwipeReport:Identifiable,Codable {
         sample.tuning = [SwipeSetting.swipeCandidates.rawValue:history.value(.swipeCandidates)]
         let matches = engine.matches(Recognizer.path("coffee"),history:sample,
             previous:context.isEmpty ? "" : "my")
-        ask(context:context,matches:matches,test:true,route:history.swipeStrategy == .path ? Recognizer.route(Recognizer.path("coffee")) : nil)
+        ask(context:context,matches:matches,test:true,route:history.swipeStrategy == .path ? Recognizer.condensedRoute(Recognizer.path("coffee")) : nil)
     }
     private var awaitingAlternatives = false
     func touchBegan() {
@@ -1441,7 +1447,7 @@ struct SwipeReport:Identifiable,Codable {
         predict()
         reopenEnd(in:d)
     }
-    func swipe(_ path:[CGPoint]) {
+    func swipe(_ path:[CGPoint],times:[TimeInterval] = []) {
         if let query = emojiQuery {
             if path.count > 1, let word = engine.rank(path,history:history,previous:"").first {
                 let space = query.isEmpty || query.hasSuffix(" ") ? "" : " "
@@ -1452,6 +1458,7 @@ struct SwipeReport:Identifiable,Codable {
         if mode == .typing, anchor == nil { refreshStrategy() }
         // Once the preview freezes, lifting accepts the visible highlight even while AI is pending.
         let held = frozenPath
+        let gestureTimes = held == nil ? times : previewTimes
         // Keep an in-flight correction alive after lifting during the countdown.
         // The highlighted word remains final unless a correction is tapped.
         let resumeHeld = held != nil && !nextWordMode && liveAlternatives.isEmpty && early != nil
@@ -1513,13 +1520,15 @@ struct SwipeReport:Identifiable,Codable {
         after = d.afterCursor
         note = ""
         let context = modelContext(prefix)
-        let route = history.swipeStrategy == .path ? Recognizer.route(held ?? path) : nil
+        let condensed = Recognizer.condensedRoute(held ?? path,times:gestureTimes)
+        let route = history.swipeStrategy == .path ? condensed : nil
         let limit = history.value(.swipeCandidates)
         let reusable = earlyRoute == route && earlyContext == context && earlyWords.prefix(limit) == matches.prefix(limit)
         if recording {
             var report = SwipeReport(context:context,local:ranked,inserted:inserted,
                 order:selected == nil ? choices : ordered,selection:selected == nil ? "Quick swipe" : "Held · "+word,pageSize:history.slots)
-            report.swipePath = route ?? Recognizer.route(held ?? path)
+            report.swipePath = Recognizer.route(held ?? path)
+            report.condensedPath = condensed
             report.cancelledEarly = cancelled + (job != nil && !reusable && response == nil ? 1 : 0)
             if history.useModel == false { report.status = "AI off" }
             else if nextWordMode && selected == nil { report.status = "Local swipe · AI predicts the following word separately" }
