@@ -9,8 +9,8 @@ Extract Flourish-Practice.zip and open Flourish Practice. It runs on Apple silic
 ## Install on an iPhone
 
 1. Install full Xcode on the Mac, launch it and add your Apple Account under Xcode Settings → Accounts.
-2. Open Glide.xcodeproj. In Signing & Capabilities select your Personal Team and automatic signing for both Glide and GlideKeys. If needed give the app a unique bundle ID and append .GlideKeys to that ID for the extension. For another team, replace group.ca.jona.GlideOffline with a unique App Group in Glide.entitlements and Shared/Preferences.swift and register it for both targets.
-3. Connect the unlocked iPhone, trust the Mac, enable Developer Mode if requested and select the iPhone as the destination. Choose the Glide app scheme and press Run. Free Personal Team installs require periodic rebuilding, typically every seven days.
+2. Open Glide.xcodeproj. In Signing & Capabilities select your Personal Team and automatic signing for both Glide and GlideKeys. If needed give the app a unique bundle ID and append .GlideKeys to that ID for the extension. For another team, replace group.ca.jona.GlideOffline with a unique App Group in Glide.entitlements, App/Flourish.entitlements and Shared/Preferences.swift and register it for both targets.
+3. Connect the unlocked iPhone, trust the Mac, enable Developer Mode if requested and select the iPhone as the destination. Choose the Glide app scheme and press Run. The host app uses iCloud Key-Value Storage. Use a developer team that supports this entitlement.
 4. On iPhone go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Flourish. Leave Full Access off. Hold the globe in a text field and choose Flourish.
 5. Try the same timed sentence with your current keyboard and Flourish. Start each round with the desired keyboard already selected. Finish calculates words per minute and the minimum word edits still needed, ignoring case and whitespace. Scores are in memory only. Repeat a few rounds in alternating order.
 
@@ -37,7 +37,7 @@ The extension processes nearby text in memory to check the cursor and use the pr
 
 The first guess uses English word pairs, swipe geometry and personal examples. AI is on by default. Flourish asks Apple’s on-device model for the selected number of suggestions in one request when the hold countdown begins. By default, List + swipe path includes groups of nearby letters with the scored candidates. AI can suggest missing words that fit the gesture. Select List under Keyboard settings → Swipe settings → Swipe strategy to restrict swipe predictions to supplied candidates. Corrections influence ranking without blocking a later suggestion. A sparkle at the left identifies the AI row. Practice, paused learning, an unavailable model, a timeout or an unusable reply leave Flourish’s own predictions in place. Keyboard settings has the AI switch. The ••• menu offers a timed sample with a simulated coffee swipe.
 
-Keyboard settings → Swipe settings → AI candidates and timing includes Swipe candidates and Tap candidates (each 1–100, default 100) and Previous words (0–30, default 12, up to 480 preceding characters). Suggestions appear as soon as they arrive. With Predict after swiping turned off, After lift limits how long AI has to reply after release and defaults to 2 seconds. A new touch cancels pending alternatives. The After lift limit ranges from 0.1 to 5 seconds in tenths. Tap ? next to each control for details. Settings and learning stay local. No Full Access or iCloud sync is used.
+Keyboard settings → Swipe settings → AI candidates and timing includes Swipe candidates and Tap candidates (each 1–100, default 100) and Previous words (0–30, default 12, up to 480 preceding characters). Suggestions appear as soon as they arrive. With Predict after swiping turned off, After lift limits how long AI has to reply after release and defaults to 2 seconds. A new touch cancels pending alternatives. The After lift limit ranges from 0.1 to 5 seconds in tenths. Tap ? next to each control for details. Typing and learning stay local. The app syncs preferences through iCloud. The keyboard needs no Full Access.
 
 ## Reading the suggestion bar
 
@@ -98,6 +98,12 @@ Before sharing publicly, test rapid swipes, text selection, undo, training persi
 ## Capitalization
 
 Flourish uses lowercase keys for matching and learning. Saved custom spellings take priority, followed by capitalization in accepted AI suggestions and the usual spellings learned from the training text. When you type a whole lowercase word in Flourish and finish it with a separator, a known local spelling can apply immediately. Mixed-case typing is preserved. Late AI suggestions require a tap to edit inserted text. To supply a missing name or override a spelling, use ••• → Add a word.
+
+## Settings on a new iPhone
+
+Open Flourish on the old phone and then on the new one with the same iCloud account. The app stores a single preferences snapshot in iCloud Key-Value Storage and writes the latest settings to the shared App Group for the keyboard to read. Reopen the keyboard after syncing. Delivery can take time. If both phones change settings, the most recently edited snapshot wins.
+
+Both learning limits sync. A lower limit automatically trims excess counts on receiving devices without another prompt. Learned words, frequencies, corrections, swipe traces, diagnostic recording preferences and reports stay on their original device. The keyboard extension does not have an iCloud entitlement.
 
 ## Personal word frequencies
 

@@ -951,6 +951,24 @@ import Foundation
             return try PropertyListDecoder().decode(T.self,from:legacy)
         }
         let legacyPrefs = try oldSave(prefs)
+        do {
+            var source = legacyPrefs
+            source.learningLimits = ["words":1000,"pairs":50000]
+            source.editedAt = Date()
+            let data = try PropertyListEncoder().encode(source)
+            let restored = try PropertyListDecoder().decode(KeyboardPreferences.self,from:data)
+            precondition(restored == source)
+            precondition(KeyboardPreferences.syncAction(local:nil,remote:nil) == .keep)
+            precondition(KeyboardPreferences.syncAction(local:nil,remote:restored) == .restore)
+            precondition(KeyboardPreferences.syncAction(local:legacyPrefs,remote:restored) == .restore)
+            precondition(KeyboardPreferences.syncAction(local:source,remote:legacyPrefs) == .publish)
+            precondition(KeyboardPreferences.syncAction(local:source,remote:restored) == .keep)
+            var recipient = History()
+            recipient.counts = Dictionary(uniqueKeysWithValues:(0..<1005).map { ("key"+String($0),$0+1) })
+            recipient.use(restored)
+            precondition(recipient.counts.count == 1000 && recipient.counts["key0"] == nil && recipient.pairLimit == 50000)
+            print("Settings sync, fresh phone, legacy upgrade, conflict resolution and automatic limit reduction passed")
+        }
         precondition(legacyPrefs.strategy == .path && legacyPrefs.numbers == prefs.numbers)
         precondition(History().swipeStrategy == .path && KeyboardPreferences().effectiveStrategy == .path)
         var explicitList = KeyboardPreferences(strategy:.list)

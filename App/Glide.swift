@@ -1,8 +1,62 @@
 import SwiftUI
 
+// Only the host app has the iCloud entitlement. Learning and diagnostics
+// use other stores and never enter this preferences snapshot.
+@MainActor private final class PreferenceSync:ObservableObject {
+    static let shared = PreferenceSync()
+    private let cloud = NSUbiquitousKeyValueStore.default
+    private let key = "keyboardPreferences.v1"
+    @Published private(set) var restored = 0
+    @Published private(set) var issue:String?
+    private init() {}
+
+    func activate() {
+        let available = cloud.synchronize()
+        reconcile()
+        if !available { issue = "iCloud is unavailable. Settings are saved locally." }
+    }
+
+    func reconcile() {
+        do {
+            let file = try KeyboardPreferences.file()
+            let local = try KeyboardPreferences.load(from:file)
+            let remote = try cloud.data(forKey:key).map {
+                try PropertyListDecoder().decode(KeyboardPreferences.self,from:$0)
+            }
+            switch KeyboardPreferences.syncAction(local:local,remote:remote) {
+            case .restore:
+                guard let remote else { return }
+                try remote.save(to:file)
+                restored += 1
+            case .publish:
+                guard let local else { return }
+                cloud.set(try PropertyListEncoder().encode(local),forKey:key)
+            case .keep: break
+            }
+            issue = nil
+        } catch { issue = "Couldn’t sync settings with iCloud. Reopen Flourish to retry." }
+    }
+    func receive(_ notification:Notification) {
+        if notification.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int == NSUbiquitousKeyValueStoreQuotaViolationChange {
+            issue = "iCloud settings storage is full. Changes stay on this device."
+            return
+        }
+        reconcile()
+    }
+}
+
 @main struct FlourishApp: App {
+    @Environment(\.scenePhase) private var phase
     var body: some Scene {
-        WindowGroup { Setup() }
+        WindowGroup {
+            Setup()
+                .onReceive(NotificationCenter.default.publisher(for:NSUbiquitousKeyValueStore.didChangeExternallyNotification)) {
+                    PreferenceSync.shared.receive($0)
+                }
+                .onChange(of:phase,initial:true) { _,phase in
+                    if phase == .active { PreferenceSync.shared.activate() }
+                }
+        }
     }
 }
 
@@ -39,7 +93,7 @@ struct Setup: View {
                         Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
                             .font(.title.bold())
                         Spacer()
-                        Label("Offline",systemImage:"lock.fill")
+                        Label("Offline typing",systemImage:"lock.fill")
                             .font(.subheadline.bold()).foregroundStyle(.teal)
                     }
                     NavigationLink {
@@ -116,6 +170,7 @@ struct Setup: View {
 }
 
 private struct SettingsView: View {
+    @ObservedObject private var sync = PreferenceSync.shared
     @State private var prefs = KeyboardPreferences()
     @State private var saved: KeyboardPreferences?
     @State private var loaded = false
@@ -196,9 +251,11 @@ private struct SettingsView: View {
         if saved != nil { save(); return }
         do {
             let file = try KeyboardPreferences.file()
-            let choice = prefs.immediateSettings(includeTheme:theme || themeSaved)
+            var choice = prefs.immediateSettings(includeTheme:theme || themeSaved)
+            choice.editedAt = Date()
             try choice.save(to:file)
             guard try KeyboardPreferences.load(from:file) == choice else { throw CocoaError(.fileReadCorruptFile) }
+            sync.reconcile()
             if theme { themeSaved = true }
             error = ""
         } catch {
@@ -208,9 +265,13 @@ private struct SettingsView: View {
     private func save() {
         do {
             let file = try KeyboardPreferences.file()
-            try prefs.save(to:file)
-            guard try KeyboardPreferences.load(from:file) == prefs else { throw CocoaError(.fileReadCorruptFile) }
-            saved = prefs
+            var update = prefs
+            update.editedAt = Date()
+            try update.save(to:file)
+            guard try KeyboardPreferences.load(from:file) == update else { throw CocoaError(.fileReadCorruptFile) }
+            saved = update
+            prefs = update
+            sync.reconcile()
             error = ""
             applied = true
         } catch { self.error = "Couldn’t save settings. Try again before leaving this screen." }
@@ -268,7 +329,7 @@ private struct SettingsView: View {
         } header: {
             Text("Learning limits")
         } footer: {
-            Text("These limits count distinct entries. When a list fills up, new entries replace less frequent ones.")
+            Text("Limits sync with iCloud. Lower limits automatically remove excess entries on other devices, starting with the least frequent.")
         }
         .alert("Lower the learning limit?",isPresented:Binding(get:{ reduction != nil },set:{ if !$0 { reduction = nil } }),presenting:reduction) { change in
             Button("Lower limit",role:.destructive) { setLimit(change.limit,change.value) }
@@ -380,6 +441,10 @@ private struct SettingsView: View {
                 learning
                 appearance
                 swipes
+                Section("iCloud") {
+                    Text(sync.issue ?? "Open Flourish on each device to sync settings with iCloud. Learned words, word pairs and swipe reports stay on each device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 diagnostics
             }
         }
@@ -402,6 +467,12 @@ private struct SettingsView: View {
             }
         }
         .onAppear { load(); recordingID = DiagnosticSettings.read() }
+        .onChange(of:sync.restored) { _,_ in
+            reduction = nil
+            loaded = false
+            themeSaved = false
+            load()
+        }
         .onChange(of:prefs) { _,new in
             if loaded, let saved, new != saved { save() }
         }

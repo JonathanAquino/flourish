@@ -116,6 +116,16 @@ struct KeyboardPreferences: Codable, Equatable {
     var live = true
     var nextWordMode:Bool?
     var learningLimits:[String:Int]?
+    // Only explicit edits get a timestamp. Opening a fresh device cannot
+    // publish its defaults over an existing cloud snapshot.
+    var editedAt:Date?
+    enum SyncAction:Equatable { case keep, publish, restore }
+    static func syncAction(local:Self?,remote:Self?) -> SyncAction {
+        guard let remote else { return local == nil ? .keep : .publish }
+        guard let local else { return .restore }
+        if local == remote { return .keep }
+        return (local.editedAt ?? .distantPast) > (remote.editedAt ?? .distantPast) ? .publish : .restore
+    }
     var steady = false
     var delete = true
     var cycle = true
