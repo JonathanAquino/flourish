@@ -153,7 +153,7 @@ struct Setup: View {
                     Text("Change the suggestion count in Typing. Open Swipe settings → Timing and movement to adjust the countdown and movement tolerance. With six slots you get up to six local words and six different AI suggestions. The countdown cycles through both rows. A sparkle on the left marks the AI row. The moving outline shows which word you’ll insert when you lift.")
                     Text("Swipe left from ⌫ to delete one word. Turn this off in Swipe settings. Tap letters for completions or space for next-word suggestions. Local guesses appear first. AI alternatives appear as soon as they’re ready. Tap a suggestion to insert it. Touch the period and slide one key left for a comma or right for a question mark by default. Edit the symbols under Punctuation popup. Release outside the picker to cancel.")
                     Label("Apple AI",systemImage:"sparkles").font(.headline)
-                    Text("Flourish asks Apple’s on-device model for twice as many alternatives as there are slots, then shows the best ones that fit. Flourish checks each against your swipe. After you lift, tap either row to correct your swipe. Press space or type punctuation to predict the next word. Turn on Predict after swiping to use the sparkle row for the next word immediately after lifting. AI suggestions replace the digits. Tap 123 to pin numbers until you tap abc. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
+                    Text("Flourish asks Apple’s on-device model for twice as many alternatives as there are slots, then shows the best ones that fit. Flourish checks each against your swipe. After you lift, tap either row to correct your swipe. Press space or type punctuation to predict the next word. Turn on Predict after swiping to use the sparkle row for the next word immediately after lifting. AI suggestions appear above the digits. You can hide the number row in Theme and keys. Tap 123 to reach digits and symbols. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
                     Label("Your typing stays local",systemImage:"lock").font(.headline)
                     Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to practice, add a word or erase learning. No account or Full Access needed.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -376,6 +376,7 @@ private struct SettingsView: View {
                 }
                 info(.theme)
             }
+            option(.numberRow,Binding(get:{ prefs.showDigits },set:{ prefs.numberRow = $0 }))
             HStack(spacing:4) {
                 DisclosureGroup {
                     shortcutEditor
@@ -732,7 +733,7 @@ private struct DebugPanel:View {
             }.padding(12).background(.quaternary,in:RoundedRectangle(cornerRadius:14))
                 .padding(.horizontal,12).padding(.vertical,8)
             Board(controller:keyboard)
-                .frame(height:300)
+                .frame(height:keyboard.boardHeight(wide:false))
                 .simultaneousGesture(DragGesture(minimumDistance:0).onChanged { value in
                     if value.translation == .zero { keyboard.touchBegan() }
                 })

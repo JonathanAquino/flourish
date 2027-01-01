@@ -246,14 +246,19 @@ import Foundation
         precondition(k.showsNumberRow)
         try await Task.sleep(for:.milliseconds(100))
         precondition(k.localItems.prefix(6).compactMap(\.candidate) == Array(first))
-        precondition(k.aiItems.count == 6 && !k.showsNumberRow && d.beforeCursor == "very good ")
+        precondition(k.aiItems.count == 6 && k.showsNumberRow && k.showsAIRow && d.beforeCursor == "very good ")
         precondition(Set(k.localItems.compactMap(\.candidate)).isDisjoint(with:k.alternatives))
+        precondition(k.typingRows == 7 && k.boardHeight(wide:false) == 308)
+        k.numberRowEnabled = false
+        precondition(!k.showsNumberRow && k.showsAIRow && k.typingRows == 6 && k.boardHeight(wide:false) == 264)
         k.toggleSymbols()
-        precondition(k.showsNumberRow)
+        precondition(k.showsNumberRow && !k.showsAIRow && k.typingRows == 6)
         k.switchSymbols()
         precondition(k.showsNumberRow)
         k.toggleSymbols()
-        precondition(!k.showsNumberRow)
+        precondition(!k.showsNumberRow && k.showsAIRow && k.boardHeight(wide:true) == 222)
+        k.numberRowEnabled = true
+        precondition(k.showsNumberRow && k.showsAIRow)
         k.erase()
         k.tapRunner = { _,_,_,_ in ("co, coffee, coexample, comore, colast","") }
         k.type("c")
@@ -261,7 +266,7 @@ import Foundation
         let tapped = k.localItems.prefix(6)
         try await Task.sleep(for:.milliseconds(100))
         precondition(k.localItems.prefix(6) == tapped && k.localItems[0].label == "co")
-        precondition(k.aiItems.contains { $0.candidate == "coexample" } && !k.showsNumberRow)
+        precondition(k.aiItems.contains { $0.candidate == "coexample" } && k.showsNumberRow && k.showsAIRow)
         k.selectBarItem(k.aiItems.first { $0.candidate == "coexample" }!)
         precondition(d.beforeCursor == "very coexample ")
         precondition(k.history.pickTotals == History.Picks(local:0,ai:1))
@@ -311,7 +316,7 @@ import Foundation
         precondition(saved.pickTotals.local == 0)
         saved.eraseLearning()
         precondition(saved.pickTotals.total == 0)
-        print("Separate local and AI rows, pinned numbers, cycling through both rows, wrap, AI selection and undo passed")
+        print("Separate local and AI rows, optional dedicated numbers, cycling through both rows, wrap, AI selection and undo passed")
     }
 
     static func scored(_ words:[String]) -> [SwipeMatch] {
@@ -1012,6 +1017,8 @@ import Foundation
         for key in ["@", "é", "👨‍👦", "🇨🇦", "7", "’"] {
             precondition(KeyboardPreferences.keyLabel(key) == key)
         }
+        precondition(prefs.showDigits)
+        prefs.numberRow = false
         prefs.shortcut = "👨‍👦"
         prefs.punctuation = custom
         let groupedSettings = [SwipeSetting.words] + SwipeSetting.timing + SwipeSetting.aiOptions

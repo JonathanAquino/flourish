@@ -158,20 +158,26 @@ struct Board: View {
             .id(items.map(\.label))
     }
 
-    private var secondRow:some View {
+    private var digits:some View {
         HStack(spacing:0) {
-            if controller.showsNumberRow {
-                ForEach(Array("1234567890"),id:\.self) { n in
-                    key(String(n),false) { controller.type(String(n)) }
-                }
+            ForEach(Array("1234567890"),id:\.self) { n in
+                key(String(n),false) { controller.type(String(n)) }
+            }
+        }
+    }
+    private var aiRow:some View {
+        let live = !controller.liveGuesses.isEmpty
+        let items = live ? [] : controller.aiItems
+        let empty = controller.pendingForget != nil || (live ? controller.liveAlternatives.isEmpty : items.isEmpty)
+        return HStack(spacing:0) {
+            Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
+                .frame(width:28).opacity(empty ? 0.35 : 1).accessibilityLabel("AI suggestions")
+            if empty {
+                Spacer(minLength:0)
+            } else if live {
+                guesses(ai:true)
             } else {
-                Image(systemName:"sparkles").font(.system(size:16,weight:.semibold))
-                    .frame(width:28).accessibilityLabel("AI suggestions")
-                if controller.liveGuesses.isEmpty {
-                    strip(controller.aiItems)
-                } else {
-                    guesses(ai:true)
-                }
+                strip(items)
             }
         }
     }
@@ -477,8 +483,8 @@ struct Board: View {
     var body: some View {
         GeometryReader { g in
             let typing = controller.mode == .typing
-            let bar = typing ? min(44,g.size.height/6) : min(40,g.size.height*0.16)
-            let h = typing ? (g.size.height-2*bar)/4 : (g.size.height-bar)/5
+            let bar = typing ? g.size.height/CGFloat(controller.typingRows) : min(40,g.size.height*0.16)
+            let h = typing ? bar : (g.size.height-bar)/5
             VStack(spacing:0) {
                 header.frame(height:bar)
                 switch controller.mode {
@@ -496,7 +502,8 @@ struct Board: View {
                 case .review: review
                 default:
                     if typing {
-                        secondRow.frame(height:bar)
+                        if controller.showsAIRow { aiRow.frame(height:h) }
+                        if controller.showsNumberRow { digits.frame(height:h) }
                     } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
                         guesses().frame(height:h)
                     } else if controller.mode != .typing {
@@ -609,7 +616,7 @@ struct Board: View {
                         .accessibilityAction { controller.selectBarItem(item) }
                         .accessibilityAction(named:Text("Forget word")) { controller.requestForget(item) }
         }
-        .padding(controller.heldChoice == nil ? 0 : 1)
+        .padding(1)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .contentShape(Rectangle())
         .onChange(of:tracking) { _,active in

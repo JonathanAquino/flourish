@@ -303,7 +303,8 @@ struct SwipeReport:Identifiable,Codable {
         saveReports()
     }
     enum Mode { case typing, reports, frequencies, settings, tuning, themes, model, add, practice, review }
-    @Published var mode = Mode.typing
+    var layoutChanged:(() -> Void)?
+    @Published var mode = Mode.typing { didSet { if mode != oldValue { layoutChanged?() } } }
     @Published var choices = [String]()
     @Published private(set) var liveGuesses = [String]()
     private var previewTask: Task<Void,Never>?
@@ -427,6 +428,7 @@ struct SwipeReport:Identifiable,Codable {
                     persist()
                 }
                 nextWordMode = preferences.predictAfterSwipe
+                numberRowEnabled = preferences.showDigits
                 preferenceStatus = "App settings · " + palette.name
             } else { preferenceStatus = "Using existing settings · " + palette.name }
             setRecording(DiagnosticSettings.read())
@@ -606,13 +608,18 @@ struct SwipeReport:Identifiable,Codable {
         var middle:String { self == .punctuation ? "-/:;()$&@\"" : "_\\|~<>€£¥•" }
         var switchLabel:String { self == .punctuation ? "#+=" : "123" }
     }
-    @Published private(set) var symbolPage:SymbolPage?
+    @Published private(set) var symbolPage:SymbolPage? { didSet { layoutChanged?() } }
     var symbols:Bool { symbolPage != nil }
-    var showsNumberRow:Bool {
-        guard mode == .typing else { return false }
-        if symbols || pendingForget != nil || history.paused || history.useModel == false { return true }
-        if !liveGuesses.isEmpty { return liveAlternatives.isEmpty }
-        return showingSwipeCorrections ? following.isEmpty : alternatives.isEmpty
+    @Published var numberRowEnabled = true
+    var showsNumberRow:Bool { mode == .typing && (numberRowEnabled || symbols) }
+    var showsAIRow:Bool {
+        mode == .typing && !history.paused && history.useModel != false && (!symbols || numberRowEnabled)
+    }
+    // Never resize for an asynchronous model reply or a changing swipe path.
+    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsAIRow ? 1 : 0) }
+    func boardHeight(wide:Bool) -> CGFloat {
+        guard mode == .typing else { return wide ? 222 : 300 }
+        return CGFloat(typingRows) * (wide ? 37 : 44)
     }
     func toggleSymbols() {
         endPreview()

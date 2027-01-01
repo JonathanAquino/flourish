@@ -34,6 +34,10 @@ final class KeyboardViewController: UIInputViewController, Document {
     func delete() { textDocumentProxy.deleteBackward() }
     func nextKeyboard() { advanceToNextInputMode() }
     private func attachBoard() {
+        session.layoutChanged = { [weak self] in
+            guard let self else { return }
+            self.heightRule?.constant = self.preferredHeight
+        }
         let host = UIHostingController(rootView:Board(controller:session))
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
@@ -77,7 +81,7 @@ final class KeyboardViewController: UIInputViewController, Document {
         Task { @MainActor [weak self] in self?.session.refresh() }
     }
     private var preferredHeight:CGFloat {
-        (view.bounds.width > 600 ? 222 : 300)
+        session.boardHeight(wide:view.bounds.width > 600)
     }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
