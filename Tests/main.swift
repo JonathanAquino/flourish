@@ -403,9 +403,12 @@ import Foundation
         var report = SwipeReport(context:"Can you come up with clearer",local:words,inserted:"names ",
             order:Array(words.prefix(6)),selection:"Held · names",pageSize:6)
         report.status = "AI off"
+        report.swipePath = "hyu uyg yut"
+        precondition(report.text.contains("Swipe path: h → u → y") && report.text.contains("Path included in AI prompt: No swipe request"))
         precondition(report.sections.count == 3 && report.text.contains("Words sent to on-device AI: None"))
         precondition(report.text.contains("AI response time: No request"))
         report.recordRequest(report.context,scored(words),6)
+        precondition(report.text.contains("Path included in AI prompt: No\n") && !report.prompt.contains("hyu uyg"))
         report.started = .now
         precondition(report.text.contains("AI response time: Pending"))
         report.finish("Model guardrail triggered",ms:261)
@@ -420,12 +423,17 @@ import Foundation
         precondition(report.text.contains("Words sent to on-device AI: name 100, names 90\n"))
         let data = try JSONEncoder().encode(report)
         var old = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+        old["swipePath"] = nil
         old["sent"] = nil
         old["instructions"] = nil
         old["prompt"] = "Text so far: hello ___\nSwipe candidates: name, names"
         let legacy = try JSONDecoder().decode(SwipeReport.self,from:JSONSerialization.data(withJSONObject:old))
         precondition(legacy.text.contains("Words sent to on-device AI: name, names\n"))
-        print("Report sections, skipped AI, guardrail, exact sent order and legacy reports passed")
+        precondition(legacy.text.contains("Swipe path: Not recorded"))
+        old["prompt"] = SwipePrompt.make("hello",scored(words),6,route:"hyu uyg")
+        let recovered = try JSONDecoder().decode(SwipeReport.self,from:JSONSerialization.data(withJSONObject:old))
+        precondition(recovered.text.contains("Swipe path: h → u") && recovered.text.contains("Path included in AI prompt: Yes"))
+        print("Swipe path display, List privacy, no AI and legacy recovery passed")
     }
     @MainActor static func testCapacity(_ file:URL) throws {
         let store = LocalStore(file:file)
@@ -1312,6 +1320,7 @@ import Foundation
         logged.swipe(path)
         try await Task.sleep(for:.milliseconds(70))
         let firstReport = logged.reports[0]
+        precondition(firstReport.swipePath == Recognizer.route(path) && firstReport.text.contains("Path included in AI prompt: Yes"))
         precondition(firstReport.context == "test very" && firstReport.prompt.contains("test very ___") && firstReport.prompt.contains("Swipe path:"))
         precondition(firstReport.raw.hasPrefix("god") && firstReport.accepted == ["god","good"] && firstReport.rejected.count == 3)
         precondition(firstReport.local.first == "good" && firstReport.order.prefix(2) == ["good","god"])
@@ -1321,7 +1330,7 @@ import Foundation
         precondition(logged.reports[0].selection == "Tapped · god")
         let restored = reopened(reportSession)
         precondition(restored.reports.first?.text == logged.reports[0].text && !restored.reportStorageError)
-        precondition(restored.reports.first?.id == firstReport.id)
+        precondition(restored.reports.first?.id == firstReport.id && restored.reports.first?.swipePath == firstReport.swipePath)
         logged.mode = .reports
         let initialField = field.documentID
         field.documentID = UUID()
@@ -1356,6 +1365,10 @@ import Foundation
         logged.swipe(path)
         logged.touchBegan()
         precondition(logged.reports[0].status.contains("Cancelled"))
+        logged.erase()
+        logged.setStrategy(.list)
+        logged.swipe(path)
+        precondition(logged.reports[0].swipePath == Recognizer.route(path) && !logged.reports[0].prompt.contains("Swipe path:"))
         logged.erase()
         logged.toggleModel()
         for n in 0...51 {

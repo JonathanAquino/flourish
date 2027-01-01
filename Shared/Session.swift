@@ -125,7 +125,7 @@ struct ModelSample {
 struct SwipeReport:Identifiable,Codable {
     // A live request's monotonic clock and task cannot survive a restart.
     private enum CodingKeys:String,CodingKey {
-        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions
+        case id,context,local,inserted,order,selection,prompt,status,raw,accepted,rejected,elapsed,readyBeforeLift,pageSize,cancelledEarly,sent,instructions,swipePath
     }
     private(set) var id = UUID()
     let context:String
@@ -145,6 +145,15 @@ struct SwipeReport:Identifiable,Codable {
     var readyBeforeLift:Int?
     var pageSize:Int
     var cancelledEarly = 0
+    var swipePath:String?
+    // Recover older routes only from the strategy line, never the typed context.
+    private var promptPath:String? {
+        let marker = "List + swipe path. Missing words allowed. Swipe path: "
+        var lines = prompt.split(separator:"\n").dropLast()
+        if lines.last?.hasPrefix("Already visible: ") == true { lines = lines.dropLast() }
+        guard let line = lines.last, line.hasPrefix(marker) else { return nil }
+        return String(line.dropFirst(marker.count))
+    }
     var pending:Bool { started != nil && elapsed == nil }
     mutating func finish(_ reason:String, ms:Int? = nil) {
         status = reason
@@ -183,10 +192,17 @@ struct SwipeReport:Identifiable,Codable {
     }
     var sections:[Section] {
         func list(_ words:[String]) -> String { words.isEmpty ? "None" : words.joined(separator:", ") }
+        let sentPath = promptPath
+        let route = swipePath ?? sentPath
+        let keys = route?.split(separator:" ").compactMap { $0.first }.map(String.init).joined(separator:" → ")
+        let pathStatus = prompt.isEmpty ? "No swipe request" : (sentPath == nil ? "No" : "Yes")
         let timing = elapsed.map { String($0)+" ms" } ?? (pending ? "Pending" : prompt.isEmpty ? "No request" : "Unavailable")
         var result = [
             Section(title:"1. Before AI",fields:[
                 ("Text before swipe",context.isEmpty ? "None" : context),
+                ("Swipe path",keys ?? "Not recorded"),
+                ("Nearest key and two neighbours",route ?? "Not recorded"),
+                ("Path included in AI prompt",pathStatus),
                 ("Non-AI predictions",list(local)),
                 ("Words sent to on-device AI",sentWords)
             ]),
@@ -1464,6 +1480,7 @@ struct SwipeReport:Identifiable,Codable {
         if recording {
             var report = SwipeReport(context:context,local:ranked,inserted:inserted,
                 order:selected == nil ? choices : ordered,selection:selected == nil ? "Quick swipe" : "Held · "+word,pageSize:history.slots)
+            report.swipePath = route ?? Recognizer.route(held ?? path)
             report.cancelledEarly = cancelled + (job != nil && !reusable && response == nil ? 1 : 0)
             if history.useModel == false { report.status = "AI off" }
             else if nextWordMode && selected == nil { report.status = "Local swipe · AI predicts the following word separately" }
