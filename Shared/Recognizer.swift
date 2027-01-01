@@ -288,8 +288,8 @@ struct SuggestionSplit {
             }
         }
         if let literal { seen.insert(literal.wordKey) }
-        // The countdown uses the first local page followed by just the new AI
-        // words. Remove those words from later local pages to avoid repeats.
+        // The countdown uses the visible local row followed by just the new AI
+        // words. Keep the remaining candidates for scoring and diagnostics.
         alternatives = Array(ai.filter { seen.insert($0).inserted }.prefix(slots))
         let pinned = Set(head + alternatives)
         words = head + alternatives + local.filter { !pinned.contains($0) }

@@ -21,7 +21,7 @@ extension Document {
 
 // A single touch can select, open Forget, or page, never more than one.
 struct SuggestionTouch {
-    enum Action:Equatable { case tap, forget, page(Int), cancel }
+    enum Action:Equatable { case tap, forget, cancel }
     static let hold:TimeInterval = 0.5
     let start:Date
     private(set) var moved = false
@@ -29,7 +29,6 @@ struct SuggestionTouch {
         if hypot(delta.width,delta.height) > 11 { moved = true }
     }
     func release(_ delta:CGSize,at time:Date) -> Action {
-        if abs(delta.width) > max(20,abs(delta.height)) { return .page(delta.width < 0 ? 1 : -1) }
         if moved || hypot(delta.width,delta.height) > 11 { return .cancel }
         return time.timeIntervalSince(start) >= Self.hold ? .forget : .tap
     }
@@ -929,15 +928,12 @@ struct SwipeReport:Identifiable,Codable {
         predictionPrefix == "" && before.allSatisfy(\.isWhitespace) && after.allSatisfy(\.isWhitespace)
     }
     // Keep second-row starters local for selection, learning and diagnostics.
-    var topItems:[BarItem] {
-        let items = localItems
-        guard showingStarters && showsAIRow else { return items }
-        let n = history.slots
-        return Array(items.prefix(n)) + items.dropFirst(2*n)
-    }
+    var topItems:[BarItem] { Array(localItems.prefix(history.slots)) }
     var secondItems:[BarItem] {
-        guard showingStarters else { return aiItems }
-        return showsAIRow ? Array(localItems.dropFirst(history.slots).prefix(history.slots)) : []
+        guard showsAIRow else { return [] }
+        let n = history.slots
+        if showingStarters { return Array(localItems.dropFirst(n).prefix(n)) }
+        return Array(aiItems.prefix(n))
     }
     var localItems:[BarItem] {
         barItems.filter { !$0.isAI }

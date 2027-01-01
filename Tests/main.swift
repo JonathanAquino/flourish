@@ -264,10 +264,10 @@ import Foundation
             k.adjust(.words,by:n-k.history.slots)
             let visible = Array(k.topItems.prefix(n)) + k.secondItems
             precondition(visible.count == 2*n && visible == Array(k.localItems.prefix(2*n)))
-            precondition(k.aiItems.isEmpty && Set(k.topItems+k.secondItems).count == 20)
+            precondition(k.aiItems.isEmpty && k.topItems.count == n && k.secondItems.count == n && Set(visible).count == 2*n)
         }
         k.toggleModel()
-        precondition(k.topItems.count == 20 && k.secondItems.isEmpty)
+        precondition(k.topItems.count == 10 && k.secondItems.isEmpty)
         k.toggleModel()
         let removed = k.secondItems.last!
         k.requestForget(removed)
@@ -1061,9 +1061,9 @@ import Foundation
         precondition(contact.release(.zero,at:down.addingTimeInterval(0.5)) == .forget)
         contact.track(CGSize(width:25,height:1))
         precondition(contact.release(.zero,at:down.addingTimeInterval(0.3)) == .cancel)
-        precondition(contact.release(CGSize(width:-30,height:1),at:down) == .page(1))
-        precondition(contact.release(CGSize(width:30,height:1),at:down) == .page(-1))
-        print("Suggestion taps, holds, cancelled drags and paging passed")
+        precondition(contact.release(CGSize(width:-30,height:1),at:down) == .cancel)
+        precondition(contact.release(CGSize(width:30,height:1),at:down) == .cancel)
+        print("Suggestion taps, holds, cancelled drags and fixed rows passed")
         var stats = History()
         precondition(stats.frequencies(pairs:false,matching:"").isEmpty)
         stats.counts = ["milk":6,"coffee":6,"flourish":100,"tea":4]

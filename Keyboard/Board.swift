@@ -619,28 +619,22 @@ struct Board: View {
 }
 
 // Keep suggestions out of the scroll-edge blur applied to scrollable content
-// near the system keyboard accessory bar. Page through the same candidates.
+// near the system keyboard accessory bar.
 @MainActor private struct SuggestionStrip: View {
     @ObservedObject var controller: KeyboardSession
     let ink: Color
     let items:[KeyboardSession.BarItem]
     let highlight: Color
     let alternative: Color
-    @State private var page = 0
     @GestureState private var tracking = false
     @State private var touch:SuggestionTouch?
     @State private var pressing:KeyboardSession.BarItem?
 
-    private var lastPage: Int { max(0,(items.count-1)/controller.history.slots) }
-    private func move(_ delta:Int) {
-        page = min(lastPage,max(0,page+delta))
-    }
     var body: some View {
-        let words = Array(items.dropFirst(page*controller.history.slots).prefix(controller.history.slots))
-        suggestionRows(words) { index,item in
+        suggestionRows(items) { index,item in
                 let held = controller.heldChoice
                 let canHighlight = !item.isAI || !controller.nextWordMode
-                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && page == 0 && index == 0 && (!controller.showingStarters || item == controller.localItems.first)
+                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && index == 0 && (!controller.showingStarters || item == controller.localItems.first)
                 SuggestionLabel(word:item.label)
                         .font(.system(size:held != nil && selected ? 17 : 15,
                                       weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))
@@ -677,7 +671,6 @@ struct Board: View {
                                 switch touch.release(value.translation,at:value.time) {
                                 case .tap: controller.selectBarItem(item)
                                 case .forget: controller.requestForget(item)
-                                case .page(let delta): move(delta)
                                 case .cancel: break
                                 }
                             })
@@ -700,23 +693,6 @@ struct Board: View {
             controller.requestForget(item)
         }
         .accessibilityElement(children:.contain)
-        .accessibilityScrollAction { direction in
-            switch direction {
-            case .leading: move(-1)
-            case .trailing: move(1)
-            default: break
-            }
-        }
-        .overlay(alignment:.bottom) {
-            if lastPage > 0 {
-                HStack(spacing:4) {
-                    ForEach(max(0,min(page-4,lastPage-8))...min(lastPage,max(page+4,8)),id:\.self) { i in
-                        Capsule().fill(ink.opacity(i == page ? 0.8 : 0.25))
-                            .frame(width:i == page ? 9 : 4,height:3)
-                    }
-                }.padding(.bottom,2).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
     }
 }
 
