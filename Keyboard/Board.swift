@@ -177,9 +177,9 @@ struct Board: View {
             DeleteKey(controller:controller,rowWidth:size.width).frame(width:w*1.45,height:h)
         }
     }
-    private func guesses(ai:Bool = false) -> some View {
-        let start = ai ? controller.liveLocalCount : 0
-        let words = ai ? controller.liveAlternatives : Array(controller.liveGuesses.prefix(controller.liveLocalCount))
+    private func guesses(second:Bool = false) -> some View {
+        let start = second ? controller.liveTopCount : 0
+        let words = second ? controller.liveSecondWords : Array(controller.liveGuesses.prefix(controller.liveTopCount))
         return suggestionRows(words) { position,word in
                 let index = start + position
                 SuggestionLabel(word:controller.suggestion(word,live:true))
@@ -213,12 +213,12 @@ struct Board: View {
             }
         }
     }
-    private var aiRow:some View {
+    private var secondRow:some View {
         let live = !controller.liveGuesses.isEmpty
         let items = live ? [] : controller.secondItems
-        let empty = controller.pendingForget != nil || (live ? controller.liveAlternatives.isEmpty : items.isEmpty)
+        let empty = controller.pendingForget != nil || (live ? controller.liveSecondWords.isEmpty : items.isEmpty)
         return HStack(spacing:0) {
-            if live || !controller.showingStarters {
+            if controller.showsAIRow && (live || !controller.showingStarters) {
                 AIHelpButton(empty:empty,base:controller.palette.base) { help = .aiRow }
             }
             if empty {
@@ -230,15 +230,18 @@ struct Board: View {
                     .padding(.trailing,14)
                     .allowsHitTesting(false)
             } else if live {
-                guesses(ai:true)
+                guesses(second:true)
             } else {
                 strip(items)
             }
             if live && controller.showsSwipeCancel {
-                SwipeCancelKey(active:controller.cancelHighlighted,seconds:controller.history.interval,paused:controller.steeringSwipe)
-                    .swipeFrame(.cancel)
+                cancelSwipeKey
             }
         }
+    }
+    private var cancelSwipeKey:some View {
+        SwipeCancelKey(active:controller.cancelHighlighted,seconds:controller.history.interval,paused:controller.steeringSwipe)
+            .swipeFrame(.cancel)
     }
     private var header: some View {
         HStack(spacing:0) {
@@ -278,6 +281,7 @@ struct Board: View {
             case .typing:
                 if !controller.liveGuesses.isEmpty {
                     guesses()
+                    if controller.showsSwipeCancel && !controller.showsSecondRow { cancelSwipeKey }
                 } else if let item = controller.pendingForget {
                     key("Cancel") { controller.cancelForget() }.frame(width:78)
                     key(controller.forgetFailed ? "Save failed · Retry" : "Forget “"+item.label+"”",false) {
@@ -364,10 +368,12 @@ struct Board: View {
                     key("Add a word",false) { controller.mode = .add }
                     question(.add)
                 }.frame(height:46)
-                HStack(spacing:0) {
-                    key("Run AI sample",false) { controller.mode = .model; controller.testModel() }
-                    question(.sample)
-                }.frame(height:44)
+                if controller.modelSupported {
+                    HStack(spacing:0) {
+                        key("Run AI sample",false) { controller.mode = .model; controller.testModel() }
+                        question(.sample)
+                    }.frame(height:44)
+                }
                 HStack(spacing:0) {
                     key(confirm ? "Tap again to erase learning" : "Erase learning") {
                         if confirm { controller.eraseLearning() }
@@ -677,7 +683,7 @@ struct Board: View {
                     if typing {
                         if let query = controller.emojiQuery {
                             searchBar(query).frame(height:h)
-                        } else if controller.showsAIRow { aiRow.frame(height:h).swipeFrame(.aiRow) }
+                        } else if controller.showsSecondRow { secondRow.frame(height:h).swipeFrame(.aiRow) }
                         if controller.showsNumberRow { digits.frame(height:h) }
                     } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
                         guesses().frame(height:h)
@@ -748,7 +754,7 @@ struct Board: View {
         suggestionRows(items) { index,item in
                 let held = controller.heldChoice
                 let canHighlight = !item.isAI || !controller.nextWordMode
-                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && index == 0 && (!controller.showingStarters || item == controller.localItems.first)
+                let selected = held != nil ? canHighlight && item.candidate == held : !item.isAI && index == 0 && item == controller.localItems.first
                 SuggestionLabel(word:item.label)
                         .font(.system(size:held != nil && selected ? 17 : 15,
                                       weight:held == nil ? .semibold : (selected ? .bold : .medium),design:.rounded))
@@ -1411,7 +1417,7 @@ private struct ReportBrowser:View {
                     }.frame(height:40)
                 }
             } else {
-                Text(controller.recording ? "Recording is on. Swipe a word or type and wait for an AI result." : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
+                Text(controller.recording ? (controller.modelSupported ? "Recording is on. Swipe a word or type and wait for an AI result." : "Recording is on. Swipe a word to see a report.") : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
                     .multilineTextAlignment(.center)
             }
         }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)

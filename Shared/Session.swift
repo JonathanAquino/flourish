@@ -484,7 +484,7 @@ struct SwipeReport:Identifiable,Codable {
         default: break
         }
     }
-    var showsSwipeCancel:Bool { scanStop != nil && showsAIRow }
+    var showsSwipeCancel:Bool { scanStop != nil && mode == .typing }
     var cancelHighlighted:Bool { scanStop == .cancel }
     var scanIndex:Int? {
         switch scanStop {
@@ -509,7 +509,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     func warmModel() {
         #if os(iOS) && canImport(FoundationModels)
-        if #available(iOS 26.0, *), history.useModel != false, !history.paused { ApplePicker.warm() }
+        if #available(iOS 26.0, *), liveAIEnabled, !history.paused { ApplePicker.warm() }
         #endif
     }
     private func modelContext(_ prefix:some StringProtocol) -> String {
@@ -544,7 +544,7 @@ struct SwipeReport:Identifiable,Codable {
         return showingStarters ? .idle : predictionProgress
     }
     private func startEarly() {
-        guard history.useModel != false, !history.paused, let previewPath, let d = document else { return }
+        guard liveAIEnabled, !history.paused, let previewPath, let d = document else { return }
         earlyContext = modelContext(d.beforeCursor)
         earlyWords = previewRanking
         guard !earlyWords.isEmpty else { return }
@@ -812,15 +812,15 @@ struct SwipeReport:Identifiable,Codable {
         let context = prefix.suffix(50).split(whereSeparator: { $0.isWhitespace }).last.map { String($0).wordKey } ?? ""
         previewCapital = mode == .typing && Self.startsSentence(prefix)
         previewPrevious = context
-        previewTask = Task { [weak self, engine, history] in
+        previewTask = Task { [weak self, engine, history, localCapacity] in
             while !Task.isCancelled, let current = self?.newestPath {
                 self?.newestPath = nil
                 let ranking = await Task.detached(priority:.userInitiated) {
-                    engine.matches(current.points,history:history,previous:context)
+                    engine.matches(current.points,history:history,previous:context,minimum:max(10,localCapacity))
                 }.value
                 guard !Task.isCancelled else { return }
                 if !ranking.isEmpty {
-                    let guesses = ranking.prefix(history.slots).map(\.word)
+                    let guesses = ranking.prefix(localCapacity).map(\.word)
                     self?.previewRanking = ranking
                     self?.previewPath = current.points
                     self?.previewTimes = current.times
@@ -861,11 +861,33 @@ struct SwipeReport:Identifiable,Codable {
     var symbols:Bool { symbolPage != nil }
     @Published var numberRowEnabled = true
     var showsNumberRow:Bool { mode == .typing && (numberRowEnabled || symbols) }
+    // A temporary download or disabled Apple Intelligence can recover on this phone.
+    // Keep the synced preference intact when this device cannot run the model.
+    nonisolated static let supportsAI:Bool = {
+        #if os(iOS)
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+            return true
+        }
+        #endif
+        return false
+        #else
+        return true // The desktop test harness supplies model replies.
+        #endif
+    }()
+    let modelSupported:Bool
+    private var liveAIEnabled:Bool { modelSupported && history.useModel != false }
+    var showsLocalSecondRow:Bool { mode == .typing && !liveAIEnabled && (!symbols || numberRowEnabled) }
+    var showsSecondRow:Bool { showsLocalSecondRow || showsAIRow }
+    private var localCapacity:Int { history.slots * (showsLocalSecondRow ? 2 : 1) }
+    var liveTopCount:Int { min(history.slots,liveLocalCount) }
+    var liveSecondWords:[String] { Array(liveGuesses.dropFirst(liveTopCount)) }
     var showsAIRow:Bool {
-        mode == .typing && !history.paused && history.useModel != false && (!symbols || numberRowEnabled)
+        mode == .typing && !history.paused && liveAIEnabled && (!symbols || numberRowEnabled)
     }
     // Never resize for an asynchronous model reply or a changing swipe path.
-    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsAIRow || emojiQuery != nil ? 1 : 0) }
+    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsSecondRow || emojiQuery != nil ? 1 : 0) }
     func boardHeight(wide:Bool) -> CGFloat {
         if mode == .minimized { return 44 }
         guard mode == .typing else { return wide ? 222 : 300 }
@@ -1043,7 +1065,7 @@ struct SwipeReport:Identifiable,Codable {
         tapTask = nil
     }
     private func tapStillCurrent(_ prefix:String) -> Bool {
-        guard mode == .typing, !history.paused, history.useModel != false,
+        guard mode == .typing, !history.paused, liveAIEnabled,
               predictionPrefix == prefix, let d = document, !d.selected,
               d.documentID == id, d.beforeCursor == before, d.afterCursor == after else { return false }
         return true
@@ -1061,7 +1083,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func suggestForTaps(_ prefix:String,leading:Substring,ranked:[SwipeMatch]) {
         cancelTapPrediction()
-        guard history.useModel != false, !history.paused else { return }
+        guard liveAIEnabled, !history.paused else { return }
         let context = modelContext(leading)
         let letters = prefix.wordKey
         if store.transient { modelStatus = "Ready" }
@@ -1123,7 +1145,7 @@ struct SwipeReport:Identifiable,Codable {
     private var showingSwipeCorrections:Bool { nextWordMode && !inserted.isEmpty }
     @Published private var following = [BarItem]()
     private func predictAfterSwipe(_ word:String) {
-        guard intact, !history.paused, history.useModel != false,
+        guard intact, !history.paused, liveAIEnabled,
               after.first?.isLetter != true, after.first?.isNumber != true else { return }
         let context = modelContext(before)
         guard !context.isEmpty else { return }
@@ -1137,7 +1159,7 @@ struct SwipeReport:Identifiable,Codable {
             let reply = await tapRunner(context,"",TapHints(),count)
             guard !Task.isCancelled, let self, self.showingSwipeCorrections,
                   self.intact, self.mode == .typing, !self.history.paused,
-                  self.history.useModel != false else { return }
+                  self.liveAIEnabled else { return }
             let ms = SwipeReport.ms(start)
             defer { self.logTap(recordingGeneration,context:context,prefix:"",hints:TapHints(),count:count,reply:reply,ms:ms) }
             let words = TapPrompt.matches(reply.text,prefix:"",count:History.aiBudget(count))
@@ -1239,9 +1261,9 @@ struct SwipeReport:Identifiable,Codable {
     // Keep second-row starters local for selection, learning and diagnostics.
     var topItems:[BarItem] { Array(localItems.prefix(history.slots)) }
     var secondItems:[BarItem] {
-        guard showsAIRow else { return [] }
+        guard showsSecondRow else { return [] }
         let n = history.slots
-        if showingStarters { return Array(localItems.dropFirst(n).prefix(n)) }
+        if showingStarters || showsLocalSecondRow { return Array(localItems.dropFirst(n).prefix(n)) }
         return Array(aiItems.prefix(n))
     }
     var localItems:[BarItem] {
@@ -1294,7 +1316,7 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         guard prefix.count <= 24 else { choices = []; return }
-        let ranked = engine.tapMatches(prefix:prefix.wordKey,previous:previous,history:history)
+        let ranked = engine.tapMatches(prefix:prefix.wordKey,previous:previous,history:history,minimum:max(10,localCapacity))
         choices = ranked.map(\.word)
         suggestForTaps(prefix,leading:leading,ranked:ranked)
     }
@@ -1377,7 +1399,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func applyReply(_ response:String,elapsed:Int) {
         guard awaitingAlternatives, elapsed >= 0, mode == .typing,
-              !history.paused, history.useModel != false, predictionPrefix == nil,
+              !history.paused, liveAIEnabled, predictionPrefix == nil,
               intact, !choices.isEmpty else { return }
         let picks = SwipePicks.check(response,candidates:choices,trace:trace,history:history)
         updateReport {
@@ -1414,7 +1436,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private func ask(context:String,matches:[SwipeMatch],test:Bool,route:String?,reuse:ModelJob? = nil) {
         let words = matches.map(\.word)
-        guard test || (history.useModel != false && !history.paused && !words.isEmpty) else {
+        guard modelSupported, test || (liveAIEnabled && !history.paused && !words.isEmpty) else {
             reuse?.cancel()
             return
         }
@@ -1493,7 +1515,8 @@ struct SwipeReport:Identifiable,Codable {
     private var index = 0
     private let exercises = "hello good morning thanks tomorrow school coffee please dinner home friend today".split(separator:" ").map(String.init)
 
-    init(document:Document,store:LocalStore,model:Recognizer? = nil) {
+    init(document:Document,store:LocalStore,model:Recognizer? = nil,modelSupported:Bool = KeyboardSession.supportsAI) {
+        self.modelSupported = modelSupported
         self.document = document
         self.store = store
         engine = model ?? Recognizer((try? String(contentsOf:Bundle.main.resourceURL!
@@ -1865,7 +1888,7 @@ struct SwipeReport:Identifiable,Codable {
         spaceAnchor = nil
         let prefix = d.beforeCursor
         previous = prefix.suffix(50).split(whereSeparator:{$0.isWhitespace}).last.map { String($0).wordKey } ?? ""
-        let matches = held == nil ? engine.matches(path,history:history,previous:previous) : local
+        let matches = held == nil ? engine.matches(path,history:history,previous:previous,minimum:max(10,localCapacity)) : local
         let ranked = matches.map(\.word)
         if let selected {
             heldChoice = selected
@@ -1908,7 +1931,7 @@ struct SwipeReport:Identifiable,Codable {
             report.swipePath = Recognizer.route(held ?? path)
             report.condensedPath = condensed
             report.cancelledEarly = cancelled + (job != nil && !reusable && response == nil ? 1 : 0)
-            if history.useModel == false { report.status = "AI off" }
+            if !liveAIEnabled { report.status = "AI off" }
             else if nextWordMode && selected == nil { report.status = "Local swipe · AI predicts the following word separately" }
             else if selected != nil || (job != nil && reusable) {
                 if let started {

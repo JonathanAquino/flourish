@@ -8,7 +8,7 @@ struct EmojiIndex {
     }
     private let rows:[Entry]
     static let shared = EmojiIndex()
-    static let favorites = "😂❤️😊👍🙏😭🤣🥰😍🔥😁🎉😘👏😅🤔😎🙌💕✨😢🤗👌💯😆😬🙂💪🎂🐶☕".map(String.init)
+    static let favorites = "😂❤️😊👍🙏👀👎🥰😍🔥😁🎉😘👏😅🤔😎🙌💕✨😢🤗👌💯😆😬🙂💪🎂🐶☕".map(String.init)
 
     init() {
         var url = Bundle.main.url(forResource:"emoji",withExtension:"txt")

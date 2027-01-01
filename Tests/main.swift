@@ -379,7 +379,7 @@ import Foundation
             precondition(k.aiItems.isEmpty && k.topItems.count == n && k.secondItems.count == n && Set(visible).count == 2*n)
         }
         k.toggleModel()
-        precondition(k.topItems.count == 10 && k.secondItems.isEmpty)
+        precondition(k.topItems.count == 10 && k.secondItems.count == 10 && k.showsLocalSecondRow)
         k.toggleModel()
         let removed = k.secondItems.last!
         k.requestForget(removed)
@@ -396,7 +396,8 @@ import Foundation
         d.beforeCursor = "keep "
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         let index = EmojiIndex.shared
-        for (q,icon) in [("coffee","☕"),("Canada","🇨🇦"),("thumbs up","👍"),("love","❤️"),("lol","😂")] {
+        precondition(Array(index.results("").prefix(7)) == ["😂","❤️","😊","👍","🙏","👀","👎"])
+        for (q,icon) in [("eyes","👀"),("thumbs down","👎"),("coffee","☕"),("Canada","🇨🇦"),("thumbs up","👍"),("love","❤️"),("lol","😂")] {
             precondition(index.results(q).prefix(10).contains(icon))
         }
         var h = History()
@@ -501,13 +502,64 @@ import Foundation
         precondition(d.beforeCursor == "very " && !k.steeringSwipe && !k.swipeLocked)
         k.toggleModel()
         try await start()
-        precondition(!k.showsAIRow)
-        let local = k.liveGuesses[1]
-        k.steerSwipe(.word(1))
+        precondition(!k.showsAIRow && k.showsLocalSecondRow && k.liveSecondWords.count == 2)
+        let local = k.liveSecondWords[0]
+        k.steerSwipe(.word(2))
         k.swipe(path)
         precondition(k.heldChoice == local && d.beforeCursor == "very "+local+" ")
         k.close()
         print("Locked steering, row geometry, delayed AI, resume, cancel and local-only selection passed")
+    }
+
+    @MainActor static func testLocalPhone(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine,modelSupported:false)
+        k.tapRunner = { _,_,_,_ in fatalError("Tap AI on local phone") }
+        k.modelRunner = { _,_,_,_,_ in fatalError("Swipe AI on local phone") }
+        k.refresh()
+        precondition(k.history.useModel != false && !k.showsAIRow && k.showsLocalSecondRow && k.secondItems.count == k.history.slots)
+        precondition(k.topItems.count == k.history.slots && k.boardHeight(wide:false) == 308)
+        k.numberRowEnabled = false
+        precondition(k.typingRows == 6 && k.boardHeight(wide:true) == 222)
+        k.toggleSymbols()
+        precondition(k.showsNumberRow && k.typingRows == 6 && !k.showsAIRow)
+        k.toggleSymbols()
+        k.adjust(.words,by:99)
+        k.adjust(.candidates,by:-100)
+        k.adjust(.swipeCandidates,by:-100)
+        d.beforeCursor = "very g"
+        k.refresh()
+        precondition(k.topItems.count == 10 && k.secondItems.count == 10)
+        k.adjust(.words,by:-99)
+        d.beforeCursor = "very go"
+        k.refresh()
+        precondition(k.secondItems.count == 2 && k.secondItems.allSatisfy { !$0.isAI })
+        precondition(Set((k.topItems + k.secondItems).map(\.label)).count == 4)
+        precondition(k.topItems.contains { $0.label.lowercased() == "good" })
+        d.beforeCursor = "very "
+        k.refresh()
+        k.adjust(.pause,by:-99)
+        k.adjust(.lockDelay,by:-99)
+        let path = Recognizer.path("good")
+        k.previewSwipe(path)
+        let limit = ContinuousClock.now.advanced(by:.seconds(3))
+        while !k.swipeLocked && ContinuousClock.now < limit { try await Task.sleep(for:.milliseconds(10)) }
+        precondition(k.showsSwipeCancel && !k.showsAIRow && !k.liveGuesses.isEmpty)
+        precondition(k.liveTopCount == 2 && k.liveSecondWords.count == 2 && k.liveAlternatives.isEmpty)
+        k.steerSwipe(.word(2))
+        precondition(k.scanIndex == 2 && k.liveGuesses[2] == k.liveSecondWords[0])
+        k.steerSwipe(.cancel)
+        precondition(k.cancelHighlighted)
+        k.swipe(path)
+        precondition(d.beforeCursor == "very " && !k.showsSwipeCancel)
+        k.swipe(path)
+        try await Task.sleep(for:.milliseconds(250))
+        precondition(d.beforeCursor == "very good " && !k.topItems.isEmpty && k.secondItems.count == 2)
+        let correction = k.secondItems[0]
+        k.selectBarItem(correction)
+        precondition(d.beforeCursor == "very "+correction.label+" ")
+        k.close()
+        print("Local phone starters, layout, typing, swipe cancellation and corrections passed")
     }
 
     @MainActor static func testCancel(_ engine:Recognizer,_ file:URL) async throws {
@@ -1429,6 +1481,7 @@ import Foundation
         k.type("o")
         try await Task.sleep(for:.milliseconds(240))
         precondition(calls.count == 3 && k.modelPick == nil)
+        precondition(!k.secondItems.isEmpty && k.secondItems.allSatisfy { !$0.isAI })
         k.toggleModel()
         k.toggleLearning()
         k.type("f")
@@ -1622,6 +1675,9 @@ import Foundation
         try explicitList.save(to:file)
         let savedList = try KeyboardPreferences.load(from:file)
         precondition(savedList?.effectiveStrategy == .list)
+        explicitList.numbers = ["words":9,"context":42]
+        explicitList.resetSwipes(includeAI:false)
+        precondition(explicitList.effectiveStrategy == .list && explicitList.numbers == ["context":42])
         explicitList.resetSwipes()
         precondition(explicitList.effectiveStrategy == .path)
         let original = prior
@@ -1705,6 +1761,7 @@ import Foundation
         precondition(TipPosition.index("",day:50,titles:titles) == 2)
         print("Tip position survives relaunch, wraparound, missed days and reordering")
         try await testSteering(engine,folder.appendingPathComponent("steering-test"))
+        try await testLocalPhone(engine,folder.appendingPathComponent("local-phone"))
         try await testCancel(engine,folder.appendingPathComponent("cancel-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()

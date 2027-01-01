@@ -195,9 +195,15 @@ struct Setup: View {
     private var features:some View {
         VStack(alignment:.leading,spacing:4) {
             Text("What makes Flourish different").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            feature("Two rows of suggestions","sparkles",
-                    "Flourish suggests words in the top row. Apple’s on-device AI adds more in the second.",
-                    "Choose 2 to 10 suggestions per row in Typing. With AI on, that’s up to 20 choices at once. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It keeps words that fit your swipe and skips duplicates and hidden words. If the AI replies after you lift, your word stays put.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
+            if KeyboardSession.supportsAI {
+                feature("Two rows of suggestions","sparkles",
+                        "Flourish suggests words in the top row. Apple’s on-device AI adds more in the second.",
+                        "Choose 2 to 10 suggestions per row in Typing. That’s up to 20 choices at once. Turn off AI to use both rows for local suggestions. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It keeps words that fit your swipe and skips duplicates and hidden words. If the AI replies after you lift, your word stays put.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
+            } else {
+                feature("Two rows of suggestions","text.alignleft",
+                        "Flourish fills both rows from its dictionary and the words you use.",
+                        "Choose 2 to 10 suggestions per row under Keyboard settings → Typing. Pause at the end of a swipe, slide to the word you want and lift. Tap space for next-word suggestions.")
+            }
             Divider()
             feature("No Full Access needed","hand.raised",
                     "Flourish learns on your phone. You don’t need an account.",
@@ -205,7 +211,7 @@ struct Setup: View {
             Divider()
             feature("Learns your vocabulary","text.book.closed",
                     "Names, favourite phrases and corrections shape your suggestions.",
-                    "Flourish compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned. In Picks, local means Flourish’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local.", picture:.picks)
+                    "Flourish compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Flourish’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : nil)
             Divider()
             feature("Your punctuation, one slide away","ellipsis.rectangle",
                     "Put the symbols you reach for most beside the period.",
@@ -213,7 +219,7 @@ struct Setup: View {
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
-                    "Pause at the end of a swipe to cycle through suggestions. The outline moves through the suggestions one row at a time. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown and AI updates pause while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves through the suggestions one row at a time. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown pauses while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
         }
     }
 
@@ -308,10 +314,10 @@ private struct FlourishPrivacy:View {
 
 private struct DailyTip:View {
     private static let tips:[(String,String)] = [
-        ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a word in either row. Lift when it’s outlined to insert it."),
+        ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a suggestion. Lift when it’s outlined to insert it."),
         ("Changed your mind?","While sliding across the suggestions, move back down to the letters. The countdown starts again on the choice you left."),
-        ("Cancel without waiting","Once the swipe locks, slide to the red × on the second row and lift. Flourish won’t type or learn that swipe."),
-        ("Take your time choosing","Slide into the suggestion rows after the swipe locks. The countdown pauses and new AI suggestions wait while you choose."),
+        ("Cancel without waiting","Once the swipe locks, slide to the red × and lift. Flourish won’t type or learn that swipe."),
+        ("Take your time choosing","Slide up to the suggestions after the swipe locks. The countdown pauses while you choose."),
         ("Slide up sooner","If sliding up adds letters to your swipe, wait a little longer after the countdown starts. Or set Swipe lock delay to 0 ms to lock immediately."),
         ("Finish a tricky turn","Do pauses halfway through a word lock your swipe too soon? Increase Pause to start under Swipe settings → Timing and movement."),
         ("Allow a little wobble","If the countdown keeps restarting while you hold still, increase Movement tolerance. Try one step at a time."),
@@ -319,10 +325,10 @@ private struct DailyTip:View {
         ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Flourish replaces the word in your text."),
         ("Add an ending","With one-character backspace, tap ⌫ once after swiping “ellipse” to remove the space. Type “s” and press space to get “ellipses”."),
         ("Keep a word where you found it","Lift on the third word in a countdown and it stays in the third slot. You can still tap another choice to correct it."),
-        ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe."),
-        ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on."),
-        ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Flourish’s dictionary."),
-        ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Flourish can try again using just the letters you typed."),
+        KeyboardSession.supportsAI ? ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe.") : nil,
+        KeyboardSession.supportsAI ? ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on.") : nil,
+        KeyboardSession.supportsAI ? ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Flourish’s dictionary.") : nil,
+        KeyboardSession.supportsAI ? ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Flourish can try again using just the letters you typed.") : nil,
         ("Back up a few letters","Backspace into a word and watch the suggestions change. Both rows can help finish the letters that are left."),
         ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Flourish trying to finish it as a word."),
         ("Get more room for text","Turn off Number row under Theme and keys. The keyboard gets shorter and you can still reach the digits with 123."),
@@ -340,22 +346,22 @@ private struct DailyTip:View {
         ("Catch a typo before it sticks","Edit a word you just finished, then press space. A typo learned only once drops out when you replace it. Manually saved words stay."),
         ("Bring back a hidden word","Add it again with ••• → Add a word. With learning on, you can also type the whole word and finish it with a space."),
         ("Search your vocabulary","In Word lists, tap the magnifying glass, enter part of a word and tap Show. Your search stays out of the message you’re writing."),
-        ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Flourish’s suggestions and four times from Apple’s AI suggestions."),
+        KeyboardSession.supportsAI ? ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Flourish’s suggestions and four times from Apple’s AI suggestions.") : nil,
         ("See what follows “good”","Open Word lists → Pairs and search for “good”. Look for combinations like “good morning” and “good luck” and compare their counts."),
-        ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI."),
-        ("Why only one AI word?","Flourish skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below."),
-        ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app."),
-        ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons."),
-        ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed."),
-        ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Flourish’s swipe candidates. Tap typing can still suggest new completions."),
-        ("Use Flourish without AI","Turn off AI under Typing. You’ll still get immediate suggestions from the dictionary and your typing history."),
-        ("See why a word was skipped","With Swipe diagnostics on, open ••• → Swipe reports. Find AI predictions discarded to see why a word didn’t make the row."),
+        KeyboardSession.supportsAI ? ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI.") : nil,
+        KeyboardSession.supportsAI ? ("Why only one AI word?","Flourish skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below.") : nil,
+        KeyboardSession.supportsAI ? ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app.") : nil,
+        KeyboardSession.supportsAI ? ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons.") : nil,
+        KeyboardSession.supportsAI ? ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed.") : nil,
+        KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Flourish’s swipe candidates. Tap typing can still suggest new completions.") : nil,
+        KeyboardSession.supportsAI ? ("Use Flourish without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.") : nil,
+        KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe diagnostics on, open ••• → Swipe reports. Find AI predictions discarded to see why a word didn’t make the row.") : nil,
         ("Read your swipe path","In a swipe report, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
         ("Know when you’re recording","The red REC badge means diagnostics are on. Reports can include nearby text. Turn off Swipe diagnostics in Troubleshooting when you’re done."),
         ("Check which build is running","Tap ••• and look beside the Flourish icon. That’s the build of the keyboard you’re typing with."),
         ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
         ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
-        ("Keep your typing on your device","You can leave Full Access off. Swiping, learning and on-device AI all work without it."),
+        ("Keep your typing on your device","You can leave Full Access off. Flourish learns your words and swipes without it."),
         ("Pick up where you left off","Browse with Previous and Next. Flourish remembers your place and moves forward one tip each day."),
         ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
         ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
@@ -370,20 +376,20 @@ private struct DailyTip:View {
         ("Find an emoji","Tap the smiley beside space and type a search like “cat”. Tap a result to insert it. Your search stays in the keyboard."),
         ("Undo a swipe with one tap","Prefer to undo a whole swipe? Enable Tap ⌫ to undo a swipe in Swipe settings. Otherwise a tap removes just one character."),
         ("Hide a typo","Hold a suggestion and choose Forget. You can bring it back later from ••• → Word lists → Hidden."),
-        ("Explore the sparkle row","Hold the sparkles to learn where the extra choices come from. Apple’s on-device AI can add alternatives while you type."),
+        KeyboardSession.supportsAI ? ("Explore the sparkle row","Hold the sparkles to learn where the extra choices come from. Apple’s on-device AI can add alternatives while you type.") : nil,
         ("Adjust the number of choices","Open Keyboard settings → Typing → Suggestions. Fewer choices leave more room for long words."),
         ("Change your colours","Open Theme and keys → Theme to try one of 20 palettes. Reopen the keyboard to see the change."),
         ("Keep digits within reach","With the number row hidden, tap 123 to get the digits. Tap abc to return to letters."),
-        ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Flourish or from on-device AI."),
+        KeyboardSession.supportsAI ? ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Flourish or from on-device AI.") : nil,
         ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Flourish."),
         ("Make tapping easier","If your finger slips and a tap becomes a swipe, try Higher tap tolerance under Typing."),
         ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Flourish keeps just one space."),
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
-        ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text."),
+        KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
         ("Moving to a new device?","Use Export on your old device and Import on your new one to transfer your settings and word lists."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
-    ]
+    ].compactMap { $0 }
 
     @Environment(\.scenePhase) private var phase
     @AppStorage("dailyTip.position") private var position = ""
@@ -449,13 +455,15 @@ private struct SettingsView: View {
                         diagnosticError = false
                     } catch { diagnosticError = true }
                 }))
-                info(.diagnostics)
+                info(KeyboardSession.supportsAI ? .diagnostics : Guide("Swipe reports","Recording stays on until you turn it off. Open ••• → Swipe reports to review your swipe paths and suggestions. Check for private text before sharing a report."))
             }
             if diagnosticError { Text("Couldn’t change diagnostics. Try again.").foregroundStyle(.red) }
         } header: {
             Text("Troubleshooting")
         } footer: {
-            Text("Stays on until you turn it off. Keeps the last 50 swipes and completed AI predictions, including typed prefixes and nearby private text across apps, in protected keyboard storage. Turning this off clears reports when the keyboard next opens. Reopen the keyboard and tap ••• → Swipe reports. Tap ? for details.")
+            Text(KeyboardSession.supportsAI
+                ? "Keeps the last 50 swipes and completed AI predictions, including nearby private text across apps. Turn this off to clear reports the next time the keyboard opens."
+                : "Keeps the last 50 swipes, including nearby private text across apps. Turn this off to clear reports the next time the keyboard opens.")
         }
     }
     private func load() {
@@ -565,7 +573,11 @@ private struct SettingsView: View {
                     Text(setting.label(value.wrappedValue)).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
-            info(.setting(setting))
+            if !KeyboardSession.supportsAI && setting == .words {
+                info(Guide("Suggestions","Choose how many words fit in each row. Six gives you up to twelve choices. Fewer choices leave more room for long words."))
+            } else {
+                info(.setting(setting))
+            }
         }
     }
     @State private var reduction:(limit:LearningLimit,value:Int)?
@@ -609,9 +621,14 @@ private struct SettingsView: View {
 
     private var typing:some View {
         Section {
-            option(.live,$prefs.live)
-            if prefs.live {
-                option(.nextWord,Binding(get:{ prefs.predictAfterSwipe },set:{ prefs.nextWordMode = $0 }))
+            if KeyboardSession.supportsAI {
+                option(.live,$prefs.live)
+                if prefs.live {
+                    option(.nextWord,Binding(get:{ prefs.predictAfterSwipe },set:{ prefs.nextWordMode = $0 }))
+                }
+            } else {
+                Text("AI features are unavailable on this phone. Flourish still works well without AI and uses both rows for local suggestions.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             number(.words)
             option(.steady,$prefs.steady,"Higher tap tolerance")
@@ -619,7 +636,7 @@ private struct SettingsView: View {
             Text("Typing")
         } footer: {
             if saved == nil {
-                Text("Tap Apply to keyboard to start using these settings. Theme, key beside space, punctuation, swipe strategy and diagnostics save immediately.")
+                Text("Tap Apply to keyboard to start using these settings. Theme, key beside space, punctuation and diagnostics save immediately.")
             } else {
                 Text("Changes save automatically. Reopen the keyboard to use them.")
             }
@@ -682,24 +699,26 @@ private struct SettingsView: View {
             DisclosureGroup("Timing and movement") {
                 ForEach(SwipeSetting.timing) { number($0) }
             }
-            HStack(spacing:4) {
-                Picker("Swipe strategy",selection:Binding(get:{ prefs.strategy ?? .path },set:{ prefs.strategy = $0; saveImmediate(theme:false) })) {
-                    ForEach(SwipeStrategy.allCases,id:\.self) { strategy in
-                        Text(strategy.title).tag(strategy)
-                    }
-                }.pickerStyle(.menu)
-                info(.strategy)
-            }
-            DisclosureGroup("AI candidates and context") {
-                ForEach(SwipeSetting.aiOptions) { number($0) }
+            if KeyboardSession.supportsAI {
+                HStack(spacing:4) {
+                    Picker("Swipe strategy",selection:Binding(get:{ prefs.strategy ?? .path },set:{ prefs.strategy = $0; saveImmediate(theme:false) })) {
+                        ForEach(SwipeStrategy.allCases,id:\.self) { strategy in
+                            Text(strategy.title).tag(strategy)
+                        }
+                    }.pickerStyle(.menu)
+                    info(.strategy)
+                }
+                DisclosureGroup("AI candidates and context") {
+                    ForEach(SwipeSetting.aiOptions) { number($0) }
+                }
             }
             HStack {
                 Button("Restore swipe defaults") {
-                    prefs.resetSwipes()
+                    prefs.resetSwipes(includeAI:KeyboardSession.supportsAI)
                     saveImmediate(theme:false)
                 }.buttonStyle(.borderless)
                 Spacer()
-                info(.defaults)
+                info(KeyboardSession.supportsAI ? .defaults : Guide("Restore swipe defaults","Reset timing and movement, show six suggestions per row and turn cycling and swipe deletion back on. Tapping backspace deletes one character."))
             }
         }
     }
@@ -949,14 +968,16 @@ private struct DebugPanel:View {
                         .font(.footnote).foregroundStyle(.secondary)
                     VStack(alignment:.leading,spacing:8) {
                         HStack {
-                            Text(keyboard.history.swipeStrategy.title).fontWeight(.semibold)
+                            if keyboard.modelSupported { Text(keyboard.history.swipeStrategy.title).fontWeight(.semibold) }
                             Spacer()
                             Text("\(keyboard.history.counts.count) learned")
                         }
-                        HStack {
-                            Label(pick,systemImage:"sparkles").fontWeight(.semibold)
-                            Spacer()
-                            Text(aiState).multilineTextAlignment(.trailing)
+                        if keyboard.modelSupported {
+                            HStack {
+                                Label(pick,systemImage:"sparkles").fontWeight(.semibold)
+                                Spacer()
+                                Text(aiState).multilineTextAlignment(.trailing)
+                            }
                         }
                     }.font(.subheadline).padding(12)
                         .background(.teal.opacity(0.11),in:RoundedRectangle(cornerRadius:14))
@@ -965,10 +986,12 @@ private struct DebugPanel:View {
                             doc.start("I take milk in my ")
                             keyboard.swipe(Recognizer.path("coffee"))
                         }
-                        Button("AI sample") {
-                            keyboard.close()
-                            keyboard.mode = .model
-                            keyboard.testModel()
+                        if keyboard.modelSupported {
+                            Button("AI sample") {
+                                keyboard.close()
+                                keyboard.mode = .model
+                                keyboard.testModel()
+                            }
                         }
                     }.buttonStyle(.bordered)
                     HStack {

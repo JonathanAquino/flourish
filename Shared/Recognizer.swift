@@ -203,7 +203,7 @@ struct Recognizer {
     func rank(_ trace:[CGPoint], history:History, previous:String) -> [String] {
         matches(trace,history:history,previous:previous).map(\.word)
     }
-    func matches(_ trace:[CGPoint],history:History,previous:String,excluding:String? = nil) -> [SwipeMatch] {
+    func matches(_ trace:[CGPoint],history:History,previous:String,excluding:String? = nil,minimum:Int = 10) -> [SwipeMatch] {
         let input = Self.sample(Self.smooth(trace))
         guard let a = input.first, let b = input.last else { return [] }
         let context = followers[previous] ?? [:]
@@ -250,7 +250,7 @@ struct Recognizer {
         }
         let ordered = scores.sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 < $1.1 }
         guard let best = ordered.first?.1 else { return [] }
-        return ordered.prefix(max(10,history.value(.swipeCandidates))).map {
+        return ordered.prefix(max(minimum,history.value(.swipeCandidates))).map {
             SwipeMatch(word:$0.0,cost:$0.1,best:best)
         }
     }
@@ -285,7 +285,7 @@ extension Recognizer {
     func predictions(prefix:String, previous:String, history:History) -> [String] {
         tapMatches(prefix:prefix,previous:previous,history:history).map(\.word)
     }
-    func tapMatches(prefix:String, previous:String, history:History) -> [SwipeMatch] {
+    func tapMatches(prefix:String, previous:String, history:History,minimum:Int = 10) -> [SwipeMatch] {
         var scores = [String:Double]()
         let context = followers[previous] ?? [:]
         func offer(_ word:String, base:Double, correction:Bool = false) {
@@ -322,7 +322,7 @@ extension Recognizer {
             }
         }
         let ordered = scores.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-            .prefix(max(10,history.value(.candidates)))
+            .prefix(max(minimum,history.value(.candidates)))
         guard let first = ordered.first else { return [] }
         return ordered.map { SwipeMatch(word:$0.key,cost:-$0.value,best:-first.value) }
     }
