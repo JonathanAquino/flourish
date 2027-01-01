@@ -325,7 +325,7 @@ struct SwipePicks:Equatable {
         var accepted = [String]()
         var rejected = [String]()
         for (i,token) in tokens.enumerated() {
-            guard i < history.slots else { rejected.append(String(token)+" (over requested count)"); continue }
+            guard i < History.aiBudget(history.slots) else { rejected.append(String(token)+" (over requested count)"); continue }
             let word = String(token).trimmingCharacters(in:CharacterSet(charactersIn:"\".[]"))
             guard word.range(of:"^[a-z]+('[a-z]+)?$",options:.regularExpression) != nil,
                   word.count <= 24 else { rejected.append(String(token)+" (invalid word)"); continue }

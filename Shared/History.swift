@@ -187,6 +187,8 @@ extension History {
         let value = tuning?[setting.rawValue] ?? spec.initial
         return min(spec.range.upperBound,max(spec.range.lowerBound,value))
     }
+    // Keep the focused one-word typo request. Normal rows draw from a larger pool.
+    static func aiBudget(_ slots:Int) -> Int { slots == 1 ? 1 : 2 * slots }
     var slots:Int { value(.words) }
     var interval:Double { Double(value(.seconds))/2 }
 }

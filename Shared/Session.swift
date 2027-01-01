@@ -54,7 +54,7 @@ enum TapPrompt {
         return """
         \(task)
         Use context. For a likely typo of four or more letters, you may correct one letter or swap two adjacent letters.
-        Requested word count: \(count)
+        Requested word count: \(History.aiBudget(count))
         Sentence: \(context) \(prefix)___
         Already visible: \(shown.joined(separator:", ")). Exclude those words. Return different alternatives.
         Local suggestions: \(hints.joined(separator:", "))
@@ -101,7 +101,7 @@ enum SwipePrompt {
         let rule = route.map { "List + swipe path. Missing words allowed. Swipe path: "+$0 } ?? "Choose from list. Only return supplied words."
         let shown = words.prefix(count).map(\.word).joined(separator:", ")
         let excluded = sample ? "" : "Already visible: \(shown). Exclude these already visible words. Return only different alternatives.\n"
-        return "Requested word count: \(count)\nText so far: "+context+" ___\n\(rule)\n\(excluded)Swipe candidates (word and match score): "+words.map(\.label).joined(separator:", ")
+        return "Requested word count: \(History.aiBudget(count))\nText so far: "+context+" ___\n\(rule)\n\(excluded)Swipe candidates (word and match score): "+words.map(\.label).joined(separator:", ")
     }
 }
 
@@ -325,7 +325,7 @@ struct SwipeReport:Identifiable,Codable {
     private var earlyRoute:String?
     private var activeJob:ModelJob?
     var modelRunner: @MainActor (String,[SwipeMatch],Int,String?,Bool) async -> ModelReply = { context,words,count,route,sample in
-        await LocalPicker.run(input:SwipePrompt.make(context,words,count,route:route,sample:sample),count:count,isTap:false)
+        await LocalPicker.run(input:SwipePrompt.make(context,words,count,route:route,sample:sample),count:History.aiBudget(count),isTap:false)
     }
     func warmModel() {
         #if os(iOS) && canImport(FoundationModels)
@@ -695,7 +695,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private var tapTask:Task<Void,Never>?
     var tapRunner: @MainActor (String,String,[String],Int) async -> ModelReply = { context,prefix,hints,count in
-        await LocalPicker.run(input:TapPrompt.make(context:context,prefix:prefix,hints:hints,count:count),count:count,isTap:true)
+        await LocalPicker.run(input:TapPrompt.make(context:context,prefix:prefix,hints:hints,count:count),count:History.aiBudget(count),isTap:true)
     }
     private func cancelTapPrediction() {
         tapTask?.cancel()
@@ -726,7 +726,7 @@ struct SwipeReport:Identifiable,Codable {
             guard !Task.isCancelled, let self, self.tapStillCurrent(prefix) else { return }
             self.tapTask = nil
             if reply.text.isEmpty && !reply.reason.isEmpty { self.modelStatus = reply.reason }
-            let matches = TapPrompt.matches(reply.text,prefix:letters,count:count).filter { !self.history.isHidden($0) }
+            let matches = TapPrompt.matches(reply.text,prefix:letters,count:History.aiBudget(count)).filter { !self.history.isHidden($0) }
             if self.store.transient {
                 self.modelStatus = (matches.isEmpty ? (reply.reason.isEmpty ? "No matching reply" : reply.reason) : "Tap AI") + " · " + String(elapsed) + " ms"
             }
@@ -757,9 +757,9 @@ struct SwipeReport:Identifiable,Codable {
             guard !Task.isCancelled, let self, self.showingSwipeCorrections,
                   self.intact, self.mode == .typing, !self.history.paused,
                   self.history.useModel != false else { return }
-            let words = TapPrompt.matches(reply.text,prefix:"",count:count)
+            let words = TapPrompt.matches(reply.text,prefix:"",count:History.aiBudget(count))
             let forms = Self.acceptedForms(reply.text,words:words)
-            self.following = words.filter { !self.history.isHidden($0) }.map { key in
+            self.following = words.filter { !self.history.isHidden($0) }.prefix(count).map { key in
                 let label = self.history.names[key] ?? forms[key] ?? self.engine.preferredSpelling(key,after:word)
                     ?? (key == "i" || key.hasPrefix("i'") ? "I"+key.dropFirst() : key)
                 return BarItem(label:label,candidate:key,isAI:true)
@@ -1026,7 +1026,7 @@ struct SwipeReport:Identifiable,Codable {
                 sample.strategy = route == nil ? .list : .path
                 sample.tuning = [SwipeSetting.words.rawValue:count,SwipeSetting.swipeCandidates.rawValue:input.count]
                 let picks = SwipePicks.check(result.text,candidates:words,trace:Recognizer.path("coffee"),history:sample)
-                let detail = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:count,raw:result.text,
+                let detail = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:History.aiBudget(count),raw:result.text,
                     accepted:picks.accepted,rejected:picks.rejected,reason:result.reason,elapsed:ms)
                 self.sampleResult = detail
                 self.modelStatus = result.text.isEmpty ? result.reason : detail.summary
@@ -1053,7 +1053,7 @@ struct SwipeReport:Identifiable,Codable {
             self?.activeJob?.cancel()
             self?.request?.cancel()
             if test {
-                self?.sampleResult = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:count,raw:"",
+                self?.sampleResult = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:History.aiBudget(count),raw:"",
                     accepted:[],rejected:[],reason:"Timed out after 10 seconds",elapsed:SwipeReport.ms(start))
                 self?.modelStatus = "Sample timed out after 10 seconds"
             } else { self?.modelStatus = "Timed out · using local word pairs" }

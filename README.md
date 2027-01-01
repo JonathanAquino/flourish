@@ -41,7 +41,7 @@ Keyboard settings → Swipe settings → AI candidates and timing includes Swipe
 
 ## Reading the suggestion bar
 
-The top row shows local predictions immediately. The next row starts with digits. When distinct on-device AI suggestions arrive, they replace the digits without resizing the keyboard. A **sparkle on the left** marks the AI row, ordered best first. With Suggestions set to six, you can see up to six local words and six AI words. When both rows predict the same thing, the AI row excludes the visible local choices. If AI is off, unavailable or has no new suggestions, the digits stay visible.
+The top row shows local predictions immediately. The next row starts with digits. When distinct on-device AI suggestions arrive, they replace the digits without resizing the keyboard. A **sparkle on the left** marks the AI row, ordered best first. With Suggestions set to six, you can see up to six local words and six AI words. Flourish requests twice the row capacity to allow for duplicates and filtering. A focused typo check still asks for a single word. When both rows predict the same thing, the AI row excludes the visible local choices. If AI is off, unavailable or has no new suggestions, the digits stay visible.
 
 The countdown moves left to right through local words, then through available AI words, then loops back to the first local word. AI arriving mid-countdown leaves the current word and timer in place. Lift to insert the outlined word. Swipe sideways on the top row for additional local choices.
 

@@ -210,6 +210,18 @@ import Foundation
     }
 
     @MainActor static func testSplit(_ engine:Recognizer,_ file:URL) async throws {
+        for n in 2...10 {
+            let request = "Requested word count: \(2*n)"
+            precondition(SwipePrompt.make("hello",[],n).contains(request))
+            precondition(TapPrompt.make(context:"hello",prefix:"",hints:[],count:n).contains(request))
+        }
+        let pool = ["one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"]
+        let raw = pool.joined(separator:", ")
+        let accepted = SwipePicks.check(raw,candidates:pool,trace:Recognizer.path("one"),history:History()).accepted
+        for picks in [accepted,TapPrompt.matches(raw,prefix:"",count:History.aiBudget(6))] {
+            precondition(SuggestionSplit(local:pool,ai:picks,slots:6).alternatives == Array(pool.suffix(6)))
+        }
+        print("Double AI request, visible row limit and duplicate filtering passed")
         let local = ["a","b","c","d","e","f","g","h","i","j"]
         precondition(SwipePrompt.make("word",scored(local),6).contains("Already visible: a, b, c, d, e, f."))
         precondition(!SwipePrompt.make("word",scored(local),6,sample:true).contains("Already visible:"))
@@ -1424,7 +1436,7 @@ import Foundation
         ten.tuning = ["words":10]
         let tenth = "x,x,x,x,x,x,x,x,x,good"
         precondition(SwipePicks.check(tenth,candidates:["good"],trace:path,history:ten).accepted == ["good"])
-        precondition(SwipePicks.check(tenth,candidates:["good"],trace:path,history:History()).accepted.isEmpty)
+        precondition(SwipePicks.check(tenth,candidates:["good"],trace:path,history:History()).accepted == ["good"])
         let sampleDoc = Mock()
         sampleDoc.beforeCursor = "unrelated personal text"
         let sampleSession = KeyboardSession(document:sampleDoc,store:LocalStore(file:folder.appendingPathComponent("sample")),model:engine)
@@ -1449,7 +1461,7 @@ import Foundation
         precondition(detail.route == Recognizer.route(Recognizer.path("coffee")))
         precondition(detail.raw == "Coffee, coffee, 42, planet" && detail.accepted == ["coffee"])
         precondition(detail.rejected == ["coffee (duplicate)","42 (invalid word)","planet (poor swipe match)"])
-        precondition(detail.context == "in my" && detail.candidates.count == 2 && detail.candidates.first?.hasSuffix(" 100") == true && detail.candidates.contains(where: { $0.hasPrefix("coffee ") }) && detail.requested == 6)
+        precondition(detail.context == "in my" && detail.candidates.count == 2 && detail.candidates.first?.hasSuffix(" 100") == true && detail.candidates.contains(where: { $0.hasPrefix("coffee ") }) && detail.requested == 12)
         precondition(detail.summary.contains("coffee") && detail.elapsed >= 0)
         sampleSession.readStrategy = { .list }
         sampleSession.modelRunner = { _,matches,_,_,_ in
