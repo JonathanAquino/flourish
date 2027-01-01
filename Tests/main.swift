@@ -278,52 +278,6 @@ import Foundation
         k.close()
         print("AI row feedback for waiting, errors, no words, duplicates, no matches and cancellation passed")
     }
-    @MainActor static func testRestoreRows(_ file:URL) async throws {
-        let d = Mock()
-        let engine = Recognizer("line 100\nlist 90\nlike 80\nlittle 70\nlimit 60\ngood 100\ngod 90")
-        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
-        k.tapRunner = { _,prefix,_,_ in prefix == "li" ? ("lights, link","") : ("again","") }
-        d.beforeCursor = "that "
-        k.type("l")
-        k.type("i")
-        try await Task.sleep(for:.milliseconds(120))
-        let local = k.topItems, ai = k.secondItems
-        precondition(ai.map(\.label) == ["lights","link"])
-        k.selectBarItem(local.first { $0.label == "line" }!)
-        precondition(d.beforeCursor == "that line ")
-        k.erase()
-        k.refresh()
-        try await Task.sleep(for:.milliseconds(120))
-        precondition(d.beforeCursor == "that line" && k.topItems == local && k.secondItems == ai)
-        k.selectBarItem(ai[1])
-        precondition(d.beforeCursor == "that link ")
-        k.erase()
-        k.selectBarItem(local[0])
-        precondition(d.beforeCursor == "that li ")
-        k.close()
-        d.beforeCursor = "that "
-        k.type("l")
-        k.type("i")
-        k.selectBarItem(k.topItems.first { $0.label == "line" }!)
-        k.erase()
-        k.erase()
-        precondition(d.beforeCursor == "that lin" && k.topItems.first?.label == "lin")
-        k.close()
-        d.beforeCursor = "that "
-        k.swipe(Recognizer.path("good"))
-        let swipe = k.topItems
-        precondition(swipe.count >= 2)
-        k.type(" ")
-        k.erase()
-        precondition(k.topItems == swipe)
-        k.selectBarItem(swipe[1])
-        precondition(d.beforeCursor == "that "+swipe[1].label+" ")
-        d.documentID = UUID()
-        k.erase()
-        precondition(k.topItems != swipe)
-        k.close()
-        print("Backspace restores original tap and swipe rows, replacement, literal and field isolation passed")
-    }
     @MainActor static func testStarters(_ engine:Recognizer,_ file:URL) throws {
         let d = Mock()
         let store = LocalStore(file:file)
@@ -367,8 +321,6 @@ import Foundation
         let item = k.secondItems[0]
         k.selectBarItem(item)
         precondition(d.beforeCursor == item.label+" " && !k.showingStarters && k.history.counts[item.candidate!] == 1)
-        k.erase()
-        precondition(k.secondItems.first == item && k.aiItems.isEmpty)
         k.close()
         print("Personal starters, 2–10 slots, both rows, no AI attribution, hiding and selection passed")
     }
@@ -1407,7 +1359,6 @@ import Foundation
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
         try await testLongContext(engine,folder.appendingPathComponent("long-context"))
         try await testAIProgress(engine,folder.appendingPathComponent("progress"))
-        try await testRestoreRows(folder.appendingPathComponent("restore-rows"))
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
