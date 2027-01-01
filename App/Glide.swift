@@ -82,7 +82,8 @@ private enum FlourishLinks {
     }()
     static let support = URL(string:"mailto:\(supportAddress)?subject=Flourish%20support")!
     static let source = URL(string:"https://github.com/JonathanAquino/flourish")!
-    static let privacy = URL(string:"https://jonathanaquino.com/flourish/privacy/")!
+    static let website = URL(string:"https://jonathanaquino.com/flourish/")!
+    static let privacy = website.appendingPathComponent("privacy", isDirectory:true)
 }
 
 private struct SupportActions: View {
@@ -234,7 +235,7 @@ struct Setup: View {
                     setupLinks
                     VStack(alignment:.leading,spacing:0) {
                         SupportActions()
-                        Text("Feature requests and bug reports welcome.").font(.subheadline)
+                        Text("Bug reports, feature requests and pull requests welcome.").font(.subheadline)
                     }
                     playground
                     DailyTip()
@@ -274,8 +275,10 @@ private struct AboutFlourish:View {
                     Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
                 }.buttonStyle(.borderedProminent)
                 Text(verbatim:FlourishLinks.supportAddress).textSelection(.enabled).font(.callout)
-                Text("Flourish is open source. You can read the code and follow the changes on GitHub.")
+                Text("Flourish is open source. If you fix a bug or make an improvement, I’d be glad to review your pull request on GitHub. Small changes are welcome too.")
                 Link("View Flourish on GitHub",destination:FlourishLinks.source).font(.headline)
+                Link("Flourish website",destination:FlourishLinks.website).font(.headline)
+                    .accessibilityHint("Watch a short video of the keyboard in use.")
                 Link("Privacy policy",destination:FlourishLinks.privacy)
                 Divider()
                 Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
