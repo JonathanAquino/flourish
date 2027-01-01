@@ -97,6 +97,38 @@ import Foundation
         print("Tap AI completions, held AI, swipe correction, append, punctuation, backspace and undo passed")
     }
 
+    @MainActor static func testTypos(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        for typo in ["limots","limtis","limts","limiits"] {
+            precondition(TapPrompt.matches("limits, oceans, lim000",prefix:typo,count:6) == ["limits"])
+            precondition(engine.predictions(prefix:typo,previous:"those",history:History()).contains("limits"))
+        }
+        precondition(TapPrompt.matches("cat",prefix:"cot",count:6).isEmpty)
+        var hidden = History()
+        hidden.setHidden("limits",true)
+        precondition(!engine.predictions(prefix:"limots",previous:"those",history:hidden).contains("limits"))
+        d.beforeCursor = "No just sync those "
+        k.tapRunner = { _,_,_,_ in ("limits","") }
+        for c in "limots" { k.type(String(c)) }
+        precondition(k.localItems.first?.label == "limots" && k.localItems[1].label == "limits")
+        try await Task.sleep(for:.milliseconds(130))
+        precondition(d.beforeCursor == "No just sync those limots")
+        k.selectBarItem(k.localItems[1])
+        precondition(d.beforeCursor == "No just sync those limits " && k.history.counts["limots"] == nil)
+        k.close()
+        let ai = KeyboardSession(document:d,store:.playground,model:Recognizer("hello 10"))
+        ai.tapRunner = { _,_,_,_ in ("limits","") }
+        d.beforeCursor = "those limots"
+        ai.refresh()
+        try await Task.sleep(for:.milliseconds(120))
+        precondition(ai.aiItems.first?.label == "limits")
+        ai.selectBarItem(ai.aiItems[0])
+        precondition(d.beforeCursor == "those limits ")
+        ai.close()
+        print("Typo corrections, exact text, local fallback, AI-only replacement and hidden words passed")
+    }
+
     @MainActor static func testNumbers(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -1041,6 +1073,7 @@ import Foundation
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
+        try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
         try await testSplit(engine,folder.appendingPathComponent("delay-test"))
         try testReportSections()

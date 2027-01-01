@@ -191,14 +191,39 @@ struct Recognizer {
 }
 
 extension Recognizer {
+    // Enumerate only single edits. Dictionary lookups are bounded by word
+    // length, even when a user has a large personal vocabulary.
+    static func edits(of word:String, visit:(String,Double)->Void) {
+        guard word.count >= 4, History.valid(word) else { return }
+        let letters = Array(word)
+        let alphabet = "abcdefghijklmnopqrstuvwxyz'"
+        for i in 0...letters.count {
+            let left = String(letters.prefix(i))
+            let right = String(letters.dropFirst(i))
+            if letters.count < 24 {
+                for c in alphabet { visit(left+String(c)+right,0.12) }
+            }
+            guard i < letters.count else { break }
+            let tail = String(right.dropFirst())
+            visit(left+tail,0.12)
+            if i+1 < letters.count && letters[i] != letters[i+1] {
+                visit(left+String(letters[i+1])+String(letters[i])+tail.dropFirst(),0.18)
+            }
+            for c in alphabet where c != letters[i] {
+                let nearby = keys[c].flatMap { a in keys[letters[i]].map { distance(a,$0) < 1.6 } } ?? false
+                visit(left+String(c)+tail,nearby ? 0.20 : 0.04)
+            }
+        }
+    }
+
     func predictions(prefix:String, previous:String, history:History) -> [String] {
         tapMatches(prefix:prefix,previous:previous,history:history).map(\.word)
     }
     func tapMatches(prefix:String, previous:String, history:History) -> [SwipeMatch] {
         var scores = [String:Double]()
         let context = followers[previous] ?? [:]
-        func offer(_ word:String, base:Double) {
-            guard word.hasPrefix(prefix), !history.isHidden(word) else { return }
+        func offer(_ word:String, base:Double, correction:Bool = false) {
+            guard (correction || word.hasPrefix(prefix)), !history.isHidden(word) else { return }
             let common = log1p(Double(context[word] ?? 0))*0.09
             let personal = log1p(Double(history.counts[word] ?? 0))*0.12
             let pair = log1p(Double(history.pairs[previous+" "+word] ?? 0))*0.4
@@ -223,6 +248,13 @@ extension Recognizer {
         if !prefix.isEmpty {
             for w in history.names.keys { offer(w,base:0.27) }
             for w in history.counts.keys where scores[w] == nil { offer(w,base:0.12) }
+        }
+        if !scores.keys.contains(where: { $0.count > prefix.count }) {
+            Self.edits(of:prefix) { word,weight in
+                if dictionary.contains(word) || history.counts[word] != nil || history.names[word] != nil {
+                    offer(word,base:weight,correction:true)
+                }
+            }
         }
         let ordered = scores.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
             .prefix(max(10,history.value(.candidates)))
