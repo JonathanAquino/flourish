@@ -97,6 +97,36 @@ struct History: Codable {
         names[key] = spelling
         return true
     }
+    // Edit a copy so invalid spellings and a full manual list leave learning intact.
+    mutating func editCustom(_ old:String, spelling:String) -> Bool {
+        let key = spelling.wordKey
+        guard names[old] != nil || counts[old] != nil else { return false }
+        if key == old { return add(spelling) }
+        var updated = self
+        updated.names[old] = nil
+        updated.recentAdditions?.removeAll { $0 == old }
+        guard updated.add(spelling) else { return false }
+        if let uses = updated.counts.removeValue(forKey:old) {
+            updated.counts[key] = min(100,(updated.counts[key] ?? 0) + uses)
+        }
+        if let prior = updated.picks?.removeValue(forKey:old) {
+            var merged = updated.picks?[key] ?? Picks()
+            merged.local += prior.local
+            merged.ai += prior.ai
+            updated.picks?[key] = merged
+        }
+        for (pair,uses) in pairs where pair.hasPrefix(old+" ") || pair.hasSuffix(" "+old) {
+            updated.pairs[pair] = nil
+            let renamed = pair.split(separator:" ").map { $0 == old ? key : String($0) }.joined(separator:" ")
+            updated.pairs[renamed] = min(100,(updated.pairs[renamed] ?? 0) + uses)
+        }
+        // The previous spelling’s geometry is no longer reliable.
+        updated.shapes[old] = nil
+        updated.rejections[old] = nil
+        updated.recent.removeAll { $0 == old }
+        self = updated
+        return true
+    }
     func penalty(_ word:String,_ input:[CGPoint]) -> Double {
         guard let rejected = rejections[word], rejected.count == input.count else { return 0 }
         var d = 0.0

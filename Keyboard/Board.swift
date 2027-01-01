@@ -663,7 +663,7 @@ struct Board: View {
                         guesses().frame(height:h)
                     } else if controller.mode != .typing {
                         Text(controller.mode == .practice ? "Start at the ring and follow the line" :
-                                controller.note.isEmpty ? "2–24 characters · Shift for capitals" : controller.note)
+                                controller.note.isEmpty ? (controller.editingCustomKey == nil ? "2–24 characters · Shift for capitals" : "Save to keep this spelling") : controller.note)
                             .font(.callout).frame(height:h)
                     }
                     if let page = controller.symbolPage, controller.mode == .typing {
@@ -678,7 +678,7 @@ struct Board: View {
                     } else {
                         let picker = PunctuationPicker(controller.history.punctuation)
                         HStack(spacing:0) {
-                            key("Cancel") { controller.close() }
+                            key("Cancel") { controller.closeWordEditor() }
                             PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
                                 .frame(width:g.size.width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
                             key("Save",false) { controller.addName() }.frame(width:g.size.width*0.16)
@@ -1074,33 +1074,46 @@ private struct SwipeWordRow<Content:View>:View {
     let word:String
     @Binding var revealed:String?
     let remove:()->Void
+    let edit:(()->Void)?
     @ViewBuilder let content:Content
     private var open:Bool { revealed == word }
     private let width:CGFloat = 90
 
     var body:some View {
-        let offset = open ? width : 0
+        let offset = open ? width * (edit == nil ? 1 : 2) : 0
         content
             .contentShape(Rectangle())
             .overlay {
                 WordRowSwipe { left in revealed = left ? word : nil }
             }
             .onTapGesture { revealed = nil }
-            .offset(x:-offset)
-            .background(alignment:.trailing) {
+            .offset(x:edit == nil ? -offset : 0)
+            .padding(.trailing,edit == nil ? 0 : offset)
+            .overlay(alignment:.trailing) {
                 if offset > 0 {
-                    Button(role:.destructive,action:remove) {
-                        Text("Delete").font(.callout.bold()).foregroundStyle(.white)
-                            .frame(width:width-4).frame(maxHeight:.infinity)
-                            .background(Color(red:0.8,green:0.08,blue:0.14),in:RoundedRectangle(cornerRadius:7))
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).allowsHitTesting(open)
+                    HStack(spacing:4) {
+                        if let edit {
+                            Button(action:edit) {
+                                Text("Edit").frame(width:width-4).frame(maxHeight:.infinity)
+                                    .background(Color(red:0.04,green:0.33,blue:0.68),in:RoundedRectangle(cornerRadius:7))
+                                    .contentShape(Rectangle())
+                            }
+                        }
+                        Button(action:remove) {
+                            Text("Delete").frame(width:width-4).frame(maxHeight:.infinity)
+                                .background(Color(red:0.8,green:0.08,blue:0.14),in:RoundedRectangle(cornerRadius:7))
+                                .contentShape(Rectangle())
+                        }
+                    }.font(.callout.bold()).foregroundStyle(.white).buttonStyle(.plain)
                 }
             }
             .clipped()
             .contentShape(Rectangle())
             .animation(.easeOut(duration:0.14),value:open)
-            .accessibilityAction(named:"Delete") { remove() }
+            .accessibilityActions {
+                if let edit { Button("Edit",action:edit) }
+                Button("Delete",action:remove)
+            }
     }
 }
 #endif
@@ -1110,7 +1123,11 @@ private struct FrequencyBrowser:View {
     @State private var revealed:String?
     private var history:History { controller.history }
     private var palette:Palette { controller.palette }
-    @State private var group = History.FrequencyGroup.words
+    @State private var group:History.FrequencyGroup
+    init(controller:KeyboardSession) {
+        self.controller = controller
+        _group = State(initialValue:controller.listGroup)
+    }
     @State private var query = ""
     @State private var editing = false
     @State private var failed = false
@@ -1217,7 +1234,10 @@ private struct FrequencyBrowser:View {
             SwipeWordRow(word:row.id,revealed:$revealed,remove:{
                 revealed = nil
                 update(row,restore:false)
-            }) { chartRow(row,peak:peak) }
+            },edit:group == .custom ? {
+                revealed = nil
+                controller.editCustomWord(row.id)
+            } : nil) { chartRow(row,peak:peak) }
         } else {
             chartRow(row,peak:peak)
         }
@@ -1284,6 +1304,8 @@ private struct FrequencyBrowser:View {
                 } else if group == .pairs {
                     Text("Swipe left to forget a pair and keep both words.")
                         .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                } else if group == .custom {
+                    Text("Swipe left to edit or delete a custom word.").font(.caption)
                 } else if group != .hidden {
                     Text("Swipe left to delete learning and hide a word.")
                         .font(.caption).lineLimit(1).minimumScaleFactor(0.8)

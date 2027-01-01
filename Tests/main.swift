@@ -762,6 +762,37 @@ import Foundation
         precondition(chart.map(\.label) == ["customz","CustomQ"] && chart.map(\.count) == [2,0])
         try store.save(h)
         let k = KeyboardSession(document:d,store:store,model:engine)
+        do {
+            let edit = KeyboardSession(document:d,store:store,model:engine)
+            edit.mode = .frequencies
+            edit.editCustomWord("customz")
+            precondition(edit.mode == .add && edit.spelling == "customz")
+            edit.spelling = "!"
+            edit.addName()
+            precondition(edit.mode == .add && edit.history.names["customz"] == nil)
+            edit.closeWordEditor()
+            precondition(edit.mode == .frequencies && edit.listGroup == .custom && edit.history.counts["customz"] == 2)
+            edit.editCustomWord("customz")
+            edit.spelling = "CustomZ"
+            edit.addName()
+            precondition(edit.history.names["customz"] == "CustomZ" && edit.history.pairs["tea customz"] == 1)
+            edit.editCustomWord("customz")
+            precondition(edit.spelling == "CustomZ")
+            edit.spelling = "Nathan’s"
+            edit.addName()
+            let saved = try store.load()
+            precondition(saved.names["nathan's"] == "Nathan’s" && saved.counts["nathan's"] == 2)
+            precondition(saved.pairs["tea nathan's"] == 1 && !saved.customWords(dictionary:engine.dictionary).contains("customz"))
+            precondition(!saved.isHidden("customz") && d.beforeCursor.isEmpty && edit.mode == .frequencies)
+            var merged = h
+            merged.recordPick("customz",ai:false)
+            merged.record("tea",after:"customz")
+            precondition(merged.editCustom("customz",spelling:"Coffee"))
+            precondition(merged.counts["coffee"] == 3 && merged.pairs["coffee tea"] == 2 && merged.pairs["tea coffee"] == 2)
+            precondition(merged.picks?["coffee"]?.total == 2 && merged.picks?["customz"] == nil)
+            try store.save(h)
+            print("Custom edits, cancel, capitalization, persistence and merged word pairs passed")
+        }
         let pair = k.history.frequencies(.pairs,matching:"tea coffee").first!
         precondition(k.deleteListEntry(pair.id,from:.pairs))
         var filtered = try store.load()

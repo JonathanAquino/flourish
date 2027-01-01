@@ -825,6 +825,8 @@ struct SwipeReport:Identifiable,Codable {
         self.symbolPage = symbolPage == .punctuation ? .more : .punctuation
     }
     @Published var spelling = ""
+    private(set) var editingCustomKey:String?
+    var listGroup = History.FrequencyGroup.words
     @Published var target = ""
     @Published var guess = ""
     @Published var attempts = 0
@@ -1501,6 +1503,8 @@ struct SwipeReport:Identifiable,Codable {
         spaceAnchor = nil
         finish(pickedDuringCountdown)
         mode = .typing
+        editingCustomKey = nil
+        listGroup = .words
         spelling = ""
         note = ""
         symbolPage = nil
@@ -1539,9 +1543,35 @@ struct SwipeReport:Identifiable,Codable {
         do { try store.erase(); readable = true; storageWarning = false; note = "Cleared" }
         catch { storageWarning = true }
     }
+    func editCustomWord(_ key:String) {
+        guard mode == .frequencies, customWords.contains(key) else { return }
+        editingCustomKey = key
+        spelling = history.names[key] ?? key
+        shift = false
+        note = ""
+        mode = .add
+    }
+    func closeWordEditor() {
+        let editing = editingCustomKey != nil
+        close()
+        if editing {
+            listGroup = .custom
+            mode = .frequencies
+        }
+    }
     func addName() {
         guard History.validCustom(spelling) else {
             note = "Use 2–24 characters with a letter. Put apostrophes between letters."
+            return
+        }
+        if let old = editingCustomKey {
+            var updated = history
+            guard updated.editCustom(old,spelling:spelling) else {
+                note = "500 words saved. Remove one first."
+                return
+            }
+            guard saveListChange(updated) else { note = "Couldn’t save. Try again."; return }
+            closeWordEditor()
             return
         }
         guard history.add(spelling) else { note = "500 words saved. Remove one first."; return }
