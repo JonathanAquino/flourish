@@ -155,7 +155,7 @@ struct Setup: View {
                     Label("Apple AI",systemImage:"sparkles").font(.headline)
                     Text("Flourish asks Apple’s on-device model for twice as many alternatives as there are slots, then shows the best ones that fit. Flourish checks each against your swipe. After you lift, tap either row to correct your swipe. Press space or type punctuation to predict the next word. Turn on Predict after swiping to use the sparkle row for the next word immediately after lifting. AI suggestions appear above the digits. You can hide the number row in Theme and keys. Tap 123 to reach digits and symbols. In Swipe settings, tap ? beside any control for help. Tap ••• on the keyboard to run an AI sample. Change AI in Keyboard settings.")
                     Label("Your typing stays local",systemImage:"lock").font(.headline)
-                    Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to practice, add a word or erase learning. No account or Full Access needed.")
+                    Text("Flourish saves accepted words, word pairs and swipe patterns in the keyboard. Pause learning in Keyboard settings. Tap ••• on the keyboard to add a word or erase learning. No account or Full Access needed.")
                         .font(.callout).foregroundStyle(.secondary)
                 }.padding(22)
             }.scrollDismissesKeyboard(.interactively)

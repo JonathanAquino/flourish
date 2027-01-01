@@ -74,9 +74,23 @@ struct History: Codable {
         (2...24).contains(word.count) &&
         word.range(of:"^[A-Za-z]+(['’][A-Za-z]+)?$",options:.regularExpression) != nil
     }
+    // Only explicitly saved spellings can contain general punctuation.
+    static func validCustom(_ spelling:String) -> Bool {
+        guard (2...24).contains(spelling.count) else { return false }
+        let chars = Array(spelling)
+        func letter(_ c:Character) -> Bool { c.isASCII && c.isLetter }
+        guard chars.contains(where:letter) else { return false }
+        for (i,c) in chars.enumerated() where !letter(c) {
+            guard PunctuationPicker.palette.contains(String(c)) else { return false }
+            if c == "'" || c == "’" {
+                guard i > 0, i+1 < chars.count, letter(chars[i-1]), letter(chars[i+1]) else { return false }
+            }
+        }
+        return true
+    }
     mutating func add(_ spelling:String) -> Bool {
         let key = spelling.wordKey
-        guard Self.valid(spelling), names.count < 500 || names[key] != nil else { return false }
+        guard Self.validCustom(spelling), names.count < 500 || names[key] != nil else { return false }
         setHidden(key,false)
         noteAddition(key)
         names[key] = spelling

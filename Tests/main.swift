@@ -761,6 +761,24 @@ import Foundation
         let session = KeyboardSession(document:scratch,store:.playground,model:engine)
         session.toggleModel()
         session.mode = .add
+        session.shift = true
+        for c in "nathan's" { session.type(String(c)) }
+        precondition(session.spelling == "Nathan's")
+        session.addName()
+        precondition(session.history.names["nathan's"] == "Nathan's" && scratch.beforeCursor.isEmpty)
+        precondition(session.mode == .typing)
+        for name in ["U.S.","C++","Jean-Luc","A&B"] {
+            session.mode = .add
+            for c in name { session.type(String(c)) }
+            session.addName()
+            precondition(session.mode == .typing && session.history.names[name.wordKey] == name)
+            precondition(engine.predictions(prefix:String(name.wordKey.dropLast()),previous:"",history:session.history).contains(name.wordKey))
+            precondition(!History.valid(name) && scratch.beforeCursor.isEmpty)
+        }
+        precondition(!History.validCustom("...") && !History.validCustom("two words"))
+        print("Saved punctuated custom spellings without starting practice")
+        session.close()
+        session.mode = .add
         for c in "Martin’s" { session.type(String(c)) }
         session.addName()
         precondition(session.history.names["martin's"] == "Martin’s")

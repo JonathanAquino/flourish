@@ -225,9 +225,8 @@ struct Board: View {
                     .frame(maxWidth:.infinity)
                 Text("\(controller.hits)/\(controller.attempts)").monospacedDigit().padding(.trailing,12)
             case .add:
-                Text(controller.spelling.isEmpty ? "Tap letters" : controller.spelling)
+                Text(controller.spelling.isEmpty ? "Tap letters or punctuation" : controller.spelling)
                     .frame(maxWidth:.infinity)
-                key("Save",false) { controller.addName() }.frame(width:66)
             case .typing:
                 if !controller.liveGuesses.isEmpty {
                     guesses()
@@ -300,9 +299,6 @@ struct Board: View {
                     question(.diagnostics)
                 }.frame(height:44)
                 HStack(spacing:0) {
-                    key("Practice",false) { controller.practice() }
-                        .disabled(controller.history.paused).opacity(controller.history.paused ? 0.45 : 1)
-                    question(.practice)
                     key("Add a word",false) { controller.mode = .add }
                     question(.add)
                 }.frame(height:46)
@@ -506,8 +502,13 @@ struct Board: View {
             }.accessibilityLabel("Cancel emoji search")
             HStack(spacing:8) {
                 Image(systemName:"magnifyingglass").font(.callout)
-                Text(query.isEmpty ? "Search emoji" : query).opacity(query.isEmpty ? 0.7 : 1)
-                    .lineLimit(1).truncationMode(.head).frame(maxWidth:.infinity,alignment:.leading)
+                HStack(spacing:1) {
+                    if !query.isEmpty {
+                        Text(verbatim:query).lineLimit(1).truncationMode(.head)
+                    }
+                    EmojiSearchCaret(query:query)
+                    if query.isEmpty { Text("Search emoji").lineLimit(1).opacity(0.7) }
+                }.frame(maxWidth:.infinity,alignment:.leading)
                 if !query.isEmpty {
                     Button { controller.clearEmoji() } label: {
                         Image(systemName:"xmark.circle.fill").frame(width:40).frame(maxHeight:.infinity).contentShape(Rectangle())
@@ -578,7 +579,7 @@ struct Board: View {
                         guesses().frame(height:h)
                     } else if controller.mode != .typing {
                         Text(controller.mode == .practice ? "Start at the ring and follow the line" :
-                                controller.note.isEmpty ? "2 to 24 letters  ·  Shift for capitals" : controller.note)
+                                controller.note.isEmpty ? "2–24 characters · Shift for capitals" : controller.note)
                             .font(.callout).frame(height:h)
                     }
                     if let page = controller.symbolPage, controller.mode == .typing {
@@ -591,7 +592,13 @@ struct Board: View {
                     } else if controller.mode == .practice {
                         key("Skip word",false) { controller.skip() }.frame(height:h)
                     } else {
-                        key("Cancel") { controller.close() }.frame(height:h)
+                        let picker = PunctuationPicker(controller.history.punctuation)
+                        HStack(spacing:0) {
+                            key("Cancel") { controller.close() }
+                            PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
+                                .frame(width:g.size.width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
+                            key("Save",false) { controller.addName() }.frame(width:g.size.width*0.16)
+                        }.frame(height:h)
                     }
                 }
             }
@@ -1235,6 +1242,26 @@ private struct ReportBrowser:View {
     }
 }
 
+// Search uses the keyboard's own input so the host field keeps focus.
+private struct EmojiSearchCaret:View {
+    let query:String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+    var body:some View {
+        Capsule().frame(width:2,height:21).opacity(visible ? 1 : 0)
+            .accessibilityHidden(true)
+            .task(id:query) {
+                visible = true
+                while !Task.isCancelled && !reduceMotion {
+                    do { try await Task.sleep(for:.milliseconds(530)) }
+                    catch { return }
+                    visible.toggle()
+                }
+                visible = true
+            }
+    }
+}
+
 private struct EmojiResults:View {
     let query:String
     let insert:(String)->Void
@@ -1243,7 +1270,7 @@ private struct EmojiResults:View {
         if results.isEmpty {
             Text("No matching emoji").font(.subheadline).frame(maxWidth:.infinity)
         } else {
-            ScrollView(.horizontal,showsIndicators:false) {
+            let strip = ScrollView(.horizontal,showsIndicators:false) {
                 LazyHStack(spacing:0) {
                     ForEach(results,id:\.self) { icon in
                         Button { insert(icon) } label: {
@@ -1253,6 +1280,11 @@ private struct EmojiResults:View {
                     }
                 }
             }.id(query)
+            if #available(iOS 26, macOS 26, *) {
+                strip.scrollEdgeEffectHidden(true,for:.all)
+            } else {
+                strip
+            }
         }
     }
 }

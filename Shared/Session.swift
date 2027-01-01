@@ -1273,11 +1273,14 @@ struct SwipeReport:Identifiable,Codable {
         catch { storageWarning = true }
     }
     func addName() {
-        guard history.add(spelling) else { note = "Use 2–24 characters, up to 500 words"; return }
-        let word = spelling.wordKey
+        guard History.validCustom(spelling) else {
+            note = "Use 2–24 characters with a letter. Put apostrophes between letters."
+            return
+        }
+        guard history.add(spelling) else { note = "500 words saved. Remove one first."; return }
         persist()
         close()
-        if !history.paused { practice(word) } else { note = "Added" }
+        note = "Added"
     }
     func practice(_ word:String? = nil) {
         guard !history.paused else { return }
@@ -1317,7 +1320,7 @@ struct SwipeReport:Identifiable,Codable {
         }
         let apostrophe = key == "'" || key == "’"
         if mode == .add {
-            if key.count == 1, key.first?.isLetter == true || apostrophe, spelling.count < 24 {
+            if key.count == 1, key.first?.isLetter == true || PunctuationPicker.palette.contains(key), spelling.count < 24 {
                 spelling += shift ? key.uppercased() : key
                 note = ""
             }
