@@ -328,7 +328,6 @@ struct Board: View {
                     key("Run AI sample",false) { controller.mode = .model; controller.testModel() }
                     question(.sample)
                 }.frame(height:44)
-                Text(controller.modelStatus).font(.callout.bold())
                 HStack(spacing:0) {
                     key(confirm ? "Tap again to erase learning" : "Erase learning") {
                         if confirm { controller.eraseLearning() }
