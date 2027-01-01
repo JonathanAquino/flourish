@@ -98,9 +98,12 @@ struct Setup: View {
     private var masthead: some View {
         VStack(alignment:.leading, spacing:6) {
             HStack {
-                Label("Flourish",systemImage:"point.topleft.down.to.point.bottomright.curvepath.fill")
+                Image(decorative:"FlourishMark")
+                    .resizable().scaledToFit()
+                    .frame(width:44,height:44)
+                    .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
+                Text("Flourish")
                     .font(.system(.largeTitle,design:.rounded,weight:.bold))
-                    .labelStyle(.titleAndIcon)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength:4)
                 Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
