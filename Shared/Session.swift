@@ -669,7 +669,7 @@ struct SwipeReport:Identifiable,Codable {
     var modelPick:String? { alternatives.first }
     @Published var pendingTheme:Palette?
     private var request:Task<Void,Never>?
-    private var timeout:Task<Void,Never>?
+    private var sampleTimeout:Task<Void,Never>?
     private var predictionPrefix:String?
     private var tappedLetters = 0
     // A host can acknowledge insertText on its next textDidChange callback.
@@ -988,7 +988,7 @@ struct SwipeReport:Identifiable,Codable {
             awaitingAlternatives = false
             activeJob?.cancel()
             request?.cancel()
-            timeout?.cancel()
+            sampleTimeout?.cancel()
             if modelStatus == "Checking…" { modelStatus = "Kept first pick · typing continued" }
         }
     }
@@ -996,7 +996,7 @@ struct SwipeReport:Identifiable,Codable {
         applyReply(word,elapsed:elapsed)
     }
     private func applyReply(_ response:String,elapsed:Int) {
-        guard awaitingAlternatives, elapsed >= 0, elapsed <= history.value(.lift)*100, mode == .typing,
+        guard awaitingAlternatives, elapsed >= 0, mode == .typing,
               !history.paused, history.useModel != false, predictionPrefix == nil,
               intact, !choices.isEmpty else { return }
         let picks = SwipePicks.check(response,candidates:choices,trace:trace,history:history)
@@ -1024,7 +1024,7 @@ struct SwipeReport:Identifiable,Codable {
         activeJob?.cancel()
         activeJob = nil
         request?.cancel()
-        timeout?.cancel()
+        sampleTimeout?.cancel()
         alternatives = []
         following = []
         if modelStatus == "Checking…" { modelStatus = "Test cancelled" }
@@ -1053,7 +1053,7 @@ struct SwipeReport:Identifiable,Codable {
         request = Task { [weak self] in
             let result = await job.value
             guard !Task.isCancelled, let self else { return }
-            self.timeout?.cancel()
+            self.sampleTimeout?.cancel()
             let duration = start.duration(to:.now).components
             let ms = Int(duration.seconds)*1000 + Int(duration.attoseconds/1_000_000_000_000_000)
             if test {
@@ -1079,19 +1079,17 @@ struct SwipeReport:Identifiable,Codable {
                 self.applyReply(result.text,elapsed:ms)
             }
         }
-        let limit = test ? 10_000 : history.value(.lift)*100
-        timeout = Task { [weak self] in
-            try? await Task.sleep(for:.milliseconds(limit),tolerance:.milliseconds(5))
-            guard !Task.isCancelled else { return }
-            if !test { self?.cancelReport("Timed out after lift") }
-            self?.awaitingAlternatives = false
-            self?.activeJob?.cancel()
-            self?.request?.cancel()
-            if test {
-                self?.sampleResult = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:History.aiBudget(count),raw:"",
-                    accepted:[],rejected:[],reason:"Timed out after 10 seconds",elapsed:SwipeReport.ms(start))
-                self?.modelStatus = "Sample timed out after 10 seconds"
-            } else { self?.modelStatus = "Timed out · using local word pairs" }
+        // Only the diagnostic sample needs a deadline. Live replies are
+        // valid until the user acts or the original insertion changes.
+        guard test else { return }
+        sampleTimeout = Task { [weak self] in
+            do { try await Task.sleep(for:.seconds(10)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.activeJob?.cancel()
+            self.request?.cancel()
+            self.sampleResult = ModelSample(route:route,context:context,candidates:input.map(\.label),requested:History.aiBudget(count),raw:"",
+                accepted:[],rejected:[],reason:"Timed out after 10 seconds",elapsed:SwipeReport.ms(start))
+            self.modelStatus = "Sample timed out after 10 seconds"
         }
     }
 

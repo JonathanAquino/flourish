@@ -429,7 +429,7 @@ struct Board: View {
                 question(.live)
                 }.frame(height:44)
                 Text(controller.modelStatus).bold().lineLimit(1).minimumScaleFactor(0.65)
-                Text("Flourish checks Apple’s suggestions against your swipe. A sparkle on the left marks the AI row. Adjust candidate words, previous words and After lift in Swipe settings.")
+                Text("Flourish checks Apple’s suggestions against your swipe. A sparkle on the left marks the AI row. Adjust candidate words and previous words in Swipe settings.")
                     .font(.caption).multilineTextAlignment(.center).padding(.horizontal,6)
                 Text("The sample uses a coffee swipe.")
                     .font(.caption).multilineTextAlignment(.center).padding(6)

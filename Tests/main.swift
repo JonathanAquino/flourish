@@ -1313,14 +1313,13 @@ import Foundation
         logged.touchBegan()
         precondition(logged.reports[0].status == "AI matched" && logged.modelPick == nil)
         logged.erase()
-        logged.adjust(.lift,by:-99)
         logged.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(400))
             return ("coffee","")
         }
         logged.swipe(path)
         try await Task.sleep(for:.milliseconds(180))
-        precondition(logged.reports[0].status.contains("Timed out"))
+        precondition(logged.reports[0].status == "Waiting")
         logged.erase()
         logged.swipe(path)
         logged.touchBegan()
@@ -1350,7 +1349,7 @@ import Foundation
         let old = try PropertyListDecoder().decode(DiagnosticSettings.self,from:legacyDiagnostics)
         precondition(old.recordingID == nil)
         print("Private archive, restart, selection, 50 cap, clear, disable, new recording and old settings passed")
-        print("Swipe diagnostics, response and rejection detail, held and tapped choices, undo, cancellation, timeout and consent passed")
+        print("Swipe diagnostics, response and rejection detail, held and tapped choices, undo, cancellation, pending requests and consent passed")
         let store = LocalStore(file:folder.appendingPathComponent("history"))
         let d = Mock()
         let s = KeyboardSession(document:d,store:store,model:engine)
@@ -1602,27 +1601,24 @@ import Foundation
         ai.testModel()
         try await Task.sleep(for:.milliseconds(80))
         precondition(calls.last?.2 == 10 && calls.last?.1.count == 1 && calls.last?.1.first?.score == 100 && calls.last?.1.first?.word == "coffee")
-        ai.adjust(.lift,by:99)
-        let savedLimits = try store.load()
-        precondition(savedLimits.value(.lift) == 50)
         ai.resetSwipeSettings()
-        precondition(ai.history.value(.lift) == 20)
         precondition(ai.history.swipeStrategy == .path && ai.history.value(.swipeCandidates) == 100 && ai.history.value(.context) == 12)
+        ai.erase()
+        ai.modelRunner = { _,_,_,_,_ in
+            try? await Task.sleep(for:.milliseconds(2150))
+            return ("god,good,gore","")
+        }
+        ai.swipe(path)
+        let originalText = mock.beforeCursor
+        let originalLocal = ai.localItems.prefix(ai.history.slots)
+        try await Task.sleep(for:.milliseconds(2450))
+        precondition(ai.modelPick == "gore" && mock.beforeCursor == originalText && ai.localItems.prefix(ai.history.slots) == originalLocal)
+        print("Accepted delayed AI correction after two seconds without moving visible local words or changing text")
         ai.erase()
         ai.modelRunner = { _,_,_,_,_ in
             try? await Task.sleep(for:.milliseconds(500))
             return ("god,good,gore","")
         }
-        ai.adjust(.lift,by:-19)
-        ai.swipe(path)
-        try await Task.sleep(for:.milliseconds(650))
-        precondition(ai.modelPick == nil && ai.modelStatus.contains("Timed out"))
-        ai.erase()
-        ai.adjust(.lift,by:8)
-        ai.swipe(path)
-        try await Task.sleep(for:.milliseconds(650))
-        precondition(ai.modelPick == "gore")
-        ai.erase()
         ai.adjust(.pause,by:-3)
         ai.previewSwipe(path)
         try await Task.sleep(for:.milliseconds(420))
@@ -1839,8 +1835,8 @@ import Foundation
             if trial == "moved" { d.documentID = UUID() }
             if trial == "chosen" { fresh.choose("good") }
             if trial == "typed" { fresh.type("x") }
-            fresh.applyModelPick("gore",elapsed:trial == "late" ? 2001 : 450)
-            if trial == "apply" {
+            fresh.applyModelPick("gore",elapsed:trial == "late" ? 60000 : 450)
+            if trial == "apply" || trial == "late" {
                 precondition(d.beforeCursor == "very good " && fresh.modelPick == "gore")
                 precondition(fresh.choices.prefix(2) == ["good","god"])
                 fresh.choose("god")
@@ -1849,7 +1845,7 @@ import Foundation
                 precondition(d.beforeCursor == (trial == "typed" ? "very good x" : "very good "))
             }
         }
-        print("Model application, latency limit, touch, document change, choice and typing guards passed")
+        print("Model application, late reply, touch, document change, choice and typing guards passed")
         print("Palette transfer, tap completions, next word, punctuation, retyping and model switch passed")
         print("Context, custom words, undo, correction, persistence, training, pause and reset passed")
     }

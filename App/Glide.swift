@@ -429,7 +429,7 @@ private struct SettingsView: View {
                 }.pickerStyle(.menu)
                 info(.strategy)
             }
-            DisclosureGroup("AI candidates and timing") {
+            DisclosureGroup("AI candidates and context") {
                 ForEach(SwipeSetting.aiOptions) { number($0) }
             }
             HStack {
