@@ -593,13 +593,14 @@ struct Board: View {
     }
     private var flourishIcon: some View {
         #if os(iOS)
-        let name = Bundle.main.bundleURL.pathExtension == "appex" ? "Flourish" : "FlourishMark"
+        let mark = Image("FlourishMark", bundle: .main)
         #else
-        let name = "Flourish"
+        let mark = Image("Flourish")
         #endif
-        return Image(decorative:name)
+        return mark.renderingMode(.original)
             .resizable().scaledToFit().frame(width:22,height:22)
             .clipShape(RoundedRectangle(cornerRadius:5,style:.continuous))
+            .accessibilityHidden(true)
     }
     private func keyboardSizeButton(minimized:Bool) -> some View {
         Button {
