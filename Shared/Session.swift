@@ -790,14 +790,19 @@ struct SwipeReport:Identifiable,Codable {
         predict()
     }
     // Only reopen the last word Flourish itself inserted, at its original boundary.
-    private var editableEnd:(doc:UUID,left:String,right:String,word:String)?
-    private func rememberEnd(_ word:String, in d:Document) {
+    // Retain only the most recent visible correction rows, never the next-word row.
+    private var editableEnd:(doc:UUID,left:String,right:String,word:String,items:[BarItem])?
+    private var restoredItems:[BarItem]?
+    private var correctionRows:[BarItem] {
+        topItems + (showingSwipeCorrections ? [] : secondItems)
+    }
+    private func rememberEnd(_ word:String, in d:Document, rows:[BarItem]? = nil) {
         guard !history.paused, !d.selected, d.allowsCaseEdits, d.allowsWordSpacing,
               History.valid(word), String(d.beforeCursor.suffix(word.count+1)).wordKey == word+" " else {
             editableEnd = nil
             return
         }
-        editableEnd = (d.documentID,String(d.beforeCursor.dropLast()),d.afterCursor,word)
+        editableEnd = (d.documentID,String(d.beforeCursor.dropLast()),d.afterCursor,word,rows ?? correctionRows)
     }
     private func reopenEnd(in d:Document) {
         guard let end = editableEnd else { return }
@@ -806,6 +811,11 @@ struct SwipeReport:Identifiable,Codable {
               d.afterCursor == end.right || d.afterCursor == " "+end.right,
               predictionPrefix?.wordKey == end.word else { return }
         tappedLetters = end.word.count
+        guard end.items.contains(where: { $0.candidate != nil }), d.afterCursor == end.right else { return }
+        stopModel()
+        restoredItems = end.items
+        choices = end.items.compactMap(\.candidate)
+        alternatives = end.items.filter(\.isAI).compactMap(\.candidate)
     }
     private var spaceAnchor:(UUID,String,String)?
     private var undoTrace:([CGPoint],String,UUID,String,String)?
@@ -996,6 +1006,12 @@ struct SwipeReport:Identifiable,Codable {
     private var pickedDuringCountdown = false
     private var swipeWord:String? { heldChoice ?? choices.first }
     var barItems:[BarItem] {
+        if let restoredItems {
+            return restoredItems.filter { item in
+                let key = item.candidate ?? item.label.wordKey
+                return !dismissedWords.contains(key) && !history.isHidden(key)
+            }
+        }
         let literal = predictionPrefix ?? ""
         var items = [BarItem]()
         if !literal.isEmpty && !dismissedWords.contains(literal.wordKey) {
@@ -1011,7 +1027,10 @@ struct SwipeReport:Identifiable,Codable {
         return items + following
     }
     var showingStarters:Bool {
-        predictionPrefix == "" && before.allSatisfy(\.isWhitespace) && after.allSatisfy(\.isWhitespace)
+        if let restoredItems, restoredItems.count > history.slots, restoredItems.allSatisfy({ !$0.isAI }) {
+            return true
+        }
+        return predictionPrefix == "" && before.allSatisfy(\.isWhitespace) && after.allSatisfy(\.isWhitespace)
     }
     // Keep second-row starters local for selection, learning and diagnostics.
     var topItems:[BarItem] { Array(localItems.prefix(history.slots)) }
@@ -1028,6 +1047,12 @@ struct SwipeReport:Identifiable,Codable {
         barItems.filter(\.isAI)
     }
     func selectBarItem(_ item:BarItem) {
+        if restoredItems != nil {
+            guard barItems.contains(item), let prefix = predictionPrefix else { return }
+            touchBegan()
+            complete(item.candidate ?? item.label.wordKey, prefix:prefix, restored:item)
+            return
+        }
         if showingSwipeCorrections && item.isAI {
             guard following.contains(item), let word = item.candidate, let committed = swipeWord,
                   let d = document, intact else { return }
@@ -1086,16 +1111,16 @@ struct SwipeReport:Identifiable,Codable {
               after.first.map({ $0.isWhitespace || ".,!?;:)]”".contains($0) }) ?? true else { return nil }
         return prefix.wordKey
     }
-    private func complete(_ word:String, prefix:String,literal:Bool = false) {
+    private func complete(_ word:String, prefix:String,literal:Bool = false,restored:BarItem? = nil) {
         guard let d = document, !d.selected, d.documentID == id, before == d.beforeCursor,
-              after == d.afterCursor, literal || choices.contains(word), before.hasSuffix(prefix) else {
+              after == d.afterCursor, literal || restored != nil || choices.contains(word), before.hasSuffix(prefix) else {
             finish(false)
             return
         }
         let leading = String(before.dropLast(prefix.count))
         let gap = leading.last.map { !$0.isWhitespace && ".,!?:;".contains($0) } ?? false
         let learn = literal ? typedWord(in:d) == word : choices.contains(word)
-        let replacement = literal ? prefix+" " : (gap ? " " : "") + suggestion(word)+" "
+        let replacement = literal ? prefix+" " : (gap ? " " : "") + (restored?.label ?? suggestion(word))+" "
         if literal {
             // Preserve even unusual casing and characters without retyping the word.
             d.insert(" ")
@@ -1307,6 +1332,7 @@ struct SwipeReport:Identifiable,Codable {
         cancelForget()
         dismissedWords.removeAll()
         predictionPrefix = nil
+        restoredItems = nil
         pendingTap = nil
         tappedLetters = 0
         choices = []
@@ -1438,6 +1464,8 @@ struct SwipeReport:Identifiable,Codable {
         // A possessive can continue a swipe or a tapped suggestion across its auto-space.
         if trim && apostrophe, let end = editableEnd, end.doc == d.documentID,
            end.left+" " == d.beforeCursor, end.right == d.afterCursor { run = end.word.count }
+        let rows = key == " " && (typed != nil || intact) ? correctionRows : []
+        if trim && key == " " && intact { editableEnd?.items = rows }
         if !(trim && key == " ") { editableEnd = nil }
         if key.first?.isLetter != true && !apostrophe { undoTrace = nil }
         spaceAnchor = nil
@@ -1452,7 +1480,7 @@ struct SwipeReport:Identifiable,Codable {
         let left = letter && !d.selected ? d.beforeCursor : nil
         let right = left == nil ? "" : d.afterCursor
         d.insert(text)
-        if key == " ", let typed { rememberEnd(typed,in:d) }
+        if key == " ", let typed { rememberEnd(typed,in:d,rows:rows) }
         if letter {
             if let left, d.beforeCursor == left {
                 pendingTap = (d.documentID,left+text,right,run+1)
