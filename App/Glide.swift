@@ -70,6 +70,40 @@ private struct AuthorPortrait: View {
     }
 }
 
+private enum FlourishLinks {
+    // ROT13 discourages simple address harvesters. Anyone can reverse it.
+    static let supportAddress: String = {
+        let encoded = "sybhevfu" + "@" + "wbangunandhvab.pbz"
+        let decoded = encoded.utf8.map { byte -> UInt8 in
+            guard (97...122).contains(byte) else { return byte }
+            return 97 + (byte - 97 + 13) % 26
+        }
+        return String(decoding: decoded, as: UTF8.self)
+    }()
+    static let support = URL(string:"mailto:\(supportAddress)?subject=Flourish%20support")!
+    static let source = URL(string:"https://github.com/JonathanAquino/flourish")!
+    static let privacy = URL(string:"https://jonathanaquino.com/flourish/privacy/")!
+}
+
+private struct SupportActions: View {
+    private var email: some View {
+        Link(destination:FlourishLinks.support) {
+            Label("Email support",systemImage:"envelope.fill").frame(minHeight:44)
+        }
+    }
+    private var github: some View {
+        Link(destination:FlourishLinks.source) {
+            Label("GitHub",systemImage:"chevron.left.forwardslash.chevron.right").frame(minHeight:44)
+        }.accessibilityLabel("Flourish on GitHub")
+    }
+    var body: some View {
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:20) { email.fixedSize(); Spacer(minLength:0); github.fixedSize() }
+            VStack(alignment:.leading,spacing:0) { email; github }
+        }.font(.headline)
+    }
+}
+
 struct Setup: View {
     @State private var sample = ""
     @FocusState private var typing: Bool
@@ -198,6 +232,10 @@ struct Setup: View {
                 VStack(alignment:.leading,spacing:20) {
                     masthead
                     setupLinks
+                    VStack(alignment:.leading,spacing:0) {
+                        SupportActions()
+                        Text("Feature requests and bug reports welcome.").font(.subheadline)
+                    }
                     playground
                     DailyTip()
                     features
@@ -230,6 +268,16 @@ private struct AboutFlourish:View {
                 Text("I use it every day, and I’m constantly making it better.")
                 Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
                 Divider()
+                Text("Get in touch").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Flourish do instead? A made-up example is fine. Please leave out private messages and personal details.")
+                Link(destination:FlourishLinks.support) {
+                    Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
+                }.buttonStyle(.borderedProminent)
+                Text(verbatim:FlourishLinks.supportAddress).textSelection(.enabled).font(.callout)
+                Text("Flourish is open source. You can read the code and follow the changes on GitHub.")
+                Link("View Flourish on GitHub",destination:FlourishLinks.source).font(.headline)
+                Link("Privacy policy",destination:FlourishLinks.privacy)
+                Divider()
                 Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
             }.padding(24).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("About Flourish").navigationBarTitleDisplayMode(.inline)
@@ -240,6 +288,7 @@ private struct FlourishPrivacy:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
+                Link("Read the full privacy policy",destination:FlourishLinks.privacy).font(.headline)
                 Label("Your typing stays on your device",systemImage:"hand.raised").font(.headline)
                 Text("Flourish works without Full Access. It uses its dictionary and your typing history to suggest words. When AI is enabled and available, Apple’s on-device model uses nearby text from the current field. The keyboard doesn’t send your words to a server.")
                 Text("What the keyboard remembers").font(.headline)
