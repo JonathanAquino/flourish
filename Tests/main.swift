@@ -18,10 +18,47 @@ import Foundation
 }
 
 @main struct Suite {
+    @MainActor static func testSwipeBoundary(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        precondition(!k.nextWordMode && KeyboardPreferences(nextWordMode:true).predictAfterSwipe)
+        var contexts = [String]()
+        k.tapRunner = { context,prefix,_,_ in
+            precondition(prefix.isEmpty)
+            contexts.append(context)
+            return ("sunshine, tomorrow","")
+        }
+        k.modelRunner = { _,matches,_,_,_ in (matches[6].word,"") }
+        for separator in [" ",":",",",".",";","?","!"] {
+            d.beforeCursor = "very "
+            let n = contexts.count
+            k.swipe(Recognizer.path("good"))
+            let inserted = d.beforeCursor
+            k.refresh()
+            try await Task.sleep(for:.milliseconds(110))
+            precondition(!k.aiItems.isEmpty && contexts.count == n && d.beforeCursor == inserted)
+            k.type(separator)
+            try await Task.sleep(for:.milliseconds(110))
+            let expected = String(inserted.dropLast()) + separator
+            precondition(d.beforeCursor == expected && contexts.count == n+1)
+            precondition(contexts.last == expected.trimmingCharacters(in:.whitespaces))
+            k.close()
+        }
+        d.beforeCursor = "very "
+        k.swipe(Recognizer.path("good"))
+        try await Task.sleep(for:.milliseconds(110))
+        let replacement = k.aiItems[0]
+        k.selectBarItem(replacement)
+        precondition(d.beforeCursor == "very " + replacement.label + " ")
+        k.close()
+        print("Swipe corrections on lift, single space, punctuation and next-word handoff passed")
+    }
+
     @MainActor static func testNextWordMode(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         let path = Recognizer.path("good")
+        k.nextWordMode = true
         var swipes = 0
         var contexts = [String]()
         k.modelRunner = { _,words,_,_,_ in
@@ -189,7 +226,6 @@ import Foundation
         precondition(duplicate.pick == nil && duplicate.words == local)
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
-        k.nextWordMode = false
         let path = Recognizer.path("good")
         k.modelRunner = { _,words,_,_,_ in (words[6..<12].map(\.word).joined(separator:","),"") }
         d.beforeCursor = "very "
@@ -682,7 +718,6 @@ import Foundation
     @MainActor static func testSpelling(_ engine:Recognizer,_ file:URL) async throws {
         let field = Mock()
         let k = KeyboardSession(document:field,store:LocalStore(file:file),model:engine)
-        k.nextWordMode = false
         for leading in ["","Done. ","Why? ","Yes! ","First line\n","   "] {
             k.close()
             field.beforeCursor = leading
@@ -1072,6 +1107,7 @@ import Foundation
         precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
+        try await testSwipeBoundary(engine,folder.appendingPathComponent("boundary"))
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))
         try await testNumbers(engine,folder.appendingPathComponent("number-test"))
@@ -1528,7 +1564,7 @@ import Foundation
         precondition(ai.scanIndex == 0 && !ai.scanUsesModel && ai.liveGuesses.first == "good")
         ai.swipe(path)
         try await Task.sleep(for:.milliseconds(450))
-        precondition(mock.beforeCursor.hasSuffix("good ") && ai.modelPick == nil)
+        precondition(mock.beforeCursor.hasSuffix("good ") && ai.modelPick == "gore" && ai.heldChoice == "good")
         ai.erase()
         ai.swipe(path)
         ai.choose("good")

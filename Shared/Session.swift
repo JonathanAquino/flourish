@@ -335,9 +335,8 @@ struct SwipeReport:Identifiable,Codable {
     private func modelContext(_ prefix:String) -> String {
         prefix.suffix(480).split(whereSeparator:{$0.isWhitespace}).suffix(history.value(.context)).joined(separator:" ")
     }
-    // Default to local swipe matching. The model predicts the following word
-    // after commit and can still offer corrections during a deliberate hold.
-    @Published var nextWordMode = true
+    // The space inserted by a swipe is provisional until the user commits it.
+    @Published var nextWordMode = KeyboardPreferences().predictAfterSwipe
     private func startEarly() {
         guard history.useModel != false, !history.paused, let previewPath, let d = document else { return }
         earlyContext = modelContext(d.beforeCursor)
@@ -427,7 +426,7 @@ struct SwipeReport:Identifiable,Codable {
                 if readable && !storageWarning && history.counts.count + history.pairs.count < entries {
                     persist()
                 }
-                nextWordMode = preferences.nextWordMode ?? true
+                nextWordMode = preferences.predictAfterSwipe
                 preferenceStatus = "App settings · " + palette.name
             } else { preferenceStatus = "Using existing settings · " + palette.name }
             setRecording(DiagnosticSettings.read())
@@ -1327,7 +1326,10 @@ struct SwipeReport:Identifiable,Codable {
         if mode == .typing, anchor == nil { refreshStrategy() }
         // Once the preview freezes, lifting accepts the visible highlight even while AI is pending.
         let held = frozenPath
-        let job = held == nil ? early : nil
+        // Keep an in-flight correction alive after lifting during the countdown.
+        // The highlighted word remains final unless a correction is tapped.
+        let resumeHeld = held != nil && !nextWordMode && liveAlternatives.isEmpty && early != nil
+        let job = held == nil || resumeHeld ? early : nil
         if job != nil { early = nil }
         let cycling = scanIndex != nil
         let selected = held == nil ? nil : liveGuesses.dropFirst(scanIndex ?? 0).first
@@ -1405,7 +1407,7 @@ struct SwipeReport:Identifiable,Codable {
                             report.reply(reply.text,SwipePicks.check(reply.text,candidates:earlyWords.map(\.word),trace:held,history:history),ms:ms)
                             if !reply.reason.isEmpty { report.status += " · "+reply.reason }
                         }
-                    } else if selected != nil { report.finish("Cancelled by held selection") }
+                    } else if selected != nil && !resumeHeld { report.finish("Cancelled by held selection") }
                 } else { report.status = "No early request" }
             }
             startReport(report)
@@ -1414,7 +1416,7 @@ struct SwipeReport:Identifiable,Codable {
             job?.cancel()
             alternatives = heldAlternatives
             predictAfterSwipe(word)
-        } else if selected != nil {
+        } else if selected != nil && !resumeHeld {
             // Keep the AI preference independent of the word chosen on lift.
             alternatives = heldAlternatives
         } else {
