@@ -14,6 +14,12 @@ On an Apple silicon Mac with macOS 15 or later and Xcode installed, run `bash To
 4. On iPhone go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Flourish. Leave Full Access off. Hold the globe in a text field and choose Flourish.
 5. Open **Try a swipe** in Flourish and swipe a word. Pause on the last letter until the choices lock, slide to a suggestion, then lift to select it.
 
+## Test optional tips
+
+In Xcode, edit the Glide scheme and choose `Tests/Tips.storekit` under Run → Options → StoreKit Configuration for local testing. Open About Flourish and check the three Canadian prices. Try cancelling a tip and completing one. Set the configuration back to None for App Store sandbox testing.
+
+The app uses StoreKit’s localized prices for three consumables. Tips never unlock features. The section stays hidden if purchases are unavailable. The keyboard extension has no purchase controls.
+
 ## Preferences on iPhone
 
 Open Flourish → Keyboard settings. Swipe strategy, themes, the key beside space and popup symbols save immediately. For other settings, on first use review the defaults and tap Apply to keyboard. Older controls stay active until then. You can also restore settings from a manual backup. Further edits save automatically. Reopen the keyboard to load preferences from the App Group. History stays in the extension unless you explicitly export it. Prepared imports use a separate protected file. The standalone Mac practice window keeps its own controls.
@@ -111,10 +117,10 @@ Both learning limits sync. A lower limit automatically trims excess counts on re
 
 ## Import / Export
 
-1. In the Flourish app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Exp → Confirm export** in the Flourish keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
+1. In the Flourish app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Export → Confirm export** in the Flourish keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
 2. On the destination device open **Import / Export → Import from Files**. Selecting a valid backup immediately replaces settings and prepares a protected copy for the keyboard. Settings sync as usual. Lower limits can trim existing learning. Export your current data first.
-3. Tap **Open keyboard**. In Flourish choose **••• → Import / Export**. Check the backup ID. Tap **Imp** to replace words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. Swipe logs and the recording switch are excluded. No Full Access is required.
-4. After **Import done**, tap **Delete temporary import copy** in the app. If you no longer need the file in Files, tap **Delete export** too. Check the filename before deleting it. This may be your only backup.
+3. Tap **Open keyboard**. In Flourish choose **••• → Import / Export**. Check the backup ID. Tap **Import** to replace words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. Swipe logs and the recording switch are excluded. No Full Access is required.
+4. After **Import done**, tap **Delete temporary import copy** in the app. If you no longer need the file in Files, tap **Delete export** too. This immediately deletes the file named on the button. If no file is shown, choosing a backup in Files deletes it.
 
 Version 1 checks SHA-256 over the original UTF-8 payload bytes. This detects accidental changes. Only restore a backup you trust. The size limit is 8 MB.
 

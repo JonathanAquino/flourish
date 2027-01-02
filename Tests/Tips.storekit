@@ -1,0 +1,61 @@
+{
+  "identifier": "6860A86F-354F-41DF-9820-D198548BC5D3",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "3.00",
+      "familyShareable": false,
+      "internalID": "536BBEA7-1B91-4B00-B8CA-A20EC6DE03D5",
+      "localizations": [
+        {
+          "description": "Optional one-time tip for Jonathan. No extra features.",
+          "displayName": "Small coffee tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "ca.jona.GlideOffline.tip.small",
+      "referenceName": "Coffee tip - small",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "5.00",
+      "familyShareable": false,
+      "internalID": "C3838E15-B6ED-4798-8D08-8E72D8E4BBC9",
+      "localizations": [
+        {
+          "description": "Optional one-time tip for Jonathan. No extra features.",
+          "displayName": "Medium coffee tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "ca.jona.GlideOffline.tip.medium",
+      "referenceName": "Coffee tip - medium",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "10.00",
+      "familyShareable": false,
+      "internalID": "7CB3C70C-D641-4512-9C13-862B08F82262",
+      "localizations": [
+        {
+          "description": "Optional one-time tip for Jonathan. No extra features.",
+          "displayName": "Large coffee tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "ca.jona.GlideOffline.tip.large",
+      "referenceName": "Coffee tip - large",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_locale": "en_CA",
+    "_storefront": "CAN",
+    "_failTransactionsEnabled": false
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

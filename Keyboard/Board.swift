@@ -1499,14 +1499,14 @@ private struct BackupPanel: View {
                 } else {
                     if let item = preview {
                         Text(item.label)
-                        Text("Imp replaces your word lists and swipe learning on this device.")
+                        Text("Import replaces your word lists and swipe learning on this device.")
                     }
                     HStack {
-                        Button("Exp") {
+                        Button("Export") {
                             destination = controller.reportField
                             message = destination == nil ? "Open the Export field in Flourish first." : ""
-                        }.accessibilityLabel("Export")
-                        Button("Imp") {
+                        }
+                        Button("Import") {
                             guard let item = preview else {
                                 message = "Use Import from Files in the Flourish app first."
                                 return
@@ -1517,7 +1517,7 @@ private struct BackupPanel: View {
                                 importedID = String(item.hash.prefix(10))
                                 preview = nil
                             } catch { message = error.localizedDescription }
-                        }.accessibilityLabel("Import")
+                        }
                     }
                     Text(Guide.backup.detail)
                 }

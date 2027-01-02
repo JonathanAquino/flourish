@@ -7,7 +7,7 @@ enum TransferSteps {
     static let exporting: [Step] = [
         (.app, "Under Export, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
-        (.keyboard, "Tap Exp, then Confirm export."),
+        (.keyboard, "Tap Export, then Confirm export."),
         (.app, "Check the counts and tap Export to Files."),
         (.files, "Choose a folder and tap Save.")
     ]
@@ -15,7 +15,7 @@ enum TransferSteps {
         (.app, "Tap Import from Files. Selecting the .json.gz file restores settings immediately."),
         (.app, "Under Import, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
-        (.keyboard, "Tap Imp to replace word lists and swipe learning."),
+        (.keyboard, "Tap Import to replace word lists and swipe learning."),
         (.app, "After Import done, tap Delete temporary import copy in the app. If you no longer need the file in Files, tap Delete export too.")
     ]
 

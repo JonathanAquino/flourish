@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import UniformTypeIdentifiers
 
 // Only the host app has the iCloud entitlement. Learning and diagnostics
@@ -51,6 +52,7 @@ import UniformTypeIdentifiers
     var body: some Scene {
         WindowGroup {
             Setup()
+                .task { await CoffeeTips.listen() }
                 .onReceive(NotificationCenter.default.publisher(for:NSUbiquitousKeyValueStore.didChangeExternallyNotification)) {
                     PreferenceSync.shared.receive($0)
                 }
@@ -338,11 +340,9 @@ private struct BackupTransfer:View {
     @State private var pickingForDeletion = false
     @State private var exportHash = ""
     @State private var savedExport: (url:URL, hash:String)?
-    @State private var confirmingDeletion = false
     @State private var deletionStatus = ""
 
-    private func deleteExport() {
-        guard let file = savedExport else { return }
+    private func deleteExport(_ file:(url:URL,hash:String)) {
         let access = file.url.startAccessingSecurityScopedResource()
         defer { if access { file.url.stopAccessingSecurityScopedResource() } }
         do {
@@ -387,8 +387,7 @@ private struct BackupTransfer:View {
         do {
             if pickingForDeletion {
                 let item = try FlourishBackup.preview(BackupFile.read(url))
-                savedExport = (url,item.hash)
-                confirmingDeletion = true
+                deleteExport((url,item.hash))
                 return
             }
             prepared = try FlourishBackup.importFile(url,pending:FlourishBackup.file(),preferences:KeyboardPreferences.file())
@@ -463,7 +462,7 @@ private struct BackupTransfer:View {
                 if !message.isEmpty { Text(message).bold() }
                 if let item = prepared {
                     Text(item.label)
-                    Text("On the Flourish keyboard, tap ••• → Import / Export → Imp to replace word lists and swipe learning.")
+                    Text("On the Flourish keyboard, tap ••• → Import / Export → Import to replace word lists and swipe learning.")
                 }
                 TextField("Open keyboard",text:$field)
                     .disabled(prepared == nil)
@@ -477,15 +476,16 @@ private struct BackupTransfer:View {
                         message = "Temporary import copy deleted."
                     } catch { message = error.localizedDescription }
                 }.disabled(!pendingFile)
-                Button("Delete export",role:.destructive) {
+                Button(role:.destructive) {
                     deletionStatus = ""
-                    if savedExport != nil { confirmingDeletion = true }
+                    if let savedExport { deleteExport(savedExport) }
                     else { pickingForDeletion = true; choosing = true }
-                }.confirmationDialog("Delete " + (savedExport?.url.lastPathComponent ?? "export") + " from Files?",
-                                     isPresented:$confirmingDeletion,titleVisibility:.visible) {
-                    Button("Delete export",role:.destructive) { deleteExport() }
-                } message: {
-                    Text("This may be your only backup. Your keyboard settings and learned words will stay on this device.")
+                } label: {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("Delete export")
+                        Text(savedExport?.url.lastPathComponent ?? "Choose a backup in Files to delete it.")
+                            .font(.footnote)
+                    }
                 }
                 if !deletionStatus.isEmpty { Text(deletionStatus) }
                 Text("Delete the temporary import copy to import another backup. Delete export removes the saved file from Files.").font(.footnote)
@@ -510,6 +510,91 @@ private struct BackupTransfer:View {
     }
 }
 
+// Only the containing app offers tips. No keyboard feature depends on a purchase.
+private struct CoffeeTips: View {
+    private static let ids = ["small","medium","large"].map { "ca.jona.GlideOffline.tip." + $0 }
+    @State private var products: [Product] = []
+    @State private var buying = false
+    @State private var message = ""
+
+    private static func finish(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
+        guard case .verified(let transaction) = result,
+              ids.contains(transaction.productID), transaction.productType == .consumable,
+              transaction.revocationDate == nil else { return false }
+        await transaction.finish()
+        return true
+    }
+
+    static func listen() async {
+        // Pick up interrupted purchases and approvals that arrive after the sheet closes.
+        async let pending: Void = finishPending()
+        for await update in StoreKit.Transaction.updates {
+            _ = await finish(update)
+        }
+        await pending
+    }
+
+    private static func finishPending() async {
+        for await pending in StoreKit.Transaction.unfinished {
+            _ = await finish(pending)
+        }
+    }
+
+    private func load() async {
+        products = []
+        guard AppStore.canMakePayments,
+              let available = try? await Product.products(for:Self.ids), !Task.isCancelled else { return }
+        products = Self.ids.compactMap { id in
+            available.first { $0.id == id && $0.type == .consumable }
+        }
+    }
+
+    private func buy(_ product: Product) async {
+        guard !buying else { return }
+        buying = true
+        defer { buying = false }
+        message = ""
+        do {
+            switch try await product.purchase() {
+            case .success(let result):
+                message = await Self.finish(result) ? "Thanks for the coffee!" : "Apple couldn’t verify this tip."
+            case .pending: message = "Waiting for approval."
+            case .userCancelled: break
+            @unknown default: message = "Couldn’t complete the tip."
+            }
+        } catch { message = "Couldn’t complete the tip. Try again later." }
+    }
+
+    private var buttons: some View {
+        ForEach(products) { product in
+            Button(product.displayPrice) { Task { await buy(product) } }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .fixedSize()
+                .accessibilityLabel("Tip \(product.displayPrice)")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment:.leading, spacing:10) {
+            if !products.isEmpty {
+                Text("Enjoying Flourish? Buy me a coffee.").font(.headline)
+                ViewThatFits(in:.horizontal) {
+                    HStack { buttons }
+                    VStack(alignment:.leading) { buttons }
+                }.disabled(buying)
+                Text("Optional one-time tip. All features stay the same.").font(.footnote)
+                if !message.isEmpty { Text(message).font(.callout) }
+                Divider()
+            }
+        }
+        .task {
+            await load()
+            for await _ in Storefront.updates { await load() }
+        }
+    }
+}
+
 private struct AboutFlourish:View {
     var body:some View {
         ScrollView {
@@ -519,6 +604,7 @@ private struct AboutFlourish:View {
                 Text("I use it every day, and I’m constantly making it better.")
                 Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
                 Divider()
+                CoffeeTips()
                 Text("Get in touch").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Flourish do instead?")
                 Text("If a suggestion looks wrong, it helps if you send me the swipe log. Turn on Swipe logs in Keyboard settings → Troubleshooting, reopen the keyboard and try again.")
@@ -635,7 +721,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Open Import / Export in Flourish. On the keyboard, tap ••• → Import / Export → Exp and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Imp to restore learning."),
+        ("Moving to a new device?","Open Import / Export in Flourish. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 
