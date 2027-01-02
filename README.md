@@ -69,6 +69,23 @@ Before the swipe locks, moving beyond the tolerance resumes tracing. The lock de
 
 **Swiping.** The top row appears immediately. Topbox compares the full gesture with word shapes and considers word frequencies, word pairs and past corrections. The best local match scores 100. The other scores show how closely each word competes on that swipe. A score of 80 doesn’t mean an 80% probability.
 
+<details>
+<summary>How does Topbox compare two swipe shapes?</summary>
+
+For *spinner*, imagine drawing a line through the centres of **S → P → I → N → E → R**. The two Ns share a point. Topbox smooths your swipe, then marks 24 evenly spaced points along each path, including both ends. Spacing the points by distance travelled means a pause won’t give one letter extra weight.
+
+Topbox measures the straight-line (Euclidean) distance $d_i$ between each pair of corresponding points. It averages those distances and gives the start and end extra weight.
+
+$$
+\text{Shape error} = \frac{1}{24}\sum_{i=1}^{24} d_i + 0.22\,(d_{\text{start}} + d_{\text{end}})
+$$
+
+Lower is better. If you tend to swipe slightly off-centre, Topbox shifts the ideal path by your usual offset for the 24 comparisons. The two extra distances measure how far you started and ended from the actual centres of the first and last keys.
+
+If Topbox has learned your swipe for this word, it also scores that path. It uses a blend of 80% personal error and 20% ideal error when that improves the match. Word frequency, word pairs and past corrections then affect the [final ranking](Shared/Recognizer.swift).
+
+</details>
+
 **The sparkle row.** When AI is available, the sparkles mark extra suggestions from Apple’s on-device model. Topbox normally requests twice as many alternatives as there are slots, then removes duplicates and unsuitable matches. The row can have fewer words than slots. Hold the sparkles for help. Turn on **Predict after swiping** to ask for the next word as soon as you lift.
 
 ### What goes into the AI prompt?
