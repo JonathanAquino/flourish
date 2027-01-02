@@ -488,7 +488,7 @@ private struct BackupTransfer:View {
                     }
                 }
                 if !deletionStatus.isEmpty { Text(deletionStatus) }
-                Text("Delete the temporary import copy to import another backup. Delete export removes the saved file from Files.").font(.footnote)
+                Text("Delete temporary import copy removes the copy Flourish made for the keyboard. Delete export removes the saved file from Files.").font(.footnote)
             }
 
         }.fileExporter(isPresented:$saving,document:output,contentType:BackupDocument.type,
