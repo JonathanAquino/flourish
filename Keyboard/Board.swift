@@ -254,18 +254,18 @@ struct Board: View {
             if controller.recording {
                 Text("REC").font(.system(size:10,weight:.heavy)).foregroundStyle(.white)
                     .padding(4).background(Color(red:0.73,green:0,blue:0.09),in:Capsule())
-                    .accessibilityLabel("Recording swipe diagnostics")
+                    .accessibilityLabel("Recording swipe logs")
             }
             switch controller.mode {
             case .minimized: EmptyView()
             case .frequencies:
                 Text("Word lists").bold().frame(maxWidth:.infinity)
                 question(.frequencies)
-            case .reports: Text("Swipe reports").bold().frame(maxWidth:.infinity)
+            case .reports: Text("Swipe logs").bold().frame(maxWidth:.infinity)
             case .tuning: Text("Swipe settings").bold().frame(maxWidth:.infinity)
             case .themes: Text("Themes").frame(maxWidth:.infinity)
             case .model: Text("On-device language model").frame(maxWidth:.infinity)
-            case .pasteTest: Text("Backup test").bold().frame(maxWidth:.infinity)
+            case .backup: Text("Import / Export").bold().frame(maxWidth:.infinity)
             case .settings:
                 HStack(spacing:7) {
                     flourishIcon
@@ -349,11 +349,11 @@ struct Board: View {
                 }.frame(height:44)
                 if Bundle.main.bundleURL.pathExtension == "appex" {
                     HStack(spacing:0) {
-                        key("Backup test",false) {
+                        key("Import / Export",false) {
                             confirm = false
-                            controller.mode = .pasteTest
+                            controller.mode = .backup
                         }
-                        question(.pasteTest)
+                        question(.backup)
                     }.frame(height:44)
                 }
                 HStack(spacing:0) {
@@ -361,7 +361,7 @@ struct Board: View {
                     question(.frequencies)
                 }.frame(height:44)
                 HStack(spacing:0) {
-                    key("Swipe reports · "+String(controller.reports.count),false) { controller.mode = .reports }
+                    key("Swipe logs · "+String(controller.reports.count),false) { controller.mode = .reports }
                     question(.diagnostics)
                 }.frame(height:44)
                 HStack(spacing:0) {
@@ -669,7 +669,7 @@ struct Board: View {
                 #if os(iOS)
                 case .tuning, .themes: settings
                 case .model: sampleScreen
-                case .pasteTest: BackupPasteTest(controller: controller)
+                case .backup: BackupPanel(controller: controller)
                 #else
                 case .tuning: tuning
                 case .themes: themes
@@ -1366,12 +1366,12 @@ private struct ReportBrowser:View {
     var body:some View {
         VStack(spacing:4) {
             if controller.reportStorageError {
-                Text("Couldn’t access saved reports. Reopen the keyboard to retry.").font(.caption)
+                Text("Couldn’t access saved logs. Reopen the keyboard to retry.").font(.caption)
             }
             if controller.recording && controller.reports.indices.contains(index) {
                 let entry = controller.reports[index]
                 if let destination {
-                    Text("Insert this report, including private text, into the current app? That app can read it immediately.")
+                    Text("Insert this log, including private text, into the current app? That app can read it immediately.")
                         .font(.callout.bold()).multilineTextAlignment(.center)
                     HStack {
                         Button("Cancel") { self.destination = nil }
@@ -1410,14 +1410,14 @@ private struct ReportBrowser:View {
                     HStack {
                         Button("Clear all") { controller.clearReports() }
                         Spacer()
-                        Button("Insert report…") {
+                        Button("Insert log…") {
                             destination = controller.reportField
                             failed = destination == nil
                         }
                     }.frame(height:40)
                 }
             } else {
-                Text(controller.recording ? (controller.modelSupported ? "Recording is on. Swipe a word or type and wait for an AI result." : "Recording is on. Swipe a word to see a report.") : "Enable Swipe diagnostics in Flourish → Keyboard settings. Resume learning if paused.")
+                Text(controller.recording ? (controller.modelSupported ? "Recording is on. Swipe a word or type and wait for an AI result." : "Recording is on. Swipe a word to see a log.") : "Enable Swipe logs in Flourish → Keyboard settings. Resume learning if paused.")
                     .multilineTextAlignment(.center)
             }
         }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)
@@ -1472,179 +1472,51 @@ private struct EmojiResults:View {
 }
 
 #if os(iOS)
-private struct BackupPasteTest: View {
-    let controller: KeyboardSession
-    @State private var destination: UUID?
-    @State private var failed = false
-    @State private var large = false
-    @State private var sharedResult = ""
-    @State private var selectionResult: BackupSample.Result?
-    @State private var menuCount: Int?
-    @State private var buttonStatus = "No text received"
-
-    private func prepare(_ useLarge: Bool) {
-        selectionResult = nil
-        large = useLarge
-        destination = controller.reportField
-        failed = destination == nil
-    }
-
-    private func result(_ count: Int?) -> String {
-        guard let count else { return "No text received" }
-        return count == 1 ? "Received 1 character" : "Received \(count) characters"
-    }
-
-    var body: some View {
+private struct BackupPanel: View {
+    let controller:KeyboardSession
+    @State private var destination:UUID?
+    @State private var preview:FlourishBackup.Preview?
+    @State private var message = ""
+    var body:some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Create a sample in the Flourish app under Backup test.").font(.callout)
-                Button("Check sample") {
-                    do {
-                        switch try BackupSample.verify(at:BackupSample.sharedFile()) {
-                        case .missing: sharedResult = "No sample found."
-                        case .mismatch(let count): sharedResult = "Mismatch · " + String(count) + " bytes received."
-                        case .exact(let code): sharedResult = "Exact match · 100,000 characters · Code " + String(code)
+            VStack(alignment:.leading,spacing:12) {
+                if !message.isEmpty { Text(message).bold() }
+                if let field = destination {
+                    Text("Insert your settings, words, pairs, picks, hidden words and swipe learning as plain text into the current app? Use a blank private note. Logs are excluded.")
+                    Button("Insert backup") {
+                        do { try controller.exportBackup(into:field) }
+                        catch { message = error.localizedDescription }
+                        destination = nil
+                    }.buttonStyle(.borderedProminent)
+                    Button("Cancel") { destination = nil }
+                } else if let item = preview {
+                    Text(item.label)
+                    Text("Replace all word lists and swipe learning on this device? This cannot be undone. Settings are restored separately in the app.")
+                    Button("Replace word lists and swipe learning",role:.destructive) {
+                        do {
+                            try controller.restoreBackup(from:FlourishBackup.file(),expected:item.hash)
+                            message = "Restored. Tap Done, then Delete temporary copy in the Flourish app."
+                        } catch { message = error.localizedDescription }
+                        preview = nil
+                    }.buttonStyle(.borderedProminent)
+                    Button("Cancel") { preview = nil }
+                } else {
+                    HStack {
+                        Button("Export backup") {
+                            destination = controller.reportField
+                            message = destination == nil ? "Open a blank note first." : ""
                         }
-                    } catch { sharedResult = "Couldn’t read the sample. " + error.localizedDescription }
-                }.buttonStyle(.borderedProminent)
-                Text(controller.fullAccessForTest() ? "Full Access is on" : "Full Access is off").font(.callout)
-                if !sharedResult.isEmpty { Text(sharedResult).bold().monospacedDigit() }
-                Divider()
-                DisclosureGroup("Selected text test") {
-                    VStack(alignment:.leading,spacing:8) {
-                        Text("Export a sample into a blank note, then Select All in the note. This test only checks the selected text.").font(.callout)
-                        if let destination {
-                            Text(large ? "Insert 100,000 test characters into this document?" : "Insert “\(BackupSample.text)” into this document?")
-                            HStack {
-                                Button("Cancel") { self.destination = nil }
-                                Button("Insert sample") {
-                                    failed = !controller.insertBackupSample(into: destination, large: large)
-                                    self.destination = nil
-                                }
-                            }.buttonStyle(.bordered)
-                        } else {
-                            Button("Check selection") {
-                                failed = false
-                                selectionResult = controller.checkSelectedSample()
-                            }.buttonStyle(.borderedProminent)
-                            switch selectionResult {
-                            case .match(let count): Text("Exact match · \(count) characters").bold()
-                            case .different(let count): Text("Received \(count) characters. The text doesn’t match either sample.")
-                            case .empty: Text("No selection received. Select the sample in the note and try again.")
-                            case nil: EmptyView()
-                            }
-                            HStack {
-                                Button("Export sample…") { prepare(false) }
-                                Button("Export large sample…") { prepare(true) }
-                            }.buttonStyle(.bordered).font(.subheadline)
+                        Button("Preview import") {
+                            message = ""
+                            do { preview = try FlourishBackup.read(FlourishBackup.file()) }
+                            catch CocoaError.fileReadNoSuchFile { message = "Prepare the import in the Flourish app first." }
+                            catch { message = error.localizedDescription }
                         }
-                        if failed { Text("Place the cursor in an empty note and try again.").font(.caption) }
-                        Divider()
                     }
+                    Text(FlourishBackup.instructions)
                 }
-                DisclosureGroup("Other paste tests") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("1. Hold the field and choose Paste").bold()
-                        PasteTestField(count: $menuCount)
-                            .frame(height: 48)
-                        Text(result(menuCount)).font(.callout).monospacedDigit()
-                        Divider()
-                        Text("2. Tap Paste below").bold()
-                        HStack(spacing: 12) {
-                            PasteTestButton(status: $buttonStatus)
-                                .frame(width: 124, height: 44)
-                            Text(buttonStatus).font(.callout).monospacedDigit()
-                        }.frame(minHeight: 44)
-                        Text("If the button is dimmed or missing, iOS hasn’t offered Paste to the keyboard.").font(.caption)
-                        Divider()
-                    }
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-        }
+            }.buttonStyle(.bordered).frame(maxWidth:.infinity,alignment:.leading).padding(12)
+        }.font(.callout)
     }
-}
-
-// Keep the two recipients independent so the system button can be tested
-// even if the extension can't make its own text view first responder.
-private final class PasteTestReceiver: UITextView, UITextViewDelegate {
-    let count: Binding<Int?>
-
-    init(count: Binding<Int?>) {
-        self.count = count
-        super.init(frame: .zero, textContainer: nil)
-        delegate = self
-        autocorrectionType = .no
-        spellCheckingType = .no
-        smartQuotesType = .no
-        smartDashesType = .no
-        smartInsertDeleteType = .no
-        pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
-        allowsEditingTextAttributes = false
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func textViewDidChange(_ textView: UITextView) {
-        guard !textView.text.isEmpty else { return }
-        let length = textView.text.count
-        textView.text = ""
-        count.wrappedValue = length
-    }
-}
-
-private struct PasteTestField: UIViewRepresentable {
-    @Binding var count: Int?
-    func makeUIView(context: Context) -> PasteTestReceiver {
-        let field = PasteTestReceiver(count: $count)
-        field.backgroundColor = .secondarySystemBackground
-        field.layer.cornerRadius = 10
-        field.layer.borderColor = UIColor.systemGray.cgColor
-        field.layer.borderWidth = 1
-        field.font = .preferredFont(forTextStyle: .body)
-        field.accessibilityLabel = "Hold here and choose Paste"
-        return field
-    }
-    func updateUIView(_ view: PasteTestReceiver, context: Context) {}
-}
-
-private struct PasteTestButton: UIViewRepresentable {
-    @Binding var status: String
-
-    final class Target: UIResponder {
-        let status: Binding<String>
-        init(status: Binding<String>) {
-            self.status = status
-            super.init()
-            pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
-        }
-
-        override func paste(itemProviders: [NSItemProvider]) {
-            guard let item = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else {
-                status.wrappedValue = "No plain text available"
-                return
-            }
-            status.wrappedValue = "Reading text…"
-            item.loadObject(ofClass: NSString.self) { [weak self] value, _ in
-                let length = (value as? String)?.count
-                Task { @MainActor in
-                    self?.status.wrappedValue = length.map {
-                        $0 == 1 ? "Received 1 character" : "Received \($0) characters"
-                    } ?? "Couldn’t read text"
-                }
-            }
-        }
-    }
-
-    func makeCoordinator() -> Target { Target(status: $status) }
-    func makeUIView(context: Context) -> UIPasteControl {
-        let config = UIPasteControl.Configuration()
-        config.displayMode = .iconAndLabel
-        config.baseBackgroundColor = .systemBlue
-        config.baseForegroundColor = .white
-        let control = UIPasteControl(configuration: config)
-        control.target = context.coordinator
-        return control
-    }
-    func updateUIView(_ view: UIPasteControl, context: Context) {}
 }
 #endif

@@ -207,7 +207,7 @@ struct Setup: View {
             Divider()
             feature("No Full Access needed","hand.raised",
                     "Flourish learns on your phone. You don’t need an account.",
-                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard. You can pause learning or erase it at any time.")
+                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard unless you export them. You can pause learning or erase it at any time.")
             Divider()
             feature("Learns your vocabulary","text.book.closed",
                     "Names, favourite phrases and corrections shape your suggestions.",
@@ -252,7 +252,7 @@ struct Setup: View {
                         Divider()
                         pageLink("Privacy","hand.raised") { FlourishPrivacy() }
                         Divider()
-                        pageLink("Backup test","arrow.left.arrow.right") { BackupTransferTest() }
+                        pageLink("Import / Export","arrow.left.arrow.right") { BackupTransfer() }
                         Divider()
                         pageLink("Debug","ladybug") { DebugPlayground() }
                     }
@@ -268,46 +268,90 @@ struct Setup: View {
     }
 }
 
-private struct BackupTransferTest:View {
-    @State private var status = ""
+private struct BackupTransfer:View {
+    @State private var text = ""
     @State private var field = ""
-    @FocusState private var focused:Bool
+    @State private var preview:FlourishBackup.Preview?
+    @State private var prepared:FlourishBackup.Preview?
+    @State private var message = ""
+    @State private var confirm = false
+    @State private var pendingFile = false
+    @FocusState private var editing:Bool
 
-    private func refresh() {
+    private func load() {
         do {
-            switch try BackupSample.verify(at:BackupSample.sharedFile()) {
-            case .missing: status = "No sample saved."
-            case .mismatch: status = "Incomplete sample. Create a new one."
-            case .exact(let code): status = "100,000 characters · Code " + String(code)
-            }
-        } catch { status = "Couldn’t read the sample. " + error.localizedDescription }
+            prepared = try FlourishBackup.read(FlourishBackup.file())
+            pendingFile = true
+        } catch CocoaError.fileReadNoSuchFile { pendingFile = false }
+        catch { pendingFile = true; message = error.localizedDescription }
     }
-
+    private func restore(_ item:FlourishBackup.Preview) {
+        do {
+            guard try FlourishBackup.read(FlourishBackup.file()).hash == item.hash else { throw FlourishBackup.Problem.stale }
+            var prefs = item.backup.settings
+            prefs.editedAt = Date()
+            try prefs.save(to:KeyboardPreferences.file())
+            PreferenceSync.shared.reconcile()
+            message = "Settings restored. Reopen the keyboard to use them."
+        } catch { message = error.localizedDescription }
+    }
     var body:some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:16) {
-                Text("Check whether the keyboard can read a file from this app with Full Access off. This uses test data and leaves your words and settings alone.")
-                Button("1. Create sample") {
-                    focused = false
-                    do {
-                        _ = try BackupSample.stage(at:BackupSample.sharedFile())
-                        refresh()
-                    } catch { status = "Couldn’t save the sample. " + error.localizedDescription }
-                }.buttonStyle(.borderedProminent)
-                Text(status).bold().monospacedDigit()
-                Text("2. Tap below. On the Flourish keyboard, tap ••• → Backup test → Check sample. The codes should match.")
-                TextField("Open keyboard",text:$field)
-                    .focused($focused).textFieldStyle(.roundedBorder)
-                Button("3. Delete sample",role:.destructive) {
-                    do {
-                        try BackupSample.clear(at:BackupSample.sharedFile())
-                        refresh()
-                    } catch { status = "Couldn’t delete the sample. " + error.localizedDescription }
-                }.buttonStyle(.bordered)
-                Text("Check again on the keyboard to confirm the file is gone.").font(.footnote)
-            }.padding(20)
-        }.navigationTitle("Backup test").navigationBarTitleDisplayMode(.inline)
-            .onAppear { refresh() }
+        Form {
+            Section("How it works") { Text(FlourishBackup.instructions).font(.callout) }
+            Section("Backup") {
+                if !pendingFile {
+                    Text("Paste the whole note below.")
+                    TextEditor(text:$text).frame(height:96).font(.caption.monospaced())
+                        .focused($editing).autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .accessibilityLabel("Paste backup from Notes")
+                        .onChange(of:text) { _,_ in preview = nil; message = "" }
+                    Button("Preview") {
+                        editing = false
+                        message = ""
+                        do { preview = try FlourishBackup.preview(text) }
+                        catch { message = error.localizedDescription }
+                    }.disabled(text.isEmpty)
+                    if let item = preview {
+                        Text(item.label)
+                        Text("Prepare a protected copy for the keyboard. It stays on this device until you delete it. This step changes no settings or words.")
+                        Button("Prepare import") {
+                            do {
+                                try FlourishBackup.stage(text,expected:item.hash,at:FlourishBackup.file())
+                                pendingFile = true
+                                prepared = item
+                                preview = nil
+                                text = ""
+                                message = ""
+                            } catch { message = error.localizedDescription }
+                        }
+                    }
+                }
+                if !message.isEmpty { Text(message).bold() }
+                if let item = prepared {
+                    Text("Ready to import").bold()
+                    Text(item.label)
+                    Button("Restore settings") { confirm = true }
+                        .confirmationDialog("Replace keyboard settings?",isPresented:$confirm,titleVisibility:.visible) {
+                            Button("Replace settings",role:.destructive) { restore(item) }
+                        } message: {
+                            Text("Settings sync through iCloud when available. Lower limits can permanently remove older words and pairs on your devices. Export a copy first.")
+                        }
+                    Text("To restore learning, use ••• → Import / Export → Preview import on the Flourish keyboard.")
+                    TextField("Open keyboard",text:$field)
+                }
+                if pendingFile {
+                    Button("Delete temporary copy",role:.destructive) {
+                        do {
+                            try FlourishBackup.clear(FlourishBackup.file())
+                            prepared = nil
+                            pendingFile = false
+                            message = "Temporary copy deleted. Your original note is unchanged."
+                        } catch { message = error.localizedDescription }
+                    }
+                }
+            }
+        }.navigationTitle("Import / Export").navigationBarTitleDisplayMode(.inline)
+            .onAppear { load() }.scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -321,7 +365,9 @@ private struct AboutFlourish:View {
                 Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
                 Divider()
                 Text("Get in touch").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Flourish do instead? A made-up example is fine. Please leave out private messages and personal details.")
+                Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Flourish do instead?")
+                Text("If a suggestion looks wrong, it helps if you send me the swipe log. Turn on Swipe logs in Keyboard settings → Troubleshooting, reopen the keyboard and try again.")
+                Text("In your email, tap ••• → Swipe logs on the keyboard. Find the relevant log and tap Insert log. Check it before sending because it can include nearby text. You can turn Swipe logs off when you’re done.")
                 Link(destination:FlourishLinks.support) {
                     Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
                 }.buttonStyle(.borderedProminent)
@@ -330,7 +376,7 @@ private struct AboutFlourish:View {
                 Link("View Flourish on GitHub",destination:FlourishLinks.source).font(.headline)
                 Link("Flourish website",destination:FlourishLinks.website).font(.headline)
                     .accessibilityHint("Watch a short video of the keyboard in use.")
-                Link("Privacy policy",destination:FlourishLinks.privacy)
+                Link("Privacy policy",destination:FlourishLinks.privacy).font(.headline)
                 Divider()
                 Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
             }.padding(24).frame(maxWidth:600,alignment:.leading)
@@ -348,10 +394,12 @@ private struct FlourishPrivacy:View {
                 Text("What the keyboard remembers").font(.headline)
                 Text("Flourish remembers your words, word pairs, corrections and swipes across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
                 Text("What syncs with iCloud").font(.headline)
-                Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Learned words, swipe patterns and reports stay on each device.")
-                Text("Optional reports").font(.headline)
-                Text("Swipe diagnostics are off by default. If you turn them on, Flourish saves up to 50 reports. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the reports when the keyboard next opens.")
-                Text("Tap ••• → Swipe reports to review or clear reports. Inserting a report shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
+                Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Flourish doesn’t sync your learning or swipe logs.")
+                Text("Manual backups").font(.headline)
+                Text("Export inserts your settings and learning as plain text in the current app. Apple Notes may sync that note. Preparing an import saves a protected copy on this device until you delete it. Logs are excluded.")
+                Text("Optional logs").font(.headline)
+                Text("Swipe logs are off by default. If you turn them on, Flourish saves up to 50 logs. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the logs when the keyboard next opens.")
+                Text("Tap ••• → Swipe logs to review or clear logs. Inserting a log shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
             }.padding(22).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("Privacy").navigationBarTitleDisplayMode(.inline)
     }
@@ -400,9 +448,9 @@ private struct DailyTip:View {
         KeyboardSession.supportsAI ? ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed.") : nil,
         KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Flourish’s swipe candidates. Tap typing can still suggest new completions.") : nil,
         KeyboardSession.supportsAI ? ("Use Flourish without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.") : nil,
-        KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe diagnostics on, open ••• → Swipe reports. Find AI predictions discarded to see why a word didn’t make the row.") : nil,
-        ("Read your swipe path","In a swipe report, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
-        ("Know when you’re recording","The red REC badge means diagnostics are on. Reports can include nearby text. Turn off Swipe diagnostics in Troubleshooting when you’re done."),
+        KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe logs on, open ••• → Swipe logs. Find AI predictions discarded to see why a word didn’t make the row.") : nil,
+        ("Read your swipe path","In a swipe log, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
+        ("Know when you’re recording","The red REC badge means swipe logging is on. Logs can include nearby text. Turn off Swipe logs in Troubleshooting when you’re done."),
         ("Check which build is running","Tap ••• and look beside the Flourish icon. That’s the build of the keyboard you’re typing with."),
         ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
         ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
@@ -432,7 +480,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Use Export on your old device and Import on your new one to transfer your settings and word lists."),
+        ("Moving to a new device?","In a blank note in Apple Notes, tap ••• → Import / Export on the keyboard. Copy the backup into Import / Export in the Flourish app on your new phone."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 
@@ -494,21 +542,21 @@ private struct SettingsView: View {
     private var diagnostics:some View {
         Section {
             HStack(spacing:4) {
-                Toggle("Swipe diagnostics",isOn:Binding(get:{ recordingID != nil },set:{ on in
+                Toggle("Swipe logs",isOn:Binding(get:{ recordingID != nil },set:{ on in
                     do {
                         recordingID = try DiagnosticSettings.set(on)
                         diagnosticError = false
                     } catch { diagnosticError = true }
                 }))
-                info(KeyboardSession.supportsAI ? .diagnostics : Guide("Swipe reports","Recording stays on until you turn it off. Open ••• → Swipe reports to review your swipe paths and suggestions. Check for private text before sharing a report."))
+                info(KeyboardSession.supportsAI ? .diagnostics : Guide("Swipe logs","Recording stays on until you turn it off. Open ••• → Swipe logs to review your swipe paths and suggestions. Check for private text before sharing a log."))
             }
-            if diagnosticError { Text("Couldn’t change diagnostics. Try again.").foregroundStyle(.red) }
+            if diagnosticError { Text("Couldn’t change Swipe logs. Try again.").foregroundStyle(.red) }
         } header: {
             Text("Troubleshooting")
         } footer: {
             Text(KeyboardSession.supportsAI
-                ? "Keeps the last 50 swipes and completed AI predictions, including nearby private text across apps. Turn this off to clear reports the next time the keyboard opens."
-                : "Keeps the last 50 swipes, including nearby private text across apps. Turn this off to clear reports the next time the keyboard opens.")
+                ? "Keeps the last 50 swipes and completed AI predictions, including nearby private text across apps. Turn this off to clear logs the next time the keyboard opens."
+                : "Keeps the last 50 swipes, including nearby private text across apps. Turn this off to clear logs the next time the keyboard opens.")
         }
     }
     private func load() {
@@ -681,7 +729,7 @@ private struct SettingsView: View {
             Text("Typing")
         } footer: {
             if saved == nil {
-                Text("Tap Apply to keyboard to start using these settings. Theme, key beside space, punctuation and diagnostics save immediately.")
+                Text("Tap Apply to keyboard to start using these settings. Theme, key beside space, punctuation and Swipe logs save immediately.")
             } else {
                 Text("Changes save automatically. Reopen the keyboard to use them.")
             }
@@ -776,7 +824,7 @@ private struct SettingsView: View {
                 appearance
                 swipes
                 Section("iCloud") {
-                    Text(sync.issue ?? "Open Flourish on each device to sync settings with iCloud. Learned words, word pairs and swipe reports stay on each device.")
+                    Text(sync.issue ?? "Open Flourish on each device to sync settings with iCloud. Learned words, word pairs and swipe logs stay on each device.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 diagnostics
@@ -854,27 +902,27 @@ private struct ReportEditor:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                Text("Enable Swipe diagnostics under Keyboard settings → Troubleshooting. Reproduce the issue here or in Try a swipe. Tap the editor below and switch to Flourish.")
-                Text("Tap ••• → Swipe reports → Insert report and confirm. Review the text and remove private details before sharing.").font(.callout)
+                Text("Enable Swipe logs under Keyboard settings → Troubleshooting. Reproduce the issue here or in Try a swipe. Tap the editor below and switch to Flourish.")
+                Text("Tap ••• → Swipe logs → Insert log and confirm. Review the text and remove private details before sharing.").font(.callout)
                 TextEditor(text:$report).focused($editing).frame(minHeight:165)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .font(.system(.callout,design:.monospaced))
                     .padding(6).overlay(RoundedRectangle(cornerRadius:12).stroke(.secondary))
-                    .accessibilityLabel("Swipe report editor")
+                    .accessibilityLabel("Swipe log editor")
                 HStack {
                     Button {
                         editing = false
                         UIPasteboard.general.setItems([["public.utf8-plain-text":report]],options:[
                             .localOnly:true,.expirationDate:Date().addingTimeInterval(600)])
                         copied = true
-                    } label: { Label(copied ? "Copied" : "Copy report",systemImage:copied ? "checkmark" : "doc.on.doc") }
+                    } label: { Label(copied ? "Copied" : "Copy log",systemImage:copied ? "checkmark" : "doc.on.doc") }
                     .buttonStyle(.borderedProminent)
-                    ShareLink(item:report,subject:Text("Flourish swipe report")) { Label("Share",systemImage:"square.and.arrow.up") }
+                    ShareLink(item:report,subject:Text("Flourish swipe log")) { Label("Share",systemImage:"square.and.arrow.up") }
                 }.disabled(report.isEmpty)
                 Text("Copy stays on this device for up to 10 minutes. Leaving this screen clears the editor.").font(.footnote).foregroundStyle(.secondary)
                 Button("Clear editor",role:.destructive) { report = "" }.disabled(report.isEmpty)
             }.padding()
-        }.navigationTitle("Swipe reports").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("Swipe logs").navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of:report) { _,_ in copied = false }
         .toolbar { ToolbarItem(placement:.topBarTrailing) { if editing { Button("Done") { editing = false } } } }
@@ -1061,7 +1109,7 @@ private struct DebugPanel:View {
                     NavigationLink {
                         ReportEditor()
                     } label: {
-                        Label("Swipe report editor",systemImage:"doc.text.magnifyingglass")
+                        Label("Swipe log editor",systemImage:"doc.text.magnifyingglass")
                     }
                     Text("The learning tests enter a word, then type its prefix in a new sentence. Clear keeps test learning. Reset starts over.")
                         .font(.footnote).foregroundStyle(.secondary)

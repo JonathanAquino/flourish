@@ -181,7 +181,7 @@ struct GuideContent: View {
                 Image(systemName:"arrow.right")
                 Text("•••").frame(width:42).keyShape()
                 Image(systemName:"arrow.right")
-                Text("Swipe reports").bold()
+                Text("Swipe logs").bold()
             }
         case nil:
             EmptyView()

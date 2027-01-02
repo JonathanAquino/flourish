@@ -334,7 +334,7 @@ struct SwipeReport:Identifiable,Codable {
         return result
     }
     var text:String {
-        (["Flourish "+kind.lowercased()+" report"] + sections.map { section in
+        (["Flourish "+kind.lowercased()+" log"] + sections.map { section in
             ([section.title] + section.fields.map { $0.label+": "+$0.value }).joined(separator:"\n")
         }).joined(separator:"\n\n")
     }
@@ -425,20 +425,45 @@ struct SwipeReport:Identifiable,Codable {
         saveReports()
     }
     enum Mode {
-        case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review, pasteTest
+        case typing, minimized, reports, frequencies, settings, tuning, themes, model, add, practice, review, backup
     }
 
-    var fullAccessForTest:() -> Bool = { false }
-    func checkSelectedSample() -> BackupSample.Result {
-        guard mode == .pasteTest, let text = document?.selectedText, !text.isEmpty else { return .empty }
-        return BackupSample.check(text)
+    private var currentPreferences:KeyboardPreferences {
+        history.preferences(digits:numberRowEnabled,next:nextWordMode,undo:tapUndoesSwipe)
     }
-
-    func insertBackupSample(into field: UUID, large: Bool = false) -> Bool {
-        guard mode == .pasteTest, let d = document, !d.selected, d.documentID == field else { return false }
+    func exportBackup(into field:UUID) throws {
+        guard readable, !storageWarning else { throw CocoaError(.fileReadCorruptFile) }
+        guard mode == .backup, let d = document, !d.selected, d.documentID == field,
+              d.beforeCursor.isEmpty, d.afterCursor.isEmpty else { throw FlourishBackup.Problem.destination }
+        let text = try FlourishBackup(settings:currentPreferences,learning:history).encoded()
         close()
-        d.insert(large ? BackupSample.largeText : BackupSample.text)
-        return true
+        d.insert(text)
+    }
+    func restoreBackup(from url:URL,expected:String) throws {
+        guard mode == .backup, readable else { throw CocoaError(.fileReadNoPermission) }
+        let preview = try FlourishBackup.read(url)
+        guard preview.hash == expected else { throw FlourishBackup.Problem.stale }
+        var updated = preview.backup.learning
+        var prefs = currentPreferences
+        #if os(iOS)
+        if let latest = try KeyboardPreferences.load(from:KeyboardPreferences.file()) {
+            var effective = history
+            effective.use(latest)
+            prefs = effective.preferences(digits:latest.showDigits,next:latest.predictAfterSwipe,undo:latest.tapUndoesSwipe)
+        }
+        #endif
+        guard updated.counts.count <= LearningLimit.words.value(in:prefs.learningLimits),
+              updated.pairs.count <= LearningLimit.pairs.value(in:prefs.learningLimits) else {
+            throw FlourishBackup.Problem.limits
+        }
+        updated.use(prefs)
+        guard saveListChange(updated) else { throw CocoaError(.fileWriteUnknown) }
+        pendingTap = nil
+        learnedEdit = nil
+        swipeReplacement = nil
+        tapUndoesSwipe = prefs.tapUndoesSwipe
+        nextWordMode = prefs.predictAfterSwipe
+        numberRowEnabled = prefs.showDigits
     }
     var layoutChanged:(() -> Void)?
     @Published var mode = Mode.typing { didSet { if mode != oldValue { layoutChanged?() } } }
@@ -1297,6 +1322,9 @@ struct SwipeReport:Identifiable,Codable {
     private func predict() {
         guard mode == .typing, let d = document, !d.selected else { return }
         let value = d.beforeCursor
+        // Don't start a next-word request or log when a JSON backup is inserted or pasted.
+        let tail = value.suffix(128).trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !tail.hasSuffix("}}}") else { return }
         // Keep the digits available throughout a number, including the pause
         // after a decimal point, grouping mark, date separator or time colon.
         let right = d.afterCursor.first

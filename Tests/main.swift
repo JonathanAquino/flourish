@@ -317,6 +317,76 @@ import Foundation
         precondition(d.beforeCursor == "very " && !k.tapUndoesSwipe)
         print("Compact bar, restore, default character delete, opt-in tap undo and swipe delete passed")
     }
+    @MainActor static func testBackup(_ engine:Recognizer,_ file:URL) throws {
+        let dir = file.deletingLastPathComponent().appendingPathComponent("transfer")
+        let probe = dir.appendingPathComponent("pending.json")
+        let source = LocalStore(file:dir.appendingPathComponent("source"))
+        let target = LocalStore(file:dir.appendingPathComponent("target"))
+        var h = History()
+        h.themeID = 3
+        h.shortcut = "👀"
+        h.record("hello",after:"")
+        h.record("world",after:"hello")
+        h.recordPick("world",ai:true)
+        h.setHidden("limots",true)
+        precondition(h.add("Nathan’s"))
+        h.accept("path",after:"world",trace:Recognizer.path("path"),rejected:"pat")
+        for i in 0..<9000 { h.record("example\(i)",after:"hello") }
+        try source.save(h)
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:source,model:engine)
+        func fails(_ f:() throws -> Void) {
+            do { try f(); preconditionFailure("Should have rejected backup") } catch {}
+        }
+        let export = { try k.exportBackup(into:d.documentID) }
+        fails(export)
+        k.mode = .backup
+        fails { try k.exportBackup(into:UUID()) }
+        d.selected = true
+        fails(export)
+        d.selected = false
+        d.beforeCursor = "other"
+        fails(export)
+        d.beforeCursor = ""
+        try export()
+        let text = d.beforeCursor
+        precondition(text.utf8.count > 100_000 && !text.contains("reports"))
+        _ = try JSONSerialization.jsonObject(with:Data(text.utf8))
+        let item = try FlourishBackup.preview(text+"\n")
+        let settings = item.backup.settings
+        try settings.save(to:dir.appendingPathComponent("prefs"))
+        let saved = try KeyboardPreferences.load(from:dir.appendingPathComponent("prefs"))
+        precondition(saved == settings && saved?.theme == 3 && saved?.shortcut == "👀")
+        try FlourishBackup.stage(text,expected:item.hash,at:probe)
+        for bad in [String(text.prefix(500)),text.replacingOccurrences(of:"hello",with:"jello"),
+                    text.replacingOccurrences(of:"\"version\":1",with:"\"version\":2")] {
+            fails { try FlourishBackup.stage(bad,expected:item.hash,at:probe) }
+        }
+        var original = History()
+        original.record("previous",after:"")
+        original.use(KeyboardPreferences(theme:2,learningLimits:["words":1000]))
+        try target.save(original)
+        let other = KeyboardSession(document:d,store:target,model:engine)
+        other.mode = .backup
+        fails { try other.restoreBackup(from:probe,expected:item.hash) }
+        let untouched = try target.load()
+        precondition(untouched.counts == original.counts)
+        original.use(KeyboardPreferences(theme:2))
+        try target.save(original)
+        let receiver = KeyboardSession(document:d,store:target,model:engine)
+        receiver.mode = .backup
+        fails { try receiver.restoreBackup(from:probe,expected:"stale") }
+        try receiver.restoreBackup(from:probe,expected:item.hash)
+        let result = try target.load()
+        precondition(result.counts == h.counts && result.pairs == h.pairs && result.hidden == h.hidden &&
+            result.names == h.names && result.picks == h.picks && result.shapes == h.shapes &&
+            result.rejections == h.rejections && result.offset == h.offset && result.recent == h.recent &&
+            result.recentAdditions == h.recentAdditions && result.themeID == 2)
+        try FlourishBackup.clear(probe)
+        try FlourishBackup.clear(probe)
+        fails { try receiver.restoreBackup(from:probe,expected:item.hash) }
+        print("Backup round trip passed for \(text.utf8.count) bytes, including corruption and restore guards")
+    }
     @MainActor static func testStarters(_ engine:Recognizer,_ file:URL) throws {
         let d = Mock()
         let store = LocalStore(file:file)
@@ -343,54 +413,7 @@ import Foundation
         precondition(!completions.isEmpty && k.topItems == completions && d.beforeCursor == "hel")
         d.beforeCursor = ""
         k.refresh()
-        let probe = file.deletingLastPathComponent().appendingPathComponent("test-transfer/sample.txt")
-        let missing = try BackupSample.verify(at:probe)
-        precondition(missing == .missing)
-        let code = try BackupSample.stage(at:probe)
-        let exact = try BackupSample.verify(at:probe)
-        precondition(exact == .exact(code))
-        var data = try Data(contentsOf:probe)
-        precondition(data.count == 100_000)
-        data[50000] = 88
-        try data.write(to:probe)
-        let corrupt = try BackupSample.verify(at:probe)
-        precondition(corrupt == .mismatch(100_000))
-        try data.prefix(500).write(to:probe)
-        let truncated = try BackupSample.verify(at:probe)
-        precondition(truncated == .mismatch(500))
-        try BackupSample.clear(at:probe)
-        try BackupSample.clear(at:probe)
-        let gone = try BackupSample.verify(at:probe)
-        precondition(gone == .missing)
-        print("Shared sample exact match, corruption, 500-byte cutoff and deletion passed")
-        let sampleDoc = Mock()
-        let sample = KeyboardSession(document:sampleDoc,store:store,model:engine)
-        let fieldID = sampleDoc.documentID
-        precondition(!sample.insertBackupSample(into:fieldID))
-        sample.mode = .pasteTest
-        precondition(sample.checkSelectedSample() == .empty)
-        sampleDoc.selected = true
-        sampleDoc.selectedText = "Flourish-example"
-        precondition(sample.checkSelectedSample() == .match(16))
-        sampleDoc.selectedText = "Flourish-examplE"
-        precondition(sample.checkSelectedSample() == .different(16))
-        sampleDoc.selectedText = BackupSample.largeText
-        precondition(sample.checkSelectedSample() == .match(100_000))
-        sampleDoc.selectedText?.removeLast()
-        precondition(sample.checkSelectedSample() == .different(99_999))
-        precondition(sampleDoc.beforeCursor.isEmpty && sampleDoc.selected)
-        sampleDoc.selectedText = nil
-        precondition(!sample.insertBackupSample(into:fieldID))
-        sampleDoc.selected = false
-        precondition(!sample.insertBackupSample(into:UUID()) && sampleDoc.beforeCursor.isEmpty)
-        precondition(sample.insertBackupSample(into:fieldID))
-        precondition(sampleDoc.beforeCursor == "Flourish-example" && sampleDoc.beforeCursor.count == 16)
-        precondition(sample.mode == .typing && !sample.insertBackupSample(into:fieldID))
-        sample.mode = .pasteTest
-        sampleDoc.beforeCursor = ""
-        precondition(sample.insertBackupSample(into:fieldID,large:true))
-        precondition(BackupSample.check(sampleDoc.beforeCursor) == .match(100_000))
-        print("Sample export checks the destination and inserts only the fixed test string")
+        try testBackup(engine,file)
         print("Done restores starters and completions without a host callback")
         for n in 2...10 {
             k.adjust(.words,by:n-k.history.slots)
@@ -753,7 +776,7 @@ import Foundation
         report.started = .now
         precondition(report.text.contains("AI response time: Pending"))
         report.finish("Model guardrail triggered",ms:261)
-        precondition(report.text.hasPrefix("Flourish swipe report") && report.text.contains("Non-AI predictions"))
+        precondition(report.text.hasPrefix("Flourish swipe log") && report.text.contains("Non-AI predictions"))
         precondition(report.sections.map(\.title) == ["1. Before AI","2. AI processing","3. Result","Technical details"])
         for field in ["AI status: Model guardrail triggered","AI response time: 261 ms","AI’s predictions: No reply",
                       "AI predictions kept: None","AI predictions discarded: None","Word inserted: names",

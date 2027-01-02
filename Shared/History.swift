@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import CryptoKit
 
 extension String {
     var wordKey:String { lowercased().replacingOccurrences(of:"’",with:"'") }
@@ -350,5 +351,136 @@ extension History {
             let label = key.split(separator:" ").map { names[String($0)] ?? String($0) }.joined(separator:" ")
             return Frequency(id:key,label:label,count:value)
         }.sorted { a,b in a.count == b.count ? a.id < b.id : a.count > b.count }
+    }
+}
+
+struct FlourishBackup: Codable {
+    let settings: KeyboardPreferences
+    let learning: History
+
+    static let instructions = """
+    Export
+    Apple Notes is a handy place to keep your backup. Open a new, blank note. On the Flourish keyboard tap ••• → Import / Export → Export backup, then confirm. Keep the whole note unchanged. It contains settings, words, pairs, picks, hidden words and swipe patterns in plain text. Swipe logs are excluded. Notes may sync it to your other devices.
+
+    Import
+    In Notes, Select All and Copy. Open the Flourish app → Import / Export. Paste into the backup field and tap Preview. Review the counts and tap Prepare import. Tap Restore settings if you want to replace your settings. This can sync to other devices through iCloud.
+
+    Tap Open keyboard. On the Flourish keyboard tap ••• → Import / Export → Preview import. Check the backup ID and counts, then confirm to replace your word lists and swipe learning. Return to the app and tap Delete temporary copy. Your note stays in Notes.
+    """
+    var summary: String {
+        "\(learning.counts.count) words · \(learning.pairs.count) pairs · \(learning.names.count) saved spellings · \(learning.hidden?.count ?? 0) hidden · \(learning.picks?.count ?? 0) words with picks · \(learning.shapes.count) swipe patterns · \(learning.rejections.count) corrections\n\(Palette.lookup(settings.theme).name) · \(settings.showDigits ? "Numbers on" : "Numbers off") · \(settings.paused ? "Learning paused" : "Learning on")\nLimits of \(learning.wordLimit) words and \(learning.pairLimit) pairs"
+    }
+    static let limit = 8_000_000
+    static func file() throws -> URL {
+        try KeyboardPreferences.file().deletingLastPathComponent().appendingPathComponent("pending-import.json")
+    }
+    enum Problem: LocalizedError {
+        case damaged, version, large, limits, stale, invalid, destination
+        var errorDescription:String? {
+            switch self {
+            case .damaged: return "The backup is incomplete or changed. Copy the entire original note again."
+            case .version: return "Unsupported backup format. Check for a Flourish update."
+            case .large: return "This backup exceeds 8 MB."
+            case .limits: return "Increase your learning limits in Keyboard settings or restore the backup’s settings first. Reopen the keyboard and try again."
+            case .stale: return "The prepared backup changed. Preview it again."
+            case .invalid: return "Invalid backup data. Nothing was imported."
+            case .destination: return "Open a blank note with no text selected and try again."
+            }
+        }
+    }
+    // Hash the original JSON bytes. Re-encoding would reorder sets and could
+    // change the representation of floating-point coordinates on another OS.
+    private static let header = #"{"format":"Flourish","version":1,"sha256":""#
+    private static let separator = #"","payload":"#
+    private static func digest(_ data:Data) -> String {
+        SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+    }
+    func encoded() throws -> String {
+        try validate()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
+        let body = try encoder.encode(self)
+        let text = Self.header + Self.digest(body) + Self.separator + String(decoding:body,as:UTF8.self) + "}"
+        guard text.utf8.count <= Self.limit else { throw Problem.large }
+        return text
+    }
+    struct Preview {
+        let backup:FlourishBackup
+        let hash:String
+        var label:String { "Backup \(hash.prefix(10))\n" + backup.summary }
+    }
+    static func preview(_ text:String) throws -> Preview {
+        guard text.utf8.count <= limit + 1024 else { throw Problem.large }
+        let bytes = text.trimmingCharacters(in:.whitespacesAndNewlines).utf8
+        guard bytes.starts(with:header.utf8) else { throw Problem.version }
+        let rest = bytes.dropFirst(header.utf8.count)
+        let content = rest.dropFirst(64)
+        guard content.starts(with:separator.utf8), content.last == 125 else { throw Problem.damaged }
+        let data = Data(content.dropFirst(separator.utf8.count).dropLast())
+        let hash = digest(data)
+        guard rest.prefix(64).elementsEqual(hash.utf8) else { throw Problem.damaged }
+        guard let value = try? JSONDecoder().decode(Self.self,from:data) else { throw Problem.invalid }
+        try value.validate()
+        return Preview(backup:value,hash:hash)
+    }
+    func validate() throws {
+        let h = learning
+        let forbidden = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+        func key(_ s:String) -> Bool {
+            !s.isEmpty && s.utf8.count <= 128 && s.wordKey == s &&
+            !s.unicodeScalars.contains { forbidden.contains($0) }
+        }
+        func validPaths(_ paths:[String:[CGPoint]]) -> Bool {
+            paths.allSatisfy { k,v in key(k) && v.count == 24 && v.allSatisfy { abs($0.x)<100 && abs($0.y)<100 } }
+        }
+        guard settings.numbers.count < 256, (settings.learningLimits?.count ?? 0) < 64,
+              settings.themeOnly != true, settings.punctuationOnly != true,
+              settings.learningLimits == h.learningLimits,
+              settings.shortcut == nil || KeyboardPreferences.keyLabel(settings.shortcut) == settings.shortcut,
+              settings.punctuation == nil || PunctuationPicker(settings.punctuation).text == settings.punctuation,
+              h.counts.count <= h.wordLimit, h.pairs.count <= h.pairLimit, h.names.count <= 500,
+              h.counts.allSatisfy({ key($0.key) && (1...100).contains($0.value) }),
+              h.pairs.allSatisfy({ pair,n in
+                  let parts = pair.components(separatedBy:" ")
+                  return parts.count == 2 && parts.allSatisfy(key) && (1...100).contains(n)
+              }),
+              h.names.allSatisfy({ $0.key == $0.value.wordKey && History.validCustom($0.value) }),
+              (h.hidden ?? []).allSatisfy(key), h.recent.count <= 256, h.recent.allSatisfy(key),
+              (h.recentAdditions ?? []).count <= 10, (h.recentAdditions ?? []).allSatisfy(key),
+              (h.picks ?? [:]).allSatisfy({ k,v in key(k) && (0...Int(Int32.max)).contains(v.local) && (0...Int(Int32.max)).contains(v.ai) }),
+              abs(h.offset.x) <= 1, abs(h.offset.y) <= 1,
+              h.shapes.count <= 256, h.rejections.count <= 96, validPaths(h.shapes), validPaths(h.rejections)
+        else { throw Problem.invalid }
+    }
+    static func stage(_ text:String, expected:String, at url:URL) throws {
+        guard try preview(text).hash == expected else { throw Problem.stale }
+        var dir = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        let bytes = Data(text.trimmingCharacters(in:.whitespacesAndNewlines).utf8)
+        #if os(iOS)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        try bytes.write(to:url,options:[.atomic,.completeFileProtection])
+        #else
+        try bytes.write(to:url,options:.atomic)
+        #endif
+    }
+    static func read(_ url:URL) throws -> Preview {
+        try preview(String(contentsOf:url,encoding:.utf8))
+    }
+    static func clear(_ url:URL) throws {
+        do { try FileManager.default.removeItem(at:url) }
+        catch CocoaError.fileNoSuchFile {}
+        catch CocoaError.fileReadNoSuchFile {}
+    }
+}
+
+extension History {
+    func preferences(digits:Bool,next:Bool,undo:Bool) -> KeyboardPreferences {
+        KeyboardPreferences(emojiKey:opensEmoji,shortcut:shortcutLabel,punctuation:PunctuationPicker(punctuation).text,
+            theme:themeID ?? 0,paused:paused,live:useModel != false,numberRow:digits,nextWordMode:next,
+            learningLimits:learningLimits,steady:steadier,delete:swipeDeleteEnabled,tapUndo:undo,
+            cycle:cycleEnabled != false,strategy:swipeStrategy,numbers:tuning ?? [:])
     }
 }
