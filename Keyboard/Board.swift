@@ -268,8 +268,8 @@ struct Board: View {
             case .backup: Text("Import / Export").bold().frame(maxWidth:.infinity)
             case .settings:
                 HStack(spacing:7) {
-                    flourishIcon
-                    Text("Topbox Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
+                    topboxIcon
+                    Text("Topbox Build \(Bundle.main.topboxBuild)").lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
@@ -617,7 +617,7 @@ struct Board: View {
                 .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
     }
-    private var flourishIcon: some View {
+    private var topboxIcon: some View {
         #if os(iOS)
         let mark = Image("TopboxMark", bundle: .main)
         #else
@@ -634,7 +634,7 @@ struct Board: View {
             if minimized { controller.maximize() } else { controller.minimize() }
         } label: {
             HStack(spacing:6) {
-                if minimized { flourishIcon } else { Image(systemName:"chevron.down") }
+                if minimized { topboxIcon } else { Image(systemName:"chevron.down") }
                 Text(minimized ? "Maximize keyboard" : "Minimize keyboard")
             }
                 .font(.system(size:15,weight:.medium,design:.rounded))
@@ -1476,7 +1476,7 @@ private struct BackupPanel: View {
     let controller:KeyboardSession
     @State private var importedID:String?
     @State private var destination:UUID?
-    @State private var preview:FlourishBackup.Preview?
+    @State private var preview:TopboxBackup.Preview?
     @State private var message = ""
     var body:some View {
         ScrollView {
@@ -1511,7 +1511,7 @@ private struct BackupPanel: View {
                                 return
                             }
                             do {
-                                try controller.restoreBackup(from:FlourishBackup.file(),expected:item.hash)
+                                try controller.restoreBackup(from:TopboxBackup.file(),expected:item.hash)
                                 message = ""
                                 importedID = String(item.hash.prefix(10))
                                 preview = nil
@@ -1523,7 +1523,7 @@ private struct BackupPanel: View {
             }.buttonStyle(.bordered).frame(maxWidth:.infinity,alignment:.leading).padding(12)
         }.font(.callout)
         .onAppear {
-            do { preview = try FlourishBackup.read(FlourishBackup.file()) }
+            do { preview = try TopboxBackup.read(TopboxBackup.file()) }
             catch CocoaError.fileReadNoSuchFile { preview = nil }
             catch { message = error.localizedDescription }
         }

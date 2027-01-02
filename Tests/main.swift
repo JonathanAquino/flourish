@@ -1,5 +1,4 @@
 import CoreGraphics
-import CryptoKit
 import Foundation
 
 @MainActor final class Mock: Document {
@@ -358,21 +357,15 @@ import Foundation
         let lines = text.split(separator:"\n")
         let longest = lines.map { $0.utf8.count }.max() ?? 0
         precondition(lines.count > 9000 && longest < 256)
-        let item = try FlourishBackup.preview(text+"\n")
-        let windows = try FlourishBackup.preview(text.replacingOccurrences(of:"\n",with:"\r\n"))
+        let item = try TopboxBackup.preview(text+"\n")
+        let windows = try TopboxBackup.preview(text.replacingOccurrences(of:"\n",with:"\r\n"))
         precondition(windows.hash == item.hash)
-        // Builds 108 and 109 hashed the compact payload.
-        let compact = JSONEncoder()
-        compact.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
-        let old = try compact.encode(item.backup)
-        let digest = SHA256.hash(data:old).map { String(format:"%02x",$0) }.joined()
-        let legacy = #"{"format":"Flourish","version":1,"sha256":"\#(digest)","payload":\#(String(decoding:old,as:UTF8.self))}"#
-        let legacyItem = try FlourishBackup.preview(legacy)
-        precondition(legacyItem.backup.learning.counts == h.counts && legacyItem.backup.settings == item.backup.settings)
-        print("Notes export passed for \(lines.count) lines, longest \(longest) bytes, plus CRLF and legacy JSON")
+        let unsupported = text.replacingOccurrences(of:"Topbox",with:"Other")
+        fails { _ = try TopboxBackup.preview(unsupported) }
+        print("Notes export passed for \(lines.count) lines, longest \(longest) bytes, plus CRLF and unknown format rejection")
         let compressed = try BackupFile.compress(text)
         precondition(compressed.starts(with:[0x1f,0x8b]) && compressed.count < text.utf8.count)
-        let gzip = dir.appendingPathComponent("Flourish.json.gz")
+        let gzip = dir.appendingPathComponent("Topbox.json.gz")
         try compressed.write(to:gzip)
         let unpacked = try BackupFile.read(gzip)
         let plain = try BackupFile.decode(Data(text.utf8))
@@ -389,14 +382,14 @@ import Foundation
         let saved = try KeyboardPreferences.load(from:dir.appendingPathComponent("prefs"))
         precondition(saved == settings && saved?.theme == 3 && saved?.shortcut == "👀")
         let importedPrefs = dir.appendingPathComponent("imported-prefs")
-        fails { _ = try FlourishBackup.importFile(gzip,pending:probe,preferences:gzip.appendingPathComponent("invalid")) }
+        fails { _ = try TopboxBackup.importFile(gzip,pending:probe,preferences:gzip.appendingPathComponent("invalid")) }
         precondition(!FileManager.default.fileExists(atPath:probe.path))
-        let imported = try FlourishBackup.importFile(gzip,pending:probe,preferences:importedPrefs)
+        let imported = try TopboxBackup.importFile(gzip,pending:probe,preferences:importedPrefs)
         let restoredPrefs = try KeyboardPreferences.load(from:importedPrefs)
         precondition(imported.hash == item.hash && restoredPrefs?.theme == 3 && restoredPrefs?.shortcut == "👀")
         for bad in [String(text.prefix(500)),text.replacingOccurrences(of:"hello",with:"jello"),
                     text.replacingOccurrences(of:"\"version\":1",with:"\"version\":2")] {
-            fails { try FlourishBackup.stage(bad,expected:item.hash,at:probe) }
+            fails { try TopboxBackup.stage(bad,expected:item.hash,at:probe) }
         }
         var original = History()
         original.record("previous",after:"")
@@ -418,17 +411,17 @@ import Foundation
             result.names == h.names && result.picks == h.picks && result.shapes == h.shapes &&
             result.rejections == h.rejections && result.offset == h.offset && result.recent == h.recent &&
             result.recentAdditions == h.recentAdditions && result.themeID == 2)
-        fails { try FlourishBackup.deleteExport(gzip,expected:"changed") }
+        fails { try TopboxBackup.deleteExport(gzip,expected:"changed") }
         precondition(FileManager.default.fileExists(atPath:gzip.path))
-        try FlourishBackup.clear(probe)
+        try TopboxBackup.clear(probe)
         precondition(FileManager.default.fileExists(atPath:gzip.path))
-        try FlourishBackup.stage(unpacked,expected:item.hash,at:probe)
-        try FlourishBackup.deleteExport(gzip,expected:item.hash)
+        try TopboxBackup.stage(unpacked,expected:item.hash,at:probe)
+        try TopboxBackup.deleteExport(gzip,expected:item.hash)
         precondition(!FileManager.default.fileExists(atPath:gzip.path))
-        let stillPending = try FlourishBackup.read(probe)
+        let stillPending = try TopboxBackup.read(probe)
         precondition(stillPending.hash == item.hash)
-        try FlourishBackup.clear(probe)
-        try FlourishBackup.clear(probe)
+        try TopboxBackup.clear(probe)
+        try TopboxBackup.clear(probe)
         fails { try receiver.restoreBackup(from:probe,expected:item.hash) }
         print("Backup round trip passed for \(text.utf8.count) bytes, including corruption and restore guards")
     }
@@ -1453,12 +1446,12 @@ import Foundation
     @MainActor static func testPrefixRetry(_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:Recognizer("misspoke 2\nmisspelled 1\nmisspent 1"))
-        let sentence = "We need to rename flourish it is too easy to"
+        let sentence = "We need to rename topbox it is too easy to"
         let prompt = TapPrompt.make(context:sentence,prefix:"missp",hints:TapHints(),count:6)
         precondition(prompt == """
         Complete the word beginning with “missp” in the following sentence.
 
-        We need to rename flourish it is too easy to missp___
+        We need to rename topbox it is too easy to missp___
 
         Return up to 12 complete words beginning with “missp”, separated by commas.
         """)
@@ -1469,7 +1462,7 @@ import Foundation
         k.tapRunner = { text,prefix,hints,n in
             precondition(prefix == "missp" && hints.scored.isEmpty && hints.shown.isEmpty && n == 6)
             calls.append(text)
-            return (text.isEmpty ? "misspell, misspelled" : "flourish, flureh","")
+            return (text.isEmpty ? "misspell, misspelled" : "topbox, topbix","")
         }
         d.beforeCursor = sentence+" "
         for c in "missp" { k.type(String(c)) }
@@ -1477,10 +1470,10 @@ import Foundation
         precondition(calls == [sentence,""] && k.alternatives == ["misspell"])
         precondition(d.beforeCursor == sentence+" missp" && k.reports.count == 1)
         let report = k.reports[0]
-        precondition(report.firstTap?.raw == "flourish, flureh" && report.firstTap?.prompt == prompt)
+        precondition(report.firstTap?.raw == "topbox, topbix" && report.firstTap?.prompt == prompt)
         precondition(report.prompt == retry && report.accepted == ["misspell"])
         let saved = try PropertyListDecoder().decode(SwipeReport.self,from:PropertyListEncoder().encode(report))
-        precondition(saved.text.contains("Prefix-only retry") && saved.text.contains("flureh (prefix or typo mismatch)"))
+        precondition(saved.text.contains("Prefix-only retry") && saved.text.contains("topbix (prefix or typo mismatch)"))
         for scenario in ["noContext","match","guardrail","cancel","duplicate","noMatch"] {
             k.close()
             calls = []
@@ -1493,7 +1486,7 @@ import Foundation
                     try? await Task.sleep(for:.milliseconds(250))
                     return ("misspell","")
                 }
-                return (scenario == "duplicate" ? "misspoke" : "flourish","")
+                return (scenario == "duplicate" ? "misspoke" : "topbox","")
             }
             k.refresh()
             try await Task.sleep(for:.milliseconds(100))
@@ -1645,11 +1638,11 @@ import Foundation
         print("Suggestion taps, holds, cancelled drags and fixed rows passed")
         var stats = History()
         precondition(stats.frequencies(pairs:false,matching:"").isEmpty)
-        stats.counts = ["milk":6,"coffee":6,"flourish":100,"tea":4]
-        stats.names = ["flourish":"Flourish"]
+        stats.counts = ["milk":6,"coffee":6,"topbox":100,"tea":4]
+        stats.names = ["topbox":"Topbox"]
         stats.pairs = ["my coffee":6,"milk tea":7,"coffee milk":4]
         let wordsByCount = stats.frequencies(pairs:false,matching:"")
-        precondition(wordsByCount.map(\.label) == ["Flourish","coffee","milk","tea"])
+        precondition(wordsByCount.map(\.label) == ["Topbox","coffee","milk","tea"])
         precondition(wordsByCount.first?.displayCount == "100+")
         precondition(stats.frequencies(pairs:true,matching:"MILK").map(\.label) == ["milk tea","coffee milk"])
         precondition(stats.frequencies(pairs:true,matching:"y co").first?.count == 6)

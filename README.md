@@ -9,7 +9,7 @@ On an Apple silicon Mac with macOS 15 or later and Xcode installed, run `bash To
 ## Install on an iPhone
 
 1. Install full Xcode on the Mac, launch it and add your Apple Account under Xcode Settings → Accounts.
-2. Open `Glide.xcodeproj`. In Signing & Capabilities, select your development team and automatic signing for both Glide and GlideKeys. Give the app a unique bundle ID and append `.GlideKeys` to that ID for the extension. Replace `group.ca.jona.GlideOffline` in `Glide.entitlements`, `App/Flourish.entitlements` and `Shared/Preferences.swift` with your own App Group and register it for both targets.
+2. Open `Glide.xcodeproj`. In Signing & Capabilities, select your development team and automatic signing for both Glide and GlideKeys. Give the app a unique bundle ID and append `.GlideKeys` to that ID for the extension. Replace `group.ca.jona.GlideOffline` in `Glide.entitlements`, `App/Topbox.entitlements` and `Shared/Preferences.swift` with your own App Group and register it for both targets.
 3. Connect the unlocked iPhone, trust the Mac, enable Developer Mode if requested and select the iPhone as the destination. Choose the Glide app scheme and press Run. The host app uses iCloud Key-Value Storage. Use a developer team that supports this entitlement.
 4. On iPhone go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Topbox. Leave Full Access off. Hold the globe in a text field and choose Topbox.
 5. Open **Try a swipe** in Topbox and swipe a word. Pause on the last letter until the choices lock, slide to a suggestion, then lift to select it.
@@ -31,15 +31,31 @@ Open Topbox → Keyboard settings. Swipe strategy, themes, the key beside space 
 - Choose Add a word from the ••• menu. Use Shift for capitals. Tap the period key for a dot or hold it for your configured punctuation. Include at least one English letter in 2–24 characters. Save returns to typing.
 - Increase tap tolerance if small movements cause accidental swipes. Pause learning stops automatic updates while retaining existing personalization. Explicit custom word additions still save. Tap Erase learning twice in the ••• menu to clear learning and keep preferences.
 
+## What stays on your iPhone
+
+Your learned words stay in the keyboard’s private storage on your iPhone. I can’t see them. For example, if you often type a friend’s name, Topbox can remember it and suggest it again. iCloud syncs preferences, including learning limits. It leaves your learned words and swipe logs on your device.
+
+Topbox uses nearby text to suggest words. For everyday learning it saves word and word-pair counts, up to 500 custom spellings, 256 averaged swipe paths, 96 rejected paths and a movement offset. It doesn’t keep a running transcript. The keyboard uses iOS file protection and asks iOS to exclude its learning files from automatic backups.
+
+Open **••• → Word lists** to see what Topbox has learned. Use **Pause learning** to keep your current words without learning new ones, or **••• → Erase learning** to start fresh. You can also [export a copy](#import--export) yourself.
+
+The Mac practice app has its own learning file at `~/Library/Application Support/Glide Practice/learning.plist`. Clearing one device leaves the other alone.
+
 ## Swipe logs
 
-In Topbox → Keyboard settings → Troubleshooting, turn on Swipe logs. The switch works independently of Apply to keyboard. It starts off. Recording stays on until you turn it off. Reopen the keyboard with learning enabled. Look for REC. Use harmless sample text because the keyboard can include nearby words across apps during this window. Tap ? for details. Only a recording ID is shared. The same switch records swipes and completed tap and next-word AI requests. Tap logs include typed prefixes, context, local suggestions, prompt, raw reply, visible results and filtering reasons. Cancelled tap requests are skipped. Up to 50 logs are stored in a private keyboard file with complete file protection and backup exclusion. Logs survive keyboard restarts during the same recording window. Turning off diagnostics or pausing learning clears logs on the next settings refresh. A new recording window starts empty.
+Swipe logs are off by default. They help you see why Topbox suggested a word. To try them, turn on **Topbox → Keyboard settings → Troubleshooting → Swipe logs**, then reopen the keyboard with learning enabled. **REC** shows when logging is on. The switch works independently of **Apply to keyboard**.
 
-For a reproducible test, open Debug → Swipe log editor in Topbox, type a sentence and swipe the last word. After the result settles, tap ••• → Swipe logs. Before AI compares non-AI predictions with the words sent to on-device AI. AI processing shows the raw reply, timing and which predictions Topbox kept or discarded. Result shows the final suggestions and your selection. Technical details includes the instructions and prompt when a request was made. Clear all removes the current keyboard’s logs. To export, review one log and confirm Insert log in a trusted field. Inserting discloses it to that app. Edit private details out before using Copy log or Share. The app writes to the local clipboard only on request with a ten-minute expiry. The keyboard never accesses the clipboard. Logs you export are unaffected by clearing or stopping diagnostics.
+1. Open **Debug → Swipe log editor** in Topbox. Type a sample sentence and swipe the last word.
+2. Wait for the suggestions, then open **••• → Swipe logs**. Compare the full path with the condensed path. **List + swipe path** includes only the condensed path in the AI prompt. **List** includes neither. Topbox uses the full path locally in both modes.
+3. Check **Before AI** for local guesses, **AI processing** for the reply and filtering decisions, and **Result** for the final suggestions and your selection. **Technical details** shows the prompt and instructions when available.
 
-## Privacy and limitations
+While **REC** is on, logs can include nearby text from any app where you use Topbox. They also cover completed AI requests for typed prefixes and next words, including suggestions, prompts and replies. Cancelled tap requests are skipped. The keyboard keeps up to 50 logs in private storage across restarts. The app and keyboard share a recording ID. The logs stay in the keyboard unless you insert one.
 
-The extension processes nearby text in memory to check the cursor and use the previous word. It stores accepted word and pair counts, up to 500 custom spellings, 256 averaged paths, 96 rejected paths, a movement offset and settings. These can reveal personal information. No chronological transcript is written. The iOS file uses complete file protection in the extension's Application Support directory and requests backup exclusion. The Mac copy uses ~/Library/Application Support/Glide Practice/learning.plist separately. Reset each separately. Use Apple's keyboard for sensitive entries.
+**Insert log** puts a copy in the active text field. You can review it in the editor and remove any details you want to keep private before choosing **Copy log** or **Share**. The app’s clipboard copy expires after ten minutes. The keyboard itself doesn’t use the clipboard.
+
+Tap **Clear all** to clear the logs. Turning off logging or pausing learning clears them the next time the keyboard refreshes its settings. Copies you’ve already shared stay where you put them.
+
+## How suggestions work
 
 The first guess uses English word pairs, swipe geometry and personal examples. AI is on by default. Topbox asks Apple’s on-device model for twice the selected number of suggestions in one request during the swipe or on release. By default, List + swipe path includes a condensed gesture with the scored candidates. AI can suggest missing words that fit the gesture. Select List under Keyboard settings → Swipe settings → Swipe strategy to restrict swipe predictions to supplied candidates. Corrections influence ranking without blocking a later suggestion. A sparkle at the left identifies the AI row. Tap or hold the sparkles with the small question mark for help, then tap Back to resume typing. Paused learning, an unavailable model or an unusable reply leave Topbox’s own predictions in place. Keyboard settings has the AI switch. The ••• menu offers a timed sample with a simulated coffee swipe.
 
@@ -101,9 +117,9 @@ The same keyboard extension uses its private model in every app that allows Topb
 
 ## Verification
 
-Run `bash Tools/test.sh` from this directory. It checks settings and project syntax, scans for common networking and sharing APIs, tests the shared Swift code, and builds for the simulator if its SDK is installed. These checks cannot prove privacy or accuracy on an iPhone.
+Run `bash Tools/test.sh` from this directory. It checks settings and project syntax, scans for common networking and sharing APIs, tests the shared Swift code, and builds for the simulator if its SDK is installed.
 
-Before sharing publicly, test rapid swipes, text selection, undo, training persistence after relaunch and across apps, typing in airplane mode, accessibility, memory usage and layout on iPhone. Check that reset survives a restart. Review the dictionary, choose a code licence, add release artwork and prepare App Store disclosures. This is a development project.
+On an iPhone, try quick swipes, text selection and undo. Switch apps and reopen the keyboard to check that it remembers corrections. Try airplane mode, check the layout with accessibility settings enabled and monitor memory use. Use test data to check that erased learning stays cleared after a restart.
 
 ## Capitalization
 
@@ -117,12 +133,12 @@ Both learning limits sync. A lower limit automatically trims excess counts on re
 
 ## Import / Export
 
-1. In the Topbox app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Export → Confirm export** in the Topbox keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
+1. In the Topbox app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Export → Confirm export** in the Topbox keyboard. Export writes the backup into the active text field, so use the field in Topbox. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
 2. On the destination device open **Import / Export → Import from Files**. Selecting a valid backup immediately replaces settings and prepares a protected copy for the keyboard. Settings sync as usual. Lower limits can trim existing learning. Export your current data first.
 3. Tap **Open keyboard**. In Topbox choose **••• → Import / Export**. Check the backup ID. Tap **Import** to replace words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. Swipe logs and the recording switch are excluded. No Full Access is required.
 4. After **Import done**, tap **Delete temporary import copy** in the app. If you no longer need the file in Files, tap **Delete export** too. This immediately deletes the file named on the button. If no file is shown, choosing a backup in Files deletes it.
 
-Version 1 checks SHA-256 over the original UTF-8 payload bytes. This detects accidental changes. Only restore a backup you trust. The size limit is 8 MB.
+Choose a backup you created or received from someone you trust. Topbox checks for accidental changes using SHA-256 and accepts backups up to 8 MB.
 
 ## Personal word lists
 

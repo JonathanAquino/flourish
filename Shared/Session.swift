@@ -436,15 +436,15 @@ struct SwipeReport:Identifiable,Codable {
     func exportBackup(into field:UUID) throws {
         guard readable, !storageWarning else { throw CocoaError(.fileReadCorruptFile) }
         guard mode == .backup, let d = document, !d.selected, d.documentID == field,
-              d.beforeCursor.isEmpty, d.afterCursor.isEmpty else { throw FlourishBackup.Problem.destination }
-        let text = try FlourishBackup(settings:currentPreferences,learning:history).encoded()
+              d.beforeCursor.isEmpty, d.afterCursor.isEmpty else { throw TopboxBackup.Problem.destination }
+        let text = try TopboxBackup(settings:currentPreferences,learning:history).encoded()
         close()
         d.insert(text)
     }
     func restoreBackup(from url:URL,expected:String) throws {
         guard mode == .backup, readable else { throw CocoaError(.fileReadNoPermission) }
-        let preview = try FlourishBackup.read(url)
-        guard preview.hash == expected else { throw FlourishBackup.Problem.stale }
+        let preview = try TopboxBackup.read(url)
+        guard preview.hash == expected else { throw TopboxBackup.Problem.stale }
         var updated = preview.backup.learning
         var prefs = currentPreferences
         #if os(iOS)
@@ -457,7 +457,7 @@ struct SwipeReport:Identifiable,Codable {
         #endif
         guard updated.counts.count <= LearningLimit.words.value(in:prefs.learningLimits),
               updated.pairs.count <= LearningLimit.pairs.value(in:prefs.learningLimits) else {
-            throw FlourishBackup.Problem.limits
+            throw TopboxBackup.Problem.limits
         }
         updated.use(prefs)
         guard saveListChange(updated) else { throw CocoaError(.fileWriteUnknown) }
@@ -1077,8 +1077,7 @@ struct SwipeReport:Identifiable,Codable {
         guard mode == .typing, let d = document else { return }
         reconcileTap(d)
         #if os(macOS)
-        let text = d.beforeCursor + d.afterCursor
-        let invitation = text.hasPrefix("Flourish theme · ") ? "Topbox" + text.dropFirst("Flourish".count) : text
+        let invitation = d.beforeCursor + d.afterCursor
         pendingTheme = invitation.hasPrefix("Topbox theme · ") ? Palette.all.first { $0.invitation == invitation && $0.id != history.themeID } : nil
         if pendingTheme != nil { return }
         #endif

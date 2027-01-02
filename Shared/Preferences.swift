@@ -19,7 +19,7 @@ enum TipPosition {
 }
 
 extension Bundle {
-    var flourishBuild:String { object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—" }
+    var topboxBuild:String { object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—" }
 }
 
 struct PunctuationPicker:Equatable {

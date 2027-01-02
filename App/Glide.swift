@@ -47,7 +47,7 @@ import UniformTypeIdentifiers
     }
 }
 
-@main struct FlourishApp: App {
+@main struct TopboxApp: App {
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
@@ -73,7 +73,7 @@ private struct AuthorPortrait: View {
     }
 }
 
-private enum FlourishLinks {
+private enum TopboxLinks {
     // ROT13 discourages simple address harvesters. Anyone can reverse it.
     static let supportAddress: String = {
         let encoded = "gbcobk" + "@" + "wbangunandhvab.pbz"
@@ -91,12 +91,12 @@ private enum FlourishLinks {
 
 private struct SupportActions: View {
     private var email: some View {
-        Link(destination:FlourishLinks.support) {
+        Link(destination:TopboxLinks.support) {
             Label("Email support",systemImage:"envelope.fill").frame(minHeight:44)
         }
     }
     private var github: some View {
-        Link(destination:FlourishLinks.source) {
+        Link(destination:TopboxLinks.source) {
             Label("GitHub",systemImage:"chevron.left.forwardslash.chevron.right").frame(minHeight:44)
         }.accessibilityLabel("Topbox on GitHub")
     }
@@ -124,10 +124,10 @@ struct Setup: View {
                     .font(.system(.largeTitle,design:.rounded,weight:.bold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength:4)
-                Text("Build \(Bundle.main.flourishBuild)").font(.caption).foregroundStyle(.secondary)
+                Text("Build \(Bundle.main.topboxBuild)").font(.caption).foregroundStyle(.secondary)
             }
             NavigationLink {
-                AboutFlourish()
+                AboutTopbox()
             } label: {
                 HStack(spacing:8) {
                     AuthorPortrait(size:34)
@@ -251,9 +251,9 @@ struct Setup: View {
                     features
                     VStack(spacing:0) {
                         Divider()
-                        pageLink("About Topbox","info.circle") { AboutFlourish() }
+                        pageLink("About Topbox","info.circle") { AboutTopbox() }
                         Divider()
-                        pageLink("Privacy","hand.raised") { FlourishPrivacy() }
+                        pageLink("Privacy","hand.raised") { TopboxPrivacy() }
                         Divider()
                         pageLink("Import / Export","arrow.left.arrow.right") { BackupTransfer() }
                         Divider()
@@ -277,7 +277,7 @@ private struct BackupDocument:FileDocument {
     let bytes:Data
     init(_ bytes:Data) { self.bytes = bytes }
     init(configuration:ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw FlourishBackup.Problem.invalid }
+        guard let data = configuration.file.regularFileContents else { throw TopboxBackup.Problem.invalid }
         bytes = data
     }
     func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper {
@@ -327,7 +327,7 @@ private struct BackupReceiver:UIViewRepresentable {
 
 private struct BackupTransfer:View {
     @State private var field = ""
-    @State private var prepared:FlourishBackup.Preview?
+    @State private var prepared:TopboxBackup.Preview?
     @State private var message = ""
     @State private var pendingFile = false
     @State private var output:BackupDocument?
@@ -349,7 +349,7 @@ private struct BackupTransfer:View {
             var coordinationError:NSError?
             var removalError:Error?
             NSFileCoordinator().coordinate(writingItemAt:file.url,options:.forDeleting,error:&coordinationError) { url in
-                do { try FlourishBackup.deleteExport(url,expected:file.hash) }
+                do { try TopboxBackup.deleteExport(url,expected:file.hash) }
                 catch { removalError = error }
             }
             if let error = coordinationError ?? (removalError as NSError?) { throw error }
@@ -372,7 +372,7 @@ private struct BackupTransfer:View {
     private func receive(_ json:String) {
         clearExportField()
         do {
-            let item = try FlourishBackup.preview(json)
+            let item = try TopboxBackup.preview(json)
             let compressed = try BackupFile.compress(json)
             output = BackupDocument(compressed)
             exportPreview = String(json.prefix(160)).replacingOccurrences(of:"\n",with:" ")
@@ -386,11 +386,11 @@ private struct BackupTransfer:View {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
             if pickingForDeletion {
-                let item = try FlourishBackup.preview(BackupFile.read(url))
+                let item = try TopboxBackup.preview(BackupFile.read(url))
                 deleteExport((url,item.hash))
                 return
             }
-            prepared = try FlourishBackup.importFile(url,pending:FlourishBackup.file(),preferences:KeyboardPreferences.file())
+            prepared = try TopboxBackup.importFile(url,pending:TopboxBackup.file(),preferences:KeyboardPreferences.file())
             pendingFile = true
             if let prepared { savedExport = (url,prepared.hash) }
             deletionStatus = ""
@@ -443,7 +443,7 @@ private struct BackupTransfer:View {
 
     private func load() {
         do {
-            prepared = try FlourishBackup.read(FlourishBackup.file())
+            prepared = try TopboxBackup.read(TopboxBackup.file())
             pendingFile = true
         } catch CocoaError.fileReadNoSuchFile { pendingFile = false }
         catch { pendingFile = true; message = error.localizedDescription }
@@ -470,7 +470,7 @@ private struct BackupTransfer:View {
             Section("After import") {
                 Button("Delete temporary import copy",role:.destructive) {
                     do {
-                        try FlourishBackup.clear(FlourishBackup.file())
+                        try TopboxBackup.clear(TopboxBackup.file())
                         prepared = nil
                         pendingFile = false
                         message = "Temporary import copy deleted."
@@ -595,7 +595,7 @@ private struct CoffeeTips: View {
     }
 }
 
-private struct AboutFlourish:View {
+private struct AboutTopbox:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
@@ -609,31 +609,31 @@ private struct AboutFlourish:View {
                 Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Topbox do instead?")
                 Text("If a suggestion looks wrong, it helps if you send me the swipe log. Turn on Swipe logs in Keyboard settings → Troubleshooting, reopen the keyboard and try again.")
                 Text("In your email, tap ••• → Swipe logs on the keyboard. Find the relevant log and tap Insert log. Check it before sending because it can include nearby text. You can turn Swipe logs off when you’re done.")
-                Link(destination:FlourishLinks.support) {
+                Link(destination:TopboxLinks.support) {
                     Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
                 }.buttonStyle(.borderedProminent)
-                Text(verbatim:FlourishLinks.supportAddress).textSelection(.enabled).font(.callout)
+                Text(verbatim:TopboxLinks.supportAddress).textSelection(.enabled).font(.callout)
                 Text("Topbox is open source. I welcome pull requests on GitHub, even for tiny fixes.")
-                Link("View Topbox on GitHub",destination:FlourishLinks.source).font(.headline)
-                Link("Topbox website",destination:FlourishLinks.website).font(.headline)
+                Link("View Topbox on GitHub",destination:TopboxLinks.source).font(.headline)
+                Link("Topbox website",destination:TopboxLinks.website).font(.headline)
                     .accessibilityHint("Watch a short video of the keyboard in use.")
-                Link("Privacy policy",destination:FlourishLinks.privacy).font(.headline)
+                Link("Privacy policy",destination:TopboxLinks.privacy).font(.headline)
                 Divider()
-                Text("Topbox · Build \(Bundle.main.flourishBuild)").font(.callout)
+                Text("Topbox · Build \(Bundle.main.topboxBuild)").font(.callout)
             }.padding(24).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("About Topbox").navigationBarTitleDisplayMode(.inline)
     }
 }
 
-private struct FlourishPrivacy:View {
+private struct TopboxPrivacy:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
-                Link("Read the full privacy policy",destination:FlourishLinks.privacy).font(.headline)
+                Link("Read the full privacy policy",destination:TopboxLinks.privacy).font(.headline)
                 Label("Your typing stays on your device",systemImage:"hand.raised").font(.headline)
                 Text("Topbox works without Full Access. It uses its dictionary and your typing history to suggest words. If you turn on AI, Apple’s model uses nearby text in the field you’re typing in. The keyboard doesn’t send your words to a server.")
                 Text("What the keyboard remembers").font(.headline)
-                Text("Topbox remembers your words, word pairs, corrections and swipes across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
+                Text("Your learned words stay in the keyboard’s private storage on your iPhone. I can’t see them. Topbox also remembers word pairs, corrections and swipe patterns. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
                 Text("What syncs with iCloud").font(.headline)
                 Text("If you use iCloud, Topbox syncs preferences such as your theme, custom keys and learning limits. Topbox doesn’t sync your learning or swipe logs.")
                 Text("Manual backups").font(.headline)

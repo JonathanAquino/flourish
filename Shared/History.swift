@@ -355,7 +355,7 @@ extension History {
     }
 }
 
-struct FlourishBackup: Codable {
+struct TopboxBackup: Codable {
     let settings: KeyboardPreferences
     let learning: History
 
@@ -383,7 +383,6 @@ struct FlourishBackup: Codable {
     // Hash the original JSON bytes. Re-encoding would reorder sets and could
     // change the representation of floating-point coordinates on another OS.
     private static let header = #"{"format":"Topbox","version":1,"sha256":""#
-    private static let legacyHeader = #"{"format":"Flourish","version":1,"sha256":""#
     private static let separator = #"","payload":"#
     private static func digest(_ data:Data) -> String {
         SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
@@ -399,7 +398,7 @@ struct FlourishBackup: Codable {
         return text
     }
     struct Preview {
-        let backup:FlourishBackup
+        let backup:TopboxBackup
         let hash:String
         var label:String { "Backup \(hash.prefix(10))\n" + backup.summary }
     }
@@ -408,7 +407,7 @@ struct FlourishBackup: Codable {
         // A paste may change LF to CRLF. JSON string contents use escaped newlines.
         let bytes = text.trimmingCharacters(in:.whitespacesAndNewlines)
             .replacingOccurrences(of:"\r\n",with:"\n").replacingOccurrences(of:"\r",with:"\n").utf8
-        guard let header = [Self.header, legacyHeader].first(where: { bytes.starts(with:$0.utf8) }) else { throw Problem.version }
+        guard bytes.starts(with:header.utf8) else { throw Problem.version }
         let rest = bytes.dropFirst(header.utf8.count)
         let content = rest.dropFirst(64)
         guard content.starts(with:separator.utf8), content.last == 125 else { throw Problem.damaged }
@@ -504,16 +503,16 @@ extension History {
 // Files contains a single gzip member with the same checksummed JSON used by
 // the keyboard. Bound decompression independently of the untrusted gzip size.
 enum BackupFile {
-    static let maxBytes = FlourishBackup.limit + 65_536
+    static let maxBytes = TopboxBackup.limit + 65_536
     static func compress(_ text:String) throws -> Data {
-        guard text.utf8.count <= FlourishBackup.limit else { throw FlourishBackup.Problem.large }
+        guard text.utf8.count <= TopboxBackup.limit else { throw TopboxBackup.Problem.large }
         return try transform(Data(text.utf8),compressing:true)
     }
     static func decode(_ input:Data) throws -> String {
-        guard input.count <= maxBytes else { throw FlourishBackup.Problem.large }
+        guard input.count <= maxBytes else { throw TopboxBackup.Problem.large }
         let bytes = input.starts(with:[0x1f,0x8b]) ? try transform(input,compressing:false) : input
-        guard bytes.count <= FlourishBackup.limit else { throw FlourishBackup.Problem.large }
-        guard let text = String(data:bytes,encoding:.utf8) else { throw FlourishBackup.Problem.damaged }
+        guard bytes.count <= TopboxBackup.limit else { throw TopboxBackup.Problem.large }
+        guard let text = String(data:bytes,encoding:.utf8) else { throw TopboxBackup.Problem.damaged }
         return text
     }
     static func read(_ url:URL) throws -> String {
@@ -521,7 +520,7 @@ enum BackupFile {
         defer { try? file.close() }
         var data = Data()
         while let block = try file.read(upToCount:65536), !block.isEmpty {
-            guard data.count + block.count <= maxBytes else { throw FlourishBackup.Problem.large }
+            guard data.count + block.count <= maxBytes else { throw TopboxBackup.Problem.large }
             data.append(block)
         }
         return try decode(data)
@@ -532,11 +531,11 @@ enum BackupFile {
         let status = compressing
             ? deflateInit2_(&stream,Z_DEFAULT_COMPRESSION,Z_DEFLATED,15+16,8,Z_DEFAULT_STRATEGY,ZLIB_VERSION,size)
             : inflateInit2_(&stream,15+16,ZLIB_VERSION,size)
-        guard status == Z_OK else { throw FlourishBackup.Problem.invalid }
+        guard status == Z_OK else { throw TopboxBackup.Problem.invalid }
         defer {
             if compressing { deflateEnd(&stream) } else { inflateEnd(&stream) }
         }
-        let limit = compressing ? maxBytes : FlourishBackup.limit
+        let limit = compressing ? maxBytes : TopboxBackup.limit
         var output = Data()
         var buffer = [UInt8](repeating:0,count:65536)
         try input.withUnsafeBytes { (source:UnsafeRawBufferPointer) in
@@ -549,11 +548,11 @@ enum BackupFile {
                     return compressing ? deflate(&stream,Z_FINISH) : inflate(&stream,Z_NO_FLUSH)
                 }
                 let count = buffer.count - Int(stream.avail_out)
-                guard output.count + count <= limit else { throw FlourishBackup.Problem.large }
+                guard output.count + count <= limit else { throw TopboxBackup.Problem.large }
                 output.append(contentsOf:buffer.prefix(count))
                 if result == Z_STREAM_END && stream.avail_in == 0 { break }
                 guard (result == Z_OK || (compressing && result == Z_BUF_ERROR)), count > 0 else {
-                    throw FlourishBackup.Problem.damaged
+                    throw TopboxBackup.Problem.damaged
                 }
             }
         }
