@@ -725,6 +725,23 @@ private struct SettingsView: View {
             }
             number(.words)
             option(.steady,$prefs.steady,"Higher tap tolerance")
+            VStack(alignment:.leading,spacing:6) {
+                HStack {
+                    Text("Confetti words")
+                    Spacer()
+                    Button("Reset") { prefs.confettiWords = nil }
+                        .buttonStyle(.borderless).disabled(prefs.confettiWords == nil)
+                        .accessibilityLabel("Reset confetti words to Flourish")
+                }
+                TextField("Off",text:Binding(get:{ prefs.confettiList },set:{
+                    prefs.confettiWords = String($0.prefix(1024))
+                }),axis:.vertical)
+                    .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .accessibilityLabel("Confetti words")
+                Text("Type or swipe any of these words for a burst of confetti. Separate words with commas or spaces. Capitalization doesn’t matter. Clear the list to turn it off.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         } header: {
             Text("Typing")
         } footer: {

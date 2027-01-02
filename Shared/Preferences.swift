@@ -161,6 +161,12 @@ struct KeyboardPreferences: Codable, Equatable {
     var cycle = true
     var strategy:SwipeStrategy?
     var numbers = [String:Int]()
+    var confettiWords:String?
+    static let defaultConfetti = "Flourish"
+    var confettiList:String { confettiWords ?? Self.defaultConfetti }
+    static func triggers(_ list:String) -> Set<String> {
+        Set(list.split { $0 == "," || $0.isWhitespace }.map { String($0).wordKey })
+    }
     func value(_ setting:SwipeSetting) -> Int {
         let spec = setting.spec
         return min(spec.range.upperBound,max(spec.range.lowerBound,numbers[setting.rawValue] ?? spec.initial))

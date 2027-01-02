@@ -429,7 +429,9 @@ struct SwipeReport:Identifiable,Codable {
     }
 
     private var currentPreferences:KeyboardPreferences {
-        history.preferences(digits:numberRowEnabled,next:nextWordMode,undo:tapUndoesSwipe)
+        var prefs = history.preferences(digits:numberRowEnabled,next:nextWordMode,undo:tapUndoesSwipe)
+        prefs.confettiWords = confettiWords
+        return prefs
     }
     func exportBackup(into field:UUID) throws {
         guard readable, !storageWarning else { throw CocoaError(.fileReadCorruptFile) }
@@ -450,6 +452,7 @@ struct SwipeReport:Identifiable,Codable {
             var effective = history
             effective.use(latest)
             prefs = effective.preferences(digits:latest.showDigits,next:latest.predictAfterSwipe,undo:latest.tapUndoesSwipe)
+            prefs.confettiWords = latest.confettiList
         }
         #endif
         guard updated.counts.count <= LearningLimit.words.value(in:prefs.learningLimits),
@@ -464,6 +467,7 @@ struct SwipeReport:Identifiable,Codable {
         tapUndoesSwipe = prefs.tapUndoesSwipe
         nextWordMode = prefs.predictAfterSwipe
         numberRowEnabled = prefs.showDigits
+        confettiWords = prefs.confettiList
     }
     var layoutChanged:(() -> Void)?
     @Published var mode = Mode.typing { didSet { if mode != oldValue { layoutChanged?() } } }
@@ -663,6 +667,7 @@ struct SwipeReport:Identifiable,Codable {
                 tapUndoesSwipe = preferences.tapUndoesSwipe
                 nextWordMode = preferences.predictAfterSwipe
                 numberRowEnabled = preferences.showDigits
+                confettiWords = preferences.confettiList
             }
             preferenceWarning = nil
             setRecording(DiagnosticSettings.read())
@@ -1379,6 +1384,7 @@ struct SwipeReport:Identifiable,Codable {
             d.insert(replacement)
         }
         if d.beforeCursor.hasSuffix(replacement) {
+            if !literal && prefix.wordKey != word.wordKey { celebrate(word) }
             if !history.paused && learn {
                 let record = !correcting || consumeEdit(word)
                 learnedEdit = nil
@@ -1715,6 +1721,16 @@ struct SwipeReport:Identifiable,Codable {
         guess = ""
         mode = .practice
     }
+    var confettiWords = KeyboardPreferences.defaultConfetti {
+        didSet { confettiTriggers = KeyboardPreferences.triggers(confettiWords) }
+    }
+    private var confettiTriggers = KeyboardPreferences.triggers(KeyboardPreferences.defaultConfetti)
+    @Published private(set) var celebration = 0
+    private func celebrate(_ word:String) {
+        guard mode == .typing, confettiTriggers.contains(word.wordKey) else { return }
+        celebration += 1
+    }
+
     func type(_ key:String) {
         defer { shift = false }
         if let query = emojiQuery {
@@ -1782,6 +1798,11 @@ struct SwipeReport:Identifiable,Codable {
         else if trim, boundary { learnedEdit?.separator = text }
         else { learnedEdit = nil }
         d.insert(text)
+        if let left, !confettiTriggers.isEmpty, text.last?.isLetter == true,
+           right.first.map({ !$0.isLetter && !$0.isNumber }) ?? true {
+            let stem = left.suffix(25).reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" || $0 == "’" }
+            if stem.count < 24 { celebrate(String(stem.reversed()) + text) }
+        }
         if let typed { rememberUse(typed,in:d,separator:text,prior:typedPrevious) }
         if key == " ", let typed { rememberEnd(typed,in:d) }
         if letter {
@@ -1945,6 +1966,7 @@ struct SwipeReport:Identifiable,Codable {
         swipeReplacement = replacement
         learnedEdit = nil
         d.insert(inserted)
+        celebrate(word)
         rememberEnd(word,in:d)
         before = d.beforeCursor
         after = d.afterCursor
@@ -2004,6 +2026,7 @@ struct SwipeReport:Identifiable,Codable {
             d.insert(replacement)
             guard d.beforeCursor.hasSuffix(replacement) else { finish(false); return }
         }
+        if original.wordKey != word.wordKey { celebrate(word) }
         rememberEnd(word,in:d)
         updateReport { $0.selection = "Tapped · "+word }
         if !history.paused {

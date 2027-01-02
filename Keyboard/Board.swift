@@ -716,6 +716,7 @@ struct Board: View {
         .onPreferenceChange(SwipeFrames.self) { swipeFrames = $0 }
         .foregroundStyle(ink)
         .background(controller.palette.base)
+        .overlay { ConfettiBurst(event:controller.celebration) }
         .allowsHitTesting(help == nil).accessibilityHidden(help != nil)
         .overlay {
             if let item = help {
@@ -1520,3 +1521,56 @@ private struct BackupPanel: View {
     }
 }
 #endif
+
+
+// A brief burst over the keyboard. No animation clock runs between matches.
+private struct ConfettiBurst:View {
+    let event:Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start:Date?
+    private static let colours:[Color] = [.pink,.yellow,.mint,.cyan,.orange,.purple,.green]
+
+    var body:some View {
+        ZStack {
+            Color.clear
+            if let start {
+                if reduceMotion {
+                    HStack {
+                        Image(systemName:"sparkles").foregroundStyle(.pink)
+                        Spacer()
+                        Image(systemName:"sparkles").foregroundStyle(.cyan)
+                    }.font(.title).padding(12)
+                } else {
+                    TimelineView(.animation(minimumInterval:1.0/60)) { tick in
+                        Canvas { context,size in
+                            let elapsed = tick.date.timeIntervalSince(start)
+                            for i in 0..<64 {
+                                let t = elapsed - Double(i%5)*0.018
+                                guard t >= 0 && t < 1 else { continue }
+                                let side = i.isMultiple(of:2) ? 1.0 : -1.0
+                                let speed = Double((i*37)%67)/67
+                                let height = Double((i*17)%31)/31
+                                let x = 0.5 + side * ((0.16 + 0.94*speed)*t - 0.36)
+                                let y = 0.83 - (2.1 + 1.65*height)*t + 3.7*t*t
+                                var piece = context
+                                piece.opacity = min(1,(1-t)*3)
+                                piece.translateBy(x:x*size.width,y:y*size.height)
+                                piece.rotate(by:.radians(Double(i)+side*t*(5+speed*9)))
+                                let width = 1+4*abs(cos(t*12+Double(i)))
+                                let rect = CGRect(x:-width/2,y:-4,width:width,height:8)
+                                let shape = i%4 == 0 ? Path(ellipseIn:rect) : Path(roundedRect:rect,cornerRadius:1)
+                                piece.fill(shape,with:.color(Self.colours[i%Self.colours.count]))
+                            }
+                        }
+                    }
+                }
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+        .onChange(of:event) { _,_ in start = Date() }
+        .task(id:start) {
+            guard start != nil else { return }
+            try? await Task.sleep(for:.milliseconds(reduceMotion ? 450 : 1100))
+            if !Task.isCancelled { start = nil }
+        }
+    }
+}

@@ -338,6 +338,7 @@ import Foundation
         func fails(_ f:() throws -> Void) {
             do { try f(); preconditionFailure("Should have rejected backup") } catch {}
         }
+        k.confettiWords = "Celebration, yay"
         let export = { try k.exportBackup(into:d.documentID) }
         fails(export)
         k.mode = .backup
@@ -354,6 +355,7 @@ import Foundation
         _ = try JSONSerialization.jsonObject(with:Data(text.utf8))
         let item = try FlourishBackup.preview(text+"\n")
         let settings = item.backup.settings
+        precondition(settings.confettiList == "Celebration, yay")
         try settings.save(to:dir.appendingPathComponent("prefs"))
         let saved = try KeyboardPreferences.load(from:dir.appendingPathComponent("prefs"))
         precondition(saved == settings && saved?.theme == 3 && saved?.shortcut == "👀")
@@ -1793,6 +1795,25 @@ import Foundation
         try await testLongContext(engine,folder.appendingPathComponent("long-context"))
         try await testAIProgress(engine,folder.appendingPathComponent("progress"))
         try testCompactAndDelete(engine,folder.appendingPathComponent("compact"))
+        for name in ["Sunshine","FLOURISH"] {
+            let doc = Mock()
+            let k = KeyboardSession(document:doc,store:.playground,model:Recognizer(name.lowercased()+" 100"),modelSupported:false)
+            precondition(k.confettiWords == "Flourish")
+            if name == "Sunshine" { k.confettiWords = "sunshine, Rainbow" }
+            for c in "x"+name+" " { k.type(String(c)) }
+            precondition(k.celebration == 0)
+            for c in name { k.type(String(c)) }
+            precondition(k.celebration == 1)
+            k.type(" ")
+            k.refresh()
+            precondition(k.celebration == 1)
+            k.swipe(Recognizer.path(name))
+            precondition(k.celebration == 2 && doc.beforeCursor.lowercased().hasSuffix(name.lowercased()+" "))
+            k.confettiWords = ""
+            for c in name { k.type(String(c)) }
+            precondition(k.celebration == 2)
+        }
+        print("Confetti triggers on taps and swipes, skips embedded names and refreshes")
         try testStarters(engine,folder.appendingPathComponent("starters"))
         testEmoji(engine,folder.appendingPathComponent("emoji"))
         let titles = ["First","Second","Third"]

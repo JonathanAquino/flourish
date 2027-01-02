@@ -433,7 +433,7 @@ struct FlourishBackup: Codable {
         func validPaths(_ paths:[String:[CGPoint]]) -> Bool {
             paths.allSatisfy { k,v in key(k) && v.count == 24 && v.allSatisfy { abs($0.x)<100 && abs($0.y)<100 } }
         }
-        guard settings.numbers.count < 256, (settings.learningLimits?.count ?? 0) < 64,
+        guard settings.confettiList.count <= 1024, settings.numbers.count < 256, (settings.learningLimits?.count ?? 0) < 64,
               settings.themeOnly != true, settings.punctuationOnly != true,
               settings.learningLimits == h.learningLimits,
               settings.shortcut == nil || KeyboardPreferences.keyLabel(settings.shortcut) == settings.shortcut,
