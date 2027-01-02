@@ -84,7 +84,7 @@ private enum FlourishLinks {
         return String(decoding: decoded, as: UTF8.self)
     }()
     static let support = URL(string:"mailto:\(supportAddress)?subject=Topbox%20support")!
-    static let source = URL(string:"https://github.com/JonathanAquino/flourish")!
+    static let source = URL(string:"https://github.com/JonathanAquino/Topbox")!
     static let website = URL(string:"https://jonathanaquino.com/topbox/")!
     static let privacy = website.appendingPathComponent("privacy", isDirectory:true)
 }
