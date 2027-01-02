@@ -83,11 +83,19 @@ struct PunctuationPicker:Equatable {
     static let previousStandard = "$'!@#,.?"
     static let standard = "-" + previousStandard
     static let palette = Array("!@#,'.?;:\"-_/\\()[]{}<>+=*&%$^~|`…’‘“”–—•€£¥°¿¡©®™").map(String.init)
-    static let range = 2...9
+    static let range = 1...9
     private(set) var options:[String]
     var text:String { options.joined() }
-    // Keep the period aligned with the key for both layouts.
-    var tap:Int { options.last == "." ? options.count-1 : options.count-2 }
+    private(set) var tap:Int
+    var primary:String { options[tap] }
+    // In the left panel only one key fits before the tap target. Keep its neighbours.
+    var compactPanel:Self {
+        guard tap > 1 else { return self }
+        var copy = self
+        copy.options = Array(options.dropFirst(tap-1)) + options.prefix(tap-1)
+        copy.tap = 1
+        return copy
+    }
     // Leave room for the popup to the left of the period, including in Add a word.
     var keyWidthFraction:CGFloat { min(0.116, 0.832 / CGFloat(tap+1)) }
     var landscapeOptions:[String] {
@@ -97,28 +105,20 @@ struct PunctuationPicker:Equatable {
         }
         return Array(marks.prefix(17))
     }
-    var hint:String { options.reversed().filter { $0 != "." }.prefix(3).reversed().joined() }
+    var hint:String { options.filter { $0 != primary }.suffix(3).joined() }
+    static func problem(_ value:String) -> String? {
+        guard range.contains(value.count) else { return "Enter 1 to 9 characters." }
+        guard value.allSatisfy({ KeyboardPreferences.keyLabel(String($0)) == String($0) }) else {
+            return "Use visible characters without spaces."
+        }
+        guard Set(value).count == value.count else { return "Use each character only once." }
+        return nil
+    }
     init(_ saved:String? = nil) {
-        let values = (saved ?? Self.standard).map(String.init)
-        if Self.range.contains(values.count), Set(values).count == values.count, values.suffix(2).contains("."),
-           values.allSatisfy({ Self.palette.contains($0) }) {
-            options = values
-        } else { options = Self.standard.map(String.init) }
-    }
-    mutating func replace(_ i:Int,with mark:String) {
-        guard i != tap, mark != ".", options.indices.contains(i), Self.palette.contains(mark) else { return }
-        if let other = options.firstIndex(of:mark) { options.swapAt(i,other) }
-        else { options[i] = mark }
-    }
-    mutating func add() {
-        guard options.count < Self.range.upperBound,
-              let extra = Self.palette.first(where:{ !options.contains($0) }) else { return }
-        options.insert(extra,at:0)
-    }
-    mutating func remove(_ i:Int) {
-        guard options.count > Self.range.lowerBound, options.indices.contains(i) else { return }
-        guard i != tap else { return }
-        options.remove(at:i)
+        let text = saved ?? Self.standard
+        options = (Self.problem(text) == nil ? text : Self.standard).map(String.init)
+        // Portrait has room for one symbol to the right of the key.
+        tap = options.last == "." ? options.count-1 : max(0,options.count-2)
     }
     func index(_ point:CGPoint, in size:CGSize) -> Int? {
         guard size.width > 0, size.height > 0,
@@ -345,9 +345,9 @@ struct Guide {
         self.picture = picture
     }
     static let aiRow = Guide("AI suggestions","The sparkles mark extra word suggestions from Apple’s on-device AI. It uses nearby text to offer choices alongside the words in the first row. Tap a word to use it.\n\nThe AI row can have fewer choices when the model repeats words already shown or returns only a few matches. Your typing stays on this device.", picture:.rows)
-    static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe, six for $ or seven for a hyphen.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to nine symbols. Restore defaults affects only this key.", picture:.punctuation)
+    static let punctuation = Guide("Punctuation key","Type or paste up to nine different characters in the order you want them. The highlighted character is what you get when you tap. It’s the second from the right unless you put a period last or enter just one character.\n\nSlide left or right and lift to choose another character. Move outside the popup to cancel. In Compact landscape, the characters wrap around to fit beside the key.", picture:.punctuation)
     static let portraitPreview = Guide("Portrait tap bubbles","Tap a key to briefly see it enlarged. Choose Top, Left, Bottom or Right. Near an edge, the bubble moves to the opposite side so it stays visible. Swiping a word won’t show a bubble.", picture:.bubble)
-    static let landscapeLayout = Guide("Landscape keyboard","Single row puts A to Z on one line. Tap a key or slide to it and lift.\n\nFull uses your regular swipe keyboard, including your usual suggestion and number rows.\n\nCompact keeps the swipe keyboard and one row of local suggestions. Tap 123 to replace suggestions with digits and show symbols. Tap abc to switch back.", picture:.layouts)
+    static let landscapeLayout = Guide("Landscape keyboard","Single row puts A to Z on one line. Tap a key or slide to it and lift.\n\nFull uses your regular swipe keyboard, including your usual suggestion and number rows.\n\nCompact puts space, return and the other controls on the left. Swipe on the right, below one row of local suggestions. Slide from the period to see more punctuation on the right. Tap 123 to replace suggestions with digits and show symbols. Tap abc to switch back.", picture:.layouts)
     static let tapPreview = Guide("Show bubbles on tap","In landscape, a quick tap briefly shows a larger copy of the key. Turn this off to see the bubble only when you slide.", picture:.bubble)
     static let preview = Guide("Landscape preview","Slide across the keys to see a larger copy of the key under your finger. Lift to type it. Move outside the row and lift to cancel. The preview switches sides near the edge of the screen.", picture:.bubble)
     static let minimize = Guide("Minimize keyboard","Hide the keys to see more of the screen. Tap Maximize keyboard on the remaining bar to bring them back.", picture:.capture("Menu"))

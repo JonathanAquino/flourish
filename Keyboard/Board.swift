@@ -634,39 +634,102 @@ struct Board: View {
                 .background(letters,in:RoundedRectangle(cornerRadius:10)).padding(2)
         }.buttonStyle(.plain)
     }
+    private var symbolsKey:some View {
+        key(controller.symbols ? "abc" : "123") { controller.toggleSymbols() }
+    }
+    private var toolsKey:some View {
+        Button {
+            confirm = false
+            controller.gear()
+        } label: {
+            Image(systemName:"ellipsis")
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Keyboard tools")
+    }
+    @ViewBuilder private var globeKey:some View {
+        if controller.needsGlobe {
+            Button { controller.nextKeyboard() } label: {
+                Image(systemName:"globe").frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
+            }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
+        }
+    }
+    @ViewBuilder private var shortcutKey:some View {
+        if controller.emojiQuery != nil {
+            key("abc") { controller.endEmoji() }.accessibilityLabel("Close emoji search")
+        } else { emojiKey }
+    }
+    private var spaceKey:some View {
+        typingKey("space",false) { controller.type(" ") }
+    }
+    private func punctuationKey(_ picker:PunctuationPicker) -> some View {
+        GeometryReader { g in
+            PunctuationKey(palette:controller.palette,picker:picker) { symbol in
+                let frame = g.frame(in:.named("swipeBoard"))
+                preview(symbol,at:CGPoint(x:frame.midX,y:frame.midY))
+                controller.type(symbol)
+            }
+        }
+    }
+    private var returnKey:some View {
+        typingKey(controller.emojiQuery == nil ? "↵" : "✓",true) { controller.type("\n") }
+            .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
+    }
     private func bottom(_ width:CGFloat) -> some View {
         let picker = PunctuationPicker(controller.history.punctuation)
         return HStack(spacing:0) {
-            key(controller.symbols ? "abc" : "123") { controller.toggleSymbols() }
-            Button {
-                confirm = false
-                controller.gear()
-            } label: {
-                Image(systemName:"ellipsis")
-                    .frame(maxWidth:.infinity,maxHeight:.infinity)
-                    .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Keyboard tools")
-            if controller.needsGlobe {
-                Button { controller.nextKeyboard() } label: {
-                    Image(systemName:"globe").frame(maxWidth:.infinity,maxHeight:.infinity)
-                        .background(accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
-                }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
-            }
-            if controller.emojiQuery != nil {
-                key("abc") { controller.endEmoji() }.accessibilityLabel("Close emoji search")
-            } else { emojiKey }
-            typingKey("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
-            GeometryReader { g in
-                PunctuationKey(palette:controller.palette,picker:picker) { symbol in
-                    let frame = g.frame(in:.named("swipeBoard"))
-                    preview(symbol,at:CGPoint(x:frame.midX,y:frame.midY))
-                    controller.type(symbol)
-                }
-            }.frame(width:width*picker.keyWidthFraction).zIndex(10)
-            typingKey(controller.emojiQuery == nil ? "↵" : "✓",true) { controller.type("\n") }
-                .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
+            symbolsKey
+            toolsKey
+            globeKey
+            shortcutKey
+            spaceKey.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
+            punctuationKey(picker).frame(width:width*picker.keyWidthFraction).zIndex(10)
+            returnKey
         }
+    }
+    private func compactBoard(_ size:CGSize) -> some View {
+        let h = size.height / 4
+        let side = size.width * 0.15
+        let main = size.width - side
+        let picker = PunctuationPicker(controller.history.punctuation).compactPanel
+        return HStack(spacing:0) {
+            VStack(spacing:0) {
+                HStack(spacing:0) {
+                    symbolsKey.frame(width:side/2)
+                    toolsKey.frame(width:side/2)
+                }.frame(height:h)
+                HStack(spacing:0) {
+                    shortcutKey.frame(width:side/2)
+                    punctuationKey(picker).frame(width:side/2)
+                }.frame(height:h).zIndex(1)
+                spaceKey.frame(width:side,height:h)
+                HStack(spacing:0) {
+                    globeKey
+                    returnKey
+                }.frame(width:side,height:h)
+            }.frame(width:side).zIndex(1)
+            VStack(spacing:0) {
+                if let query = controller.emojiQuery {
+                    HStack(spacing:0) {
+                        searchBar(query).frame(width:main*0.46)
+                        if controller.symbols { digits }
+                        else { EmojiResults(query:query) { controller.endEmoji($0) } }
+                    }.frame(height:h)
+                } else if controller.symbols {
+                    digits.frame(height:h)
+                } else {
+                    header.frame(height:h).swipeFrame(.localRow)
+                }
+                if let page = controller.symbolPage {
+                    symbolGrid(page,size:CGSize(width:main,height:3*h))
+                } else {
+                    grid(CGSize(width:main,height:3*h)).swipeFrame(.grid)
+                }
+            }.frame(width:main)
+        }
+        .environment(\.layoutDirection,.leftToRight)
     }
     private var topboxIcon: some View {
         #if os(iOS)
@@ -718,56 +781,58 @@ struct Board: View {
             let typing = controller.mode == .typing
             let bar = typing ? g.size.height/CGFloat(controller.typingRows) : min(40,g.size.height*0.16)
             let h = typing ? bar : (g.size.height-bar)/5
-            VStack(spacing:0) {
-                if let query = controller.emojiQuery {
-                    EmojiResults(query:query) { controller.endEmoji($0) }.frame(height:bar)
-                } else if typing && controller.compactLandscape && controller.symbols {
-                    digits.frame(height:bar)
-                } else { header.frame(height:bar).swipeFrame(.localRow) }
-                switch controller.mode {
-                #if os(iOS)
-                case .tuning, .themes: settings
-                case .model: sampleScreen
-                case .backup: BackupPanel(controller: controller)
-                #else
-                case .tuning: tuning
-                case .themes: themes
-                case .model: model
-                #endif
-                case .frequencies: FrequencyBrowser(controller:controller)
-                case .reports: ReportBrowser(controller:controller)
-                case .settings: settings
-                case .review: review
-                default:
-                    if typing {
-                        if let query = controller.emojiQuery {
-                            searchBar(query).frame(height:h)
-                        } else if controller.showsSecondRow { secondRow.frame(height:h).swipeFrame(.aiRow) }
-                        if controller.showsNumberRow { digits.frame(height:h) }
-                    } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
-                        guesses().frame(height:h)
-                    } else if controller.mode != .typing {
-                        Text(controller.mode == .practice ? "Start at the ring and follow the line" :
-                                controller.note.isEmpty ? (controller.editingCustomKey == nil ? "2–24 characters · Shift for capitals" : "Save to keep this spelling") : controller.note)
-                            .font(.callout).frame(height:h)
-                    }
-                    if let page = controller.symbolPage, controller.mode == .typing {
-                        symbolGrid(page,size:CGSize(width:g.size.width,height:3*h))
-                    } else {
-                        grid(CGSize(width:g.size.width,height:3*h)).swipeFrame(.grid)
-                    }
-                    if controller.mode == .typing {
-                        bottom(g.size.width).frame(height:h)
-                    } else if controller.mode == .practice {
-                        key("Skip word",false) { controller.skip() }.frame(height:h)
-                    } else {
-                        let picker = PunctuationPicker(controller.history.punctuation)
-                        HStack(spacing:0) {
-                            key("Cancel") { controller.closeWordEditor() }
-                            PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
-                                .frame(width:g.size.width*picker.keyWidthFraction).zIndex(10)
-                            key("Save",false) { controller.addName() }.frame(width:g.size.width*0.16)
-                        }.frame(height:h)
+            if typing && controller.compactLandscape {
+                compactBoard(g.size)
+            } else {
+                VStack(spacing:0) {
+                    if let query = controller.emojiQuery {
+                        EmojiResults(query:query) { controller.endEmoji($0) }.frame(height:bar)
+                    } else { header.frame(height:bar).swipeFrame(.localRow) }
+                    switch controller.mode {
+                    #if os(iOS)
+                    case .tuning, .themes: settings
+                    case .model: sampleScreen
+                    case .backup: BackupPanel(controller: controller)
+                    #else
+                    case .tuning: tuning
+                    case .themes: themes
+                    case .model: model
+                    #endif
+                    case .frequencies: FrequencyBrowser(controller:controller)
+                    case .reports: ReportBrowser(controller:controller)
+                    case .settings: settings
+                    case .review: review
+                    default:
+                        if typing {
+                            if let query = controller.emojiQuery {
+                                searchBar(query).frame(height:h)
+                            } else if controller.showsSecondRow { secondRow.frame(height:h).swipeFrame(.aiRow) }
+                            if controller.showsNumberRow { digits.frame(height:h) }
+                        } else if controller.mode == .practice && !controller.liveGuesses.isEmpty {
+                            guesses().frame(height:h)
+                        } else if controller.mode != .typing {
+                            Text(controller.mode == .practice ? "Start at the ring and follow the line" :
+                                    controller.note.isEmpty ? (controller.editingCustomKey == nil ? "2–24 characters · Shift for capitals" : "Save to keep this spelling") : controller.note)
+                                .font(.callout).frame(height:h)
+                        }
+                        if let page = controller.symbolPage, controller.mode == .typing {
+                            symbolGrid(page,size:CGSize(width:g.size.width,height:3*h))
+                        } else {
+                            grid(CGSize(width:g.size.width,height:3*h)).swipeFrame(.grid)
+                        }
+                        if controller.mode == .typing {
+                            bottom(g.size.width).frame(height:h)
+                        } else if controller.mode == .practice {
+                            key("Skip word",false) { controller.skip() }.frame(height:h)
+                        } else {
+                            let picker = PunctuationPicker(controller.history.punctuation)
+                            HStack(spacing:0) {
+                                key("Cancel") { controller.closeWordEditor() }
+                                PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
+                                    .frame(width:g.size.width*picker.keyWidthFraction).zIndex(10)
+                                key("Save",false) { controller.addName() }.frame(width:g.size.width*0.16)
+                            }.frame(height:h)
+                        }
                     }
                 }
             }
@@ -911,8 +976,8 @@ private struct PunctuationKey:View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             VStack(spacing:0) {
-                if h >= 32 { Text(verbatim:picker.hint).font(.system(size:12,weight:.semibold)) }
-                Text(".").font(.system(size:min(21,h*0.7),weight:.bold)).frame(height:min(15,h-4))
+                if h >= 32 { Text(verbatim:picker.hint).font(.system(size:12,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.5) }
+                Text(verbatim:picker.primary).font(.system(size:min(21,h*0.7),weight:.bold)).frame(height:min(15,h-4))
             }.frame(width:w-4,height:h-4)
             .background(palette.accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
             .contentShape(Rectangle())
@@ -938,8 +1003,8 @@ private struct PunctuationKey:View {
                 })
             #endif
             .accessibilityElement(children:.ignore)
-            .accessibilityLabel("Period").accessibilityAddTraits(.isButton)
-            .accessibilityAction { send(".") }
+            .accessibilityLabel(Text(verbatim:picker.primary)).accessibilityAddTraits(.isButton)
+            .accessibilityAction { send(picker.primary) }
             .accessibilityActions {
                 ForEach(picker.options,id:\.self) { option in Button(option) { send(option) } }
             }
@@ -1010,8 +1075,10 @@ private struct PunctuationTouch:UIViewRepresentable {
         private func positionPanel() {
             guard let host = popup.superview else { return }
             let w = bounds.width, h = bounds.height
-            popup.frame = convert(CGRect(x:-CGFloat(picker.tap)*w-3,y:-1.35*h-3,
-                                         width:CGFloat(labels.count)*w+6,height:2.35*h+6),to:host)
+            let origin = convert(CGPoint.zero,to:host)
+            let rise = host === self ? 1.35*h : min(1.35*h,max(0,origin.y-3))
+            popup.frame = CGRect(x:origin.x-CGFloat(picker.tap)*w-3,y:origin.y-rise-3,
+                                 width:CGFloat(labels.count)*w+6,height:h+rise+6)
             for (i,label) in labels.enumerated() {
                 label.frame = CGRect(x:3+CGFloat(i)*w,y:4,width:w,height:min(44,h))
             }

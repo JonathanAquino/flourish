@@ -42,7 +42,7 @@ Topbox keeps the visible choices in memory for this field. It matches the word a
 **Landscape mode.** Choose **Theme and keys → Landscape keyboard**.
 
 - **Full** keeps the regular swipe keyboard and your usual suggestion and number rows.
-- **Compact** keeps swipe typing with one row of local suggestions. Tap **123** to replace that row with digits and show symbols. Tap **abc** to go back.
+- **Compact** fits into four rows. Space, return, emoji, punctuation, **123** and the tools menu sit on the left. The right side has one local suggestion row above the swipe keyboard. Tap **123** to replace that row with digits and show symbols. Tap **abc** to go back.
 - **Single row** (default) puts the letters in alphabetical order. Tap **123** for all ten digits and 17 punctuation marks. Each key has the same width on both panels. Tap **ABC** to return to letters. Shift, space, backspace and return are on the same row. Tap a key or slide along the row and lift when the preview shows the key you want. Lift outside the row to cancel. Choose **Left** or **Right** under **Theme and keys → Landscape preview**. Turn off **Landscape tap bubbles** to see previews only while sliding. Single row has no word swiping, suggestions, AI or learning.
 
 ![Topbox in landscape with an alphabetical keyboard in one row below the search results](docs/topbox-landscape.jpg)
@@ -58,7 +58,7 @@ Open **Topbox → Keyboard settings**. If you see **Apply to keyboard**, tap it 
 - **Period key.** Tap for a period. Slide one place left for a comma or right for a question mark. Slide off the popup and lift to cancel. The default order from left to right is `- $ ' ! @ # , . ?`.
 - **Theme and keys → Portrait tap bubbles.** Choose Top, Left, Bottom or Right for the enlarged key, or turn it off. Swipe typing skips the preview.
 - **Theme and keys → Portrait key height and Landscape key height.** Set the row height separately for each orientation, from 16 to 80 points. Both start at 44.
-- **Theme and keys → Punctuation popup.** Select a position, then choose a symbol. Choosing one already on the row swaps the two. Use **Add** or **Remove** for 2 to 9 positions. The period stays aligned with the key.
+- **Theme and keys → Punctuation popup.** Type or paste 1 to 9 distinct visible characters, including emoji. A tap types the highlighted character, normally second from the right. A final period or a single character becomes the tap target.
 - **Emoji.** Tap the smiley, type or swipe a search term, then tap a result. The checkmark inserts the first match. Searches stay out of your learning and swipe logs.
 - **Theme and keys → Key beside space.** Holding the smiley types a comma by default. Change that shortcut or swap the tap and hold actions.
 - **Theme and keys.** Choose a preset or open **Theme → Custom**. Pick a starting theme, then change the background, letter keys, other keys, text and swipe trail. Tap **Save** and reopen the keyboard. Switching to a preset keeps your custom colours. You can also hide the number row. Tap **123** for numbers and punctuation, **#+=** for more symbols and **abc** to return to letters.

@@ -210,7 +210,7 @@ struct Setup: View {
             Divider()
             feature("Landscape mode","iphone.landscape",
                     "Choose a single row of letters, the full keyboard or a compact swipe keyboard.",
-                    "Choose Landscape keyboard under Theme and keys.\n\nSingle row is the default. Tap a letter or slide to it and lift. Tap 123 for numbers and punctuation and ABC to return to letters.\n\nFull keeps your usual keyboard. Compact keeps swipe typing with one row of suggestions. Tap 123 to see digits in place of suggestions.", picture:.layouts)
+                    "Choose Landscape keyboard under Theme and keys.\n\nSingle row is the default. Tap a letter or slide to it and lift. Tap 123 for numbers and punctuation and ABC to return to letters.\n\nFull keeps your usual keyboard. Compact puts space, return and other controls on the left. Swipe on the right, below one row of suggestions. Tap 123 to see digits in place of suggestions.", picture:.layouts)
             Divider()
             feature("No Full Access needed","hand.raised",
                     "Topbox learns on your phone. You don’t need an account.",
@@ -221,8 +221,8 @@ struct Setup: View {
                     "Topbox compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Topbox’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : .capture("Words"))
             Divider()
             feature("Your punctuation, one slide away","ellipsis.rectangle",
-                    "Put the symbols you reach for most beside the period.",
-                    "Tap the period to type it. With the default layout, slide left for a comma or right for a question mark. Lift on the symbol to insert it.\n\nOpen Theme and keys → Punctuation popup to arrange 2 to 9 symbols. The period stays in place. You can also choose a shortcut character for the smiley key and decide whether to tap or hold for emoji search.", picture:.punctuation)
+                    "Choose up to nine characters for one key.",
+                    "Tap to type the highlighted character. With the default layout, slide left for a comma or right for a question mark. Lift on the symbol to insert it.\n\nOpen Theme and keys → Punctuation popup to type or paste your own characters. You can also choose a shortcut character for the smiley key and decide whether to tap or hold for emoji search.", picture:.punctuation)
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
@@ -701,8 +701,8 @@ private struct DailyTip:View {
         ("Find more symbols","Tap 123, then #+= for symbols like €, £ and ¥. Tap 123 again to return to the first symbol page.", .capture("Symbols")),
         ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period.", .punctuation),
         ("Cancel a punctuation choice","Opened the symbol popup by accident? Move your finger outside the picker and lift to leave your text alone.", .punctuation),
-        ("Put an apostrophe closer","In Punctuation popup, select a spot next to the period and choose the apostrophe. The two symbols swap places.", .punctuation),
-        ("Make room for a dollar sign","The period popup holds up to nine symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use.", .punctuation),
+        ("Put an apostrophe closer","In Punctuation popup, move the apostrophe just before the period. Slide one spot left to type it.", .punctuation),
+        ("Make room for a dollar sign","Type $ in the Punctuation popup field. If all nine spots are taken, replace a character you rarely use.", .punctuation),
         ("Put the comma back on tap","Open Theme and keys → Key beside space and turn off Emoji search on tap. Tap for your shortcut and hold for emoji search.", .capture("Shortcut")),
         ("Give a favourite emoji its own key","Under Key beside space, paste a single emoji as your shortcut and tap Use. With emoji search on tap, hold the smiley to insert it.", .capture("Shortcut")),
         ("Swipe to find an emoji","Open emoji search and swipe “tiger” instead of tapping each letter. Tap the checkmark to insert the first result.", .capture("Tiger")),
@@ -761,8 +761,8 @@ private struct DailyTip:View {
         ("Adjust key height","In Theme and keys, set portrait and landscape key heights separately. Try 48 points for taller keys or 40 to see more of your text.", .height),
         ("Move the tap bubble","In Theme and keys, choose Top, Left, Bottom or Right for the portrait preview. Turn off Portrait tap bubbles if you prefer to type without them.", .bubble),
         ("Slide to a key in landscape","In Single row, keep your finger down and slide until the bubble shows the key you want. Lift to type it. Choose Left or Right under Theme and keys → Landscape preview. Turn off Landscape tap bubbles to see them only as you slide.", .bubble),
-        (landscapeTitle,"In Theme and keys → Landscape keyboard, choose Single row, Full or Compact. Compact gives you swipe typing and one suggestion row. Tap 123 for numbers.", .landscape),
-        ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.", .punctuation)
+        (landscapeTitle,"In Theme and keys → Landscape keyboard, choose Single row, Full or Compact. In Compact, use your left thumb for space and return while you swipe with your right. Tap 123 for numbers.", .capture("LandscapeCompact")),
+        ("Set your own punctuation","Open Theme and keys → Punctuation popup. Type or paste up to nine different characters, including emoji. The highlighted one is what you get on a tap.", .punctuation)
     ]
     private static let tips = allTips.compactMap { $0 }
 
@@ -1323,63 +1323,42 @@ private struct PopupEditor:View {
     let picker:PunctuationPicker
     let theme:Palette
     let save:(String)->Void
-    @State private var selected = 0
-    private var position:Int {
-        if picker.options.indices.contains(selected), selected != picker.tap { return selected }
-        return picker.tap == 0 ? 1 : 0
-    }
+    @State private var draft:String?
+    private var entry:String { draft ?? picker.text }
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            Text("Select a position, then choose a symbol below. Tap always types a period.").font(.callout)
+            Text("Type or paste up to nine characters. Tap the key to type the highlighted one.").font(.callout)
+            HStack {
+                TextField("Popup characters",text:Binding(get:{ entry },set:{ value in
+                    draft = value
+                    if PunctuationPicker.problem(value) == nil { save(value) }
+                }))
+                .textFieldStyle(.roundedBorder).font(.title3.monospaced())
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Text("\(entry.count)/9").font(.callout.monospacedDigit())
+            }
+            if let problem = PunctuationPicker.problem(entry) {
+                Text(problem+" Your last saved layout is shown below.").font(.footnote)
+            }
             HStack(spacing:3) {
                 ForEach(picker.options.indices,id:\.self) { i in
-                    Button { selected = i } label: {
-                        Text(verbatim:picker.options[i]).font(.title2.bold())
-                            .frame(maxWidth:.infinity,minHeight:48)
-                            .background(i == picker.tap ? theme.accents : theme.letters,in:RoundedRectangle(cornerRadius:8))
-                            .overlay {
-                                if position == i {
-                                    RoundedRectangle(cornerRadius:8).strokeBorder(theme.ink,lineWidth:2.5)
-                                }
-                            }
-                    }.disabled(i == picker.tap).accessibilityLabel(i == picker.tap ? "Period, fixed" : "Position "+String(i+1)+", "+picker.options[i])
-                    .accessibilityAddTraits(i == position ? .isSelected : [])
+                    Text(verbatim:picker.options[i]).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.45)
+                        .frame(maxWidth:.infinity,minHeight:44)
+                        .background(i == picker.tap ? theme.accents : theme.letters,in:RoundedRectangle(cornerRadius:8))
+                        .overlay {
+                            if i == picker.tap { RoundedRectangle(cornerRadius:8).strokeBorder(theme.ink,lineWidth:2) }
+                        }
                 }
             }.foregroundStyle(theme.ink).padding(5).background(theme.base,in:RoundedRectangle(cornerRadius:12))
             HStack {
-                Button("Add") {
-                    var next = picker
-                    next.add()
-                    selected = 0
-                    save(next.text)
-                }.disabled(picker.options.count >= PunctuationPicker.range.upperBound)
-                Spacer()
-                Button("Remove") {
-                    var next = picker
-                    next.remove(position)
-                    selected = 0
-                    save(next.text)
-                }.disabled(picker.options.count <= PunctuationPicker.range.lowerBound)
+                Text("Tap types \(picker.primary)")
                 Spacer()
                 Button("Restore defaults") {
-                    selected = 0
+                    draft = nil
                     save(PunctuationPicker.standard)
-                }.disabled(picker.text == PunctuationPicker.standard)
-            }.font(.subheadline.weight(.medium)).frame(minHeight:36)
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:39),spacing:5)],spacing:6) {
-                ForEach(PunctuationPicker.palette.filter { $0 != "." },id:\.self) { mark in
-                    Button {
-                        var next = picker
-                        next.replace(position,with:mark)
-                        save(next.text)
-                    } label: {
-                        Text(verbatim:mark).font(.title2.weight(.medium))
-                            .frame(maxWidth:.infinity,minHeight:44)
-                            .background(picker.options[position] == mark ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.10),in:RoundedRectangle(cornerRadius:8))
-                    }.accessibilityAddTraits(picker.options[position] == mark ? .isSelected : [])
-                }
-            }
-            Text("Choosing an existing symbol swaps positions. Reopen Topbox’s keyboard to see changes.").font(.footnote).foregroundStyle(.secondary)
+                }.disabled(entry == PunctuationPicker.standard)
+            }.font(.subheadline.weight(.medium))
+            Text("Reopen Topbox’s keyboard to see changes.").font(.footnote).foregroundStyle(.secondary)
         }.buttonStyle(.borderless).padding(.vertical,6)
     }
 }

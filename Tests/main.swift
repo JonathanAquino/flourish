@@ -1738,7 +1738,7 @@ import Foundation
         precondition(stats.frequencies(pairs:false,matching:"").isEmpty && stats.frequencies(pairs:true,matching:"").isEmpty)
         print("Word and pair frequency sorting, ties, caps, search, forgetting and reset passed")
         let keySize = CGSize(width:42,height:50)
-        var picker = PunctuationPicker()
+        let picker = PunctuationPicker()
         precondition(picker.options == ["-","$","'","!","@","#",",",".","?"])
         precondition(Set(PunctuationPicker.palette).count == PunctuationPicker.palette.count)
         precondition(picker.index(CGPoint(x:-189,y:25),in:keySize).map { picker.options[$0] } == "'")
@@ -1751,18 +1751,15 @@ import Foundation
         }
         let legacy = PunctuationPicker(":.?")
         precondition(legacy.index(CGPoint(x:63,y:25),in:keySize) == 2)
-        picker.remove(0)
-        picker.remove(0)
-        picker.replace(0,with:";")
-        picker.replace(1,with:"?")
-        picker.replace(picker.tap,with:"!")
-        precondition(picker.text == ";?@#,.!")
-        picker.add()
-        picker.add()
-        precondition(picker.options.count == 9)
-        let custom = picker.text
-        for size in (2...9).reversed() {
-            precondition(picker.options.count == size && picker.options[picker.tap] == ".")
+        let custom = "é🧑🏽‍💻→7ß∞Ω∆!".precomposedStringWithCanonicalMapping
+        precondition(PunctuationPicker(custom).text == custom)
+        for invalid in ["", "1234567890", "a a", "aa", "a\nb"] {
+            precondition(PunctuationPicker.problem(invalid) != nil)
+        }
+        for size in 1...9 {
+            let picker = PunctuationPicker(String(custom.prefix(size)))
+            precondition(picker.options.count == size && picker.tap == max(0,size-2))
+            precondition(picker.compactPanel.primary == picker.primary)
             precondition(PunctuationPicker(picker.text) == picker)
             for (index,mark) in picker.options.enumerated() {
                 let point = CGPoint(x:(CGFloat(index-picker.tap)+0.5)*keySize.width,y:-26)
@@ -1774,10 +1771,9 @@ import Foundation
             for point in [CGPoint(x:-CGFloat(picker.tap)*keySize.width-2,y:0),CGPoint(x:90,y:0),CGPoint(x:20,y:-130),CGPoint(x:20,y:82)] {
                 precondition(picker.index(point,in:keySize) == nil)
             }
-            picker.remove(0)
         }
-        precondition(picker.options.count == 2 && PunctuationPicker("bad") == PunctuationPicker())
-        print("Period tap, apostrophe, all popup sizes, replacement, swap and cancellation passed")
+        precondition(PunctuationPicker("abc.").primary == ".")
+        print("Custom characters, emoji, tap targets and popup cancellation passed")
         let prefsFolder = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:prefsFolder) }
         let file = prefsFolder.appending(path:"Preferences/keyboard.plist")
@@ -1967,6 +1963,17 @@ import Foundation
                 precondition(LandscapePreview.centre(key:10,width:620,bubble:66,right:right) > 43)
                 precondition(LandscapePreview.centre(key:610,width:620,bubble:66,right:right) < 577)
             }
+            for text in [PunctuationPicker.standard,".?",",.","€!#$%-'.?"] {
+                let original = PunctuationPicker(text)
+                let panel = original.compactPanel
+                precondition(panel.tap <= 1 && panel.options[panel.tap] == ".")
+                precondition(Set(panel.options) == Set(original.options))
+                for i in panel.options.indices {
+                    let point = CGPoint(x:(CGFloat(i-panel.tap)+0.5)*50,y:20)
+                    precondition(panel.index(point,in:CGSize(width:50,height:44)) == i)
+                }
+            }
+            precondition(PunctuationPicker().compactPanel.text.hasPrefix(",.?"))
             let marks = PunctuationPicker().landscapeOptions
             precondition(marks.count == 17 && Set(marks).count == 17)
             precondition([".", "?", "@", "#", "(", "/", ":"].allSatisfy(marks.contains))
@@ -2012,12 +2019,16 @@ import Foundation
                 precondition(k.landscape == layout)
                 if layout == .compact {
                     k.tapRunner = { _,_,_,_ in preconditionFailure("AI in compact keyboard") }
-                    precondition(!k.showsNumberRow && !k.showsSecondRow && k.typingRows == 5)
+                    precondition(!k.showsNumberRow && !k.showsSecondRow && k.typingRows == 4)
+                    precondition(k.boardHeight(wide:true) == 4 * 44)
+                    k.shortcutKey(held:false)
+                    precondition(k.emojiQuery != nil && k.typingRows == 4)
+                    k.endEmoji()
                     precondition(!k.topItems.isEmpty && k.secondItems.isEmpty)
                     k.type("h")
                     precondition(d.beforeCursor == "h")
                     k.toggleSymbols()
-                    precondition(k.symbols && !k.showsNumberRow && k.typingRows == 5)
+                    precondition(k.symbols && !k.showsNumberRow && k.typingRows == 4)
                     k.type("5")
                     precondition(d.beforeCursor == "h5")
                     k.toggleSymbols()

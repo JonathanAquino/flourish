@@ -922,7 +922,7 @@ struct SwipeReport:Identifiable,Codable {
         mode == .typing && !history.paused && liveAIEnabled && (!symbols || numberRowEnabled)
     }
     // Never resize for an asynchronous model reply or a changing swipe path.
-    var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsSecondRow || emojiQuery != nil ? 1 : 0) }
+    var typingRows:Int { compactLandscape ? 4 : 5 + (showsNumberRow ? 1 : 0) + (showsSecondRow || emojiQuery != nil ? 1 : 0) }
     @Published private(set) var landscape:LandscapeLayout?
     var landscapeStrip:Bool { landscape == .strip }
     var compactLandscape:Bool { landscape == .compact }
