@@ -654,7 +654,11 @@ struct Board: View {
                     }.buttonStyle(.plain).accessibilityLabel("Next keyboard")
                 }
             }.foregroundStyle(ink).background(controller.palette.base)
-        } else { expandedBoard }
+        } else if #available(iOS 26, macOS 26, *) {
+            expandedBoard.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            expandedBoard
+        }
     }
     private var expandedBoard:some View {
         GeometryReader { g in
@@ -1453,7 +1457,7 @@ private struct EmojiResults:View {
         if results.isEmpty {
             Text("No matching emoji").font(.subheadline).frame(maxWidth:.infinity)
         } else {
-            let strip = ScrollView(.horizontal,showsIndicators:false) {
+            ScrollView(.horizontal,showsIndicators:false) {
                 LazyHStack(spacing:0) {
                     ForEach(results,id:\.self) { icon in
                         Button { insert(icon) } label: {
@@ -1463,11 +1467,6 @@ private struct EmojiResults:View {
                     }
                 }
             }.id(query)
-            if #available(iOS 26, macOS 26, *) {
-                strip.scrollEdgeEffectHidden(true,for:.all)
-            } else {
-                strip
-            }
         }
     }
 }
