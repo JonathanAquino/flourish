@@ -76,7 +76,7 @@ private struct AuthorPortrait: View {
 private enum FlourishLinks {
     // ROT13 discourages simple address harvesters. Anyone can reverse it.
     static let supportAddress: String = {
-        let encoded = "sybhevfu" + "@" + "wbangunandhvab.pbz"
+        let encoded = "gbcobk" + "@" + "wbangunandhvab.pbz"
         let decoded = encoded.utf8.map { byte -> UInt8 in
             guard (97...122).contains(byte) else { return byte }
             return 97 + (byte - 97 + 13) % 26
