@@ -726,6 +726,7 @@ private struct DailyTip:View {
         ("Go back a few words","Accepted the wrong word? Backspace until the cursor is right after its last letter. Tap one of the original suggestions to replace it."),
         ("How far back can I go?","Topbox remembers the choices for your last 10 words in this field. Change Words to revisit under Typing, or set it to zero to turn it off."),
         ("Celebrate a name","Add a name to Confetti words under Typing. Type or swipe it for a burst of colour."),
+        ("See more in landscape","Turn your iPhone sideways for a single row of keys. Tap 123 for digits and ABC for letters. Slide from the period for punctuation."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 

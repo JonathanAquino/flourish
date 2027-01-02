@@ -39,6 +39,8 @@ Try swiping *coffee*. Lift on the last letter to accept the first suggestion, or
 
 Topbox keeps the visible choices in memory for this field. It matches the word and fingerprints of the text on both sides of the cursor, so the two occurrences of *very* in *very very good* can have different choices. If the surrounding text changes, Topbox falls back to ordinary suggestions. It leaves out predictions for the following word. Closing the keyboard clears the rows. Pause learning disables this feature.
 
+**Type in landscape.** Turn your iPhone sideways to get one row of letters in alphabetical order. Tap **123** for digits and **ABC** to switch back. Slide from the period to choose punctuation. Shift, space, backspace and return are on the same row. Landscape uses direct taps without swipe recognition, suggestions, AI or learning.
+
 **Minimize the keyboard.** Tap **••• → Minimize keyboard**. Tap **Maximize keyboard** on the compact bar to bring it back.
 
 ## Customize the keyboard

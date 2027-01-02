@@ -60,6 +60,7 @@ final class KeyboardViewController: UIInputViewController, Document {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         session.reloadSettings()
+        updateOrientation()
         heightRule?.constant = preferredHeight
         if !children.contains(where: { $0 is UIHostingController<Board> }) { attachBoard() }
         if heightRule == nil {
@@ -81,11 +82,18 @@ final class KeyboardViewController: UIInputViewController, Document {
         super.textDidChange(textInput)
         Task { @MainActor [weak self] in self?.session.refresh() }
     }
+    private func updateOrientation() {
+        // Use the phone width, not the keyboard view’s own aspect ratio.
+        let phone = traitCollection.userInterfaceIdiom == .phone
+        let width = view.bounds.width
+        session.setLandscapeStrip(phone && (width > 0 ? width >= 550 : traitCollection.verticalSizeClass == .compact))
+    }
     private var preferredHeight:CGFloat {
         session.boardHeight(wide:view.bounds.width > 600)
     }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        updateOrientation()
         heightRule?.constant = preferredHeight
         if session.needsGlobe != needsInputModeSwitchKey { session.needsGlobe = needsInputModeSwitchKey }
     }

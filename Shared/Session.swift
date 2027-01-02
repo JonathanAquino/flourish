@@ -538,6 +538,7 @@ struct SwipeReport:Identifiable,Codable {
         await LocalPicker.run(input:SwipePrompt.make(context,words,count,route:route,sample:sample),count:History.aiBudget(count),tapInstructions:nil)
     }
     func warmModel() {
+        guard !landscapeStrip else { return }
         #if os(iOS) && canImport(FoundationModels)
         if #available(iOS 26.0, *), liveAIEnabled, !history.paused { ApplePicker.warm() }
         #endif
@@ -832,6 +833,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     func clearEmoji() { if emojiQuery != nil { emojiQuery = "" } }
     func previewSwipe(_ path:[CGPoint],times:[TimeInterval] = []) {
+        guard !landscapeStrip else { return }
         guard emojiQuery == nil else { return }
         guard (mode == .typing || mode == .practice), !symbols, path.count > 1 else { return }
         guard !swipeLocked else { return }
@@ -921,7 +923,16 @@ struct SwipeReport:Identifiable,Codable {
     }
     // Never resize for an asynchronous model reply or a changing swipe path.
     var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsSecondRow || emojiQuery != nil ? 1 : 0) }
+    @Published private(set) var landscapeStrip = false
+    func setLandscapeStrip(_ enabled:Bool) {
+        guard enabled != landscapeStrip else { return }
+        close()
+        landscapeStrip = enabled
+        if !enabled { refresh(); warmModel() }
+    }
+
     func boardHeight(wide:Bool) -> CGFloat {
+        if landscapeStrip { return 44 }
         if mode == .minimized { return 44 }
         guard mode == .typing else { return wide ? 222 : 300 }
         return CGFloat(typingRows) * (wide ? 37 : 44)
@@ -1072,6 +1083,7 @@ struct SwipeReport:Identifiable,Codable {
         note = storageWarning ? "Temporary theme" : theme.name+" applied"
     }
     func refresh() {
+        guard !landscapeStrip else { return }
         if emojiQuery != nil {
             guard document?.documentID != emojiField else { return }
             close()
@@ -1815,6 +1827,10 @@ struct SwipeReport:Identifiable,Codable {
 
     func type(_ key:String) {
         defer { shift = false }
+        if landscapeStrip {
+            document?.insert(shift ? key.uppercased() : key)
+            return
+        }
         if let query = emojiQuery {
             if key == "\n" {
                 if let icon = EmojiIndex.shared.results(query).first { endEmoji(icon) }
@@ -1948,7 +1964,10 @@ struct SwipeReport:Identifiable,Codable {
         note = ""
         predict(revisit:true)
     }
-    func erase() { eraseBackward(undoSwipe:tapUndoesSwipe) }
+    func erase() {
+        if landscapeStrip { document?.delete(); return }
+        eraseBackward(undoSwipe:tapUndoesSwipe)
+    }
     private func eraseBackward(undoSwipe:Bool) {
         if let query = emojiQuery { emojiQuery = String(query.dropLast()); return }
         if mode == .add { if !spelling.isEmpty { spelling.removeLast() }; return }
@@ -1974,6 +1993,7 @@ struct SwipeReport:Identifiable,Codable {
         resumeEdit(d)
     }
     func swipe(_ path:[CGPoint],times:[TimeInterval] = []) {
+        guard !landscapeStrip else { return }
         if let query = emojiQuery {
             if path.count > 1, let word = engine.rank(path,history:history,previous:"").first {
                 let space = query.isEmpty || query.hasSuffix(" ") ? "" : " "

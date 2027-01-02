@@ -645,7 +645,9 @@ struct Board: View {
         }.buttonStyle(.plain)
     }
     var body: some View {
-        if controller.mode == .minimized {
+        if controller.landscapeStrip {
+            LandscapeStrip(controller:controller)
+        } else if controller.mode == .minimized {
             HStack(spacing:0) {
                 keyboardSizeButton(minimized:true)
                 if controller.needsGlobe {
@@ -1023,6 +1025,96 @@ private struct ScanProgress:View {
         Capsule().fill(color)
             .scaleEffect(x:running ? 0 : 1,y:1,anchor:.leading)
             .onAppear { withAnimation(.linear(duration:seconds)) { running = true } }
+    }
+}
+
+// Tap-only layout. Both the digit panel and the punctuation picker stay
+// within the strip so the host app keeps the rest of the screen.
+@MainActor private struct LandscapeStrip:View {
+    @ObservedObject var controller:KeyboardSession
+    @State private var digits = false
+    @GestureState private var point:CGPoint?
+    private var palette:Palette { controller.palette }
+    private var picker:PunctuationPicker { PunctuationPicker(controller.history.punctuation) }
+
+    private func tile(_ text:String, special:Bool) -> some View {
+        Text(verbatim:text).font(.system(size:text.count > 1 ? 13 : 18,weight:.medium,design:.rounded))
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(special ? palette.accents : palette.letters,in:RoundedRectangle(cornerRadius:5))
+            .padding(.horizontal,0.8).padding(.vertical,2).contentShape(Rectangle())
+    }
+
+    private func key(_ text:String,_ name:String,unit:CGFloat,scale:CGFloat = 1,
+                     action:@escaping ()->Void) -> some View {
+        Button(action:action) { tile(text,special:true) }
+            .frame(width:unit*scale).accessibilityLabel(name)
+    }
+
+    private func punctuation(_ width:CGFloat) -> some View {
+        GeometryReader { g in
+            let marks = picker
+            tile(".",special:true)
+                .overlay(alignment:.topLeading) {
+                    if let point {
+                        HStack(spacing:0) {
+                            ForEach(marks.options.indices,id:\.self) { i in
+                                tile(marks.options[i],special:marks.index(point,in:g.size) == i)
+                                    .frame(width:width)
+                            }
+                        }
+                        .frame(width:width*CGFloat(marks.options.count),height:g.size.height)
+                        .background(palette.base)
+                        .offset(x:-CGFloat(marks.tap)*width)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+                    .updating($point) { value,state,_ in state = value.location }
+                    .onEnded { value in
+                        if let index = marks.index(value.location,in:g.size) { controller.type(marks.options[index]) }
+                    })
+                .accessibilityLabel("Period")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { controller.type(".") }
+                .accessibilityActions {
+                    ForEach(marks.options,id:\.self) { mark in
+                        Button(mark) { controller.type(mark) }
+                    }
+                }
+        }.frame(width:width).zIndex(1)
+    }
+
+    var body:some View {
+        GeometryReader { g in
+            let globe = controller.needsGlobe
+            let unit = g.size.width / (34 + (globe ? 1.25 : 0))
+            let keys = digits ? "1234567890" : "abcdefghijklmnopqrstuvwxyz"
+            HStack(spacing:0) {
+                if globe {
+                    Button { controller.nextKeyboard() } label: {
+                        Image(systemName:"globe").font(.system(size:15))
+                            .frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+                    }.frame(width:unit*1.25).accessibilityLabel("Next keyboard")
+                }
+                key(digits ? "ABC" : "123",digits ? "Letters" : "Numbers",unit:unit,scale:1.6) {
+                    digits.toggle()
+                    controller.shift = false
+                }
+                if !digits {
+                    key(controller.shift ? "⬆" : "⇧","Shift",unit:unit) { controller.shift.toggle() }
+                }
+                ForEach(Array(keys),id:\.self) { c in
+                    Button { controller.type(String(c)) } label: {
+                        tile(controller.shift ? String(c).uppercased() : String(c),special:false)
+                    }.frame(width:unit*(digits ? 2.7 : 1))
+                }
+                key("␣","Space",unit:unit,scale:1.9) { controller.type(" ") }
+                punctuation(unit*1.1)
+                key("⌫","Backspace",unit:unit,scale:1.3) { controller.erase() }
+                key("↵","Return",unit:unit,scale:1.1) { controller.type("\n") }
+            }.buttonStyle(.plain).foregroundStyle(palette.ink)
+        }.background(palette.base)
     }
 }
 

@@ -1920,6 +1920,24 @@ import Foundation
         precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
+        do {
+            let d = Mock()
+            let k = KeyboardSession(document:d,store:.playground,model:engine)
+            k.tapRunner = { _,_,_,_ in preconditionFailure("Unexpected prediction in landscape") }
+            k.refresh()
+            k.setLandscapeStrip(true)
+            precondition(k.boardHeight(wide:true) == 44 && k.barItems.isEmpty)
+            k.shift = true
+            for c in "abc 123." { k.type(String(c)); k.refresh() }
+            k.erase()
+            k.type("\n")
+            k.swipe(Recognizer.path("good"))
+            precondition(d.beforeCursor == "Abc 123\n" && k.barItems.isEmpty && k.history.counts.isEmpty)
+            k.tapRunner = { _,_,_,_ in ("","") }
+            d.beforeCursor = ""
+            k.setLandscapeStrip(false)
+            precondition(!k.topItems.isEmpty && k.boardHeight(wide:false) == 308)
+        }
         try await testRevisit(engine,folder.appendingPathComponent("revisit"))
         try await testSwipeBoundary(engine,folder.appendingPathComponent("boundary"))
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
