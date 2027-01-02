@@ -1,13 +1,13 @@
 #if os(iOS)
 import SwiftUI
 
-struct TransferSteps: View {
+enum TransferSteps {
     enum Location: String { case app = "Flourish app", keyboard = "Flourish keyboard", files = "Files" }
     typealias Step = (Location, String)
     static let exporting: [Step] = [
         (.app, "Under Export, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
-        (.keyboard, "Tap Export, then Confirm export."),
+        (.keyboard, "Tap Exp, then Confirm export."),
         (.app, "Check the counts and tap Export to Files."),
         (.files, "Choose a folder and tap Save.")
     ]
@@ -15,19 +15,9 @@ struct TransferSteps: View {
         (.app, "Tap Import from Files. Selecting the .json.gz file restores settings immediately."),
         (.app, "Under Import, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
-        (.keyboard, "Tap Import to replace word lists and swipe learning."),
+        (.keyboard, "Tap Imp to replace word lists and swipe learning."),
         (.app, "After Import done, tap Delete temporary import copy in the app. If you no longer need the file in Files, tap Delete export too.")
     ]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("In the Flourish app, open Import / Export.")
-            Text("Export").bold()
-            TransferSteps.ListView(steps: Self.exporting)
-            Text("Import").bold()
-            TransferSteps.ListView(steps: Self.importing)
-        }
-    }
 
     struct ListView: View {
         let steps: [Step]
@@ -74,8 +64,7 @@ struct GuideContent: View {
                 .background(.foreground.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
-            if item.isTransfer { TransferSteps() }
-            else { Text(item.detail).fixedSize(horizontal: false, vertical: true) }
+            Text(item.detail).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

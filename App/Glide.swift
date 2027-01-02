@@ -352,7 +352,7 @@ private struct BackupTransfer:View {
                 catch { removalError = error }
             }
             if let error = coordinationError ?? (removalError as NSError?) { throw error }
-            if exportHash == file.hash { output = nil; exportStatus = "" }
+            if exportHash == file.hash { clearExportField() }
             deletionStatus = "Deleted " + file.url.lastPathComponent
         } catch {
             deletionStatus = "Couldn’t delete the export. Check the file in Files. " + error.localizedDescription
@@ -360,16 +360,22 @@ private struct BackupTransfer:View {
         savedExport = nil
     }
 
-    private func receive(_ json:String) {
+    private func clearExportField() {
         output = nil
+        exportLabel = ""
+        exportName = ""
+        exportHash = ""
         exportStatus = ""
+    }
+    private func receive(_ json:String) {
+        clearExportField()
         do {
             let item = try FlourishBackup.preview(json)
             let compressed = try BackupFile.compress(json)
             output = BackupDocument(compressed)
             exportHash = item.hash
             exportName = "Flourish-\(item.hash.prefix(10)).json.gz"
-            exportLabel = item.label + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
+            exportLabel = item.backup.summary + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
         } catch { exportStatus = error.localizedDescription }
     }
     private func open(_ url:URL) {
@@ -397,12 +403,21 @@ private struct BackupTransfer:View {
     private var exportSection:some View {
         Section {
             TransferSteps.ListView(steps: TransferSteps.exporting).font(.callout)
-            BackupReceiver(receive:receive)
-                .frame(height:48)
-                .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
-                .overlay(alignment:.leading) {
-                    Text("Open keyboard").foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
+            HStack(spacing:0) {
+                BackupReceiver(receive:receive)
+                    .frame(height:48)
+                    .overlay(alignment:.leading) {
+                        Text(output == nil ? "Open keyboard" : "Backup \(exportHash.prefix(10))")
+                            .foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
+                    }
+                if output != nil || !exportStatus.isEmpty {
+                    Button(action:clearExportField) {
+                        Image(systemName:"xmark.circle.fill")
+                            .foregroundStyle(.secondary).frame(width:44,height:44)
+                    }.buttonStyle(.plain).accessibilityLabel("Clear export field")
                 }
+            }
+            .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
             if output != nil { Text(exportLabel) }
             Button("Export to Files") { saving = true }
                 .disabled(output == nil)
@@ -433,7 +448,7 @@ private struct BackupTransfer:View {
                 if !message.isEmpty { Text(message).bold() }
                 if let item = prepared {
                     Text(item.label)
-                    Text("On the Flourish keyboard, tap ••• → Import / Export → Import to replace word lists and swipe learning.")
+                    Text("On the Flourish keyboard, tap ••• → Import / Export → Imp to replace word lists and swipe learning.")
                 }
                 TextField("Open keyboard",text:$field)
                     .disabled(prepared == nil)
@@ -468,7 +483,6 @@ private struct BackupTransfer:View {
                 savedExport = (url,exportHash)
                 deletionStatus = ""
                 exportStatus = "Saved " + url.lastPathComponent
-                output = nil
             case .failure(let error): exportStatus = error.localizedDescription
             }
         }.fileImporter(isPresented:$choosing,allowedContentTypes:[BackupDocument.type,.json,.plainText]) { result in
@@ -606,7 +620,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Open Import / Export in Flourish. Use the keyboard to export a backup, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
+        ("Moving to a new device?","Open Import / Export in Flourish. On the keyboard, tap ••• → Import / Export → Exp and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Imp to restore learning."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 

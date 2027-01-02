@@ -111,9 +111,9 @@ Both learning limits sync. A lower limit automatically trims excess counts on re
 
 ## Import / Export
 
-1. In the Flourish app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Export → Confirm export** in the Flourish keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
+1. In the Flourish app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Exp → Confirm export** in the Flourish keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
 2. On the destination device open **Import / Export → Import from Files**. Selecting a valid backup immediately replaces settings and prepares a protected copy for the keyboard. Settings sync as usual. Lower limits can trim existing learning. Export your current data first.
-3. Tap **Open keyboard**. In Flourish choose **••• → Import / Export**. Check the backup ID. Tap **Import** to replace words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. Swipe logs and the recording switch are excluded. No Full Access is required.
+3. Tap **Open keyboard**. In Flourish choose **••• → Import / Export**. Check the backup ID. Tap **Imp** to replace words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. Swipe logs and the recording switch are excluded. No Full Access is required.
 4. After **Import done**, tap **Delete temporary import copy** in the app. If you no longer need the file in Files, tap **Delete export** too. Check the filename before deleting it. This may be your only backup.
 
 Version 1 checks SHA-256 over the original UTF-8 payload bytes. This detects accidental changes. Only restore a backup you trust. The size limit is 8 MB.
