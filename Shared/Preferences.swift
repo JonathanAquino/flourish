@@ -23,13 +23,16 @@ extension Bundle {
 }
 
 struct PunctuationPicker:Equatable {
-    static let standard = "$'!@#,.?"
+    static let previousStandard = "$'!@#,.?"
+    static let standard = "-" + previousStandard
     static let palette = Array("!@#,'.?;:\"-_/\\()[]{}<>+=*&%$^~|`…’‘“”–—•€£¥°¿¡©®™").map(String.init)
-    static let range = 2...8
+    static let range = 2...9
     private(set) var options:[String]
     var text:String { options.joined() }
     // Keep the period aligned with the key for both layouts.
     var tap:Int { options.last == "." ? options.count-1 : options.count-2 }
+    // Leave room for the popup to the left of the period, including in Add a word.
+    var keyWidthFraction:CGFloat { min(0.116, 0.832 / CGFloat(tap+1)) }
     var hint:String { options.reversed().filter { $0 != "." }.prefix(3).reversed().joined() }
     init(_ saved:String? = nil) {
         let values = (saved ?? Self.standard).map(String.init)
@@ -131,7 +134,7 @@ struct KeyboardPreferences: Codable, Equatable {
     }
     var punctuationOnly:Bool?
     var punctuation:String?
-    var popupVersion:Int? = 4
+    var popupVersion:Int? = 5
     var themeOnly:Bool?
     var theme = 0
     var paused = false
@@ -203,7 +206,7 @@ struct KeyboardPreferences: Codable, Equatable {
             // Saving a new layout, including removing $, preserves that decision.
             if prefs.popupVersion == nil {
                 if let marks = prefs.punctuation, !marks.contains("$"),
-                   marks.count < PunctuationPicker.range.upperBound {
+                   marks.count < PunctuationPicker.previousStandard.count {
                     prefs.punctuation = "$" + marks
                 }
             }
@@ -212,7 +215,10 @@ struct KeyboardPreferences: Codable, Equatable {
             }
             if (prefs.popupVersion ?? 0) < 4 {
                 if prefs.punctuation == "@#$!?',." { prefs.punctuation = PunctuationPicker.standard }
-                prefs.popupVersion = 4
+            }
+            if (prefs.popupVersion ?? 0) < 5 {
+                if prefs.punctuation == PunctuationPicker.previousStandard { prefs.punctuation = PunctuationPicker.standard }
+                prefs.popupVersion = 5
             }
             return prefs
         }
@@ -246,7 +252,7 @@ struct Guide {
         self.picture = picture
     }
     static let aiRow = Guide("AI suggestions","The sparkles mark extra word suggestions from Apple’s on-device AI. It uses nearby text to offer choices alongside the words in the first row. Tap a word to use it.\n\nThe AI row can have fewer choices when the model repeats words already shown or returns only a few matches. Your typing stays on this device.", picture:.rows)
-    static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe or six for $.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to eight symbols. Restore defaults affects only this key.", picture:.punctuation)
+    static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe, six for $ or seven for a hyphen.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to nine symbols. Restore defaults affects only this key.", picture:.punctuation)
     static let minimize = Guide("Minimize keyboard","Hide the keys to see more of the screen. Tap Maximize keyboard on the remaining bar to bring them back.")
     static let backup = Guide("Import / Export","For instructions, open Import / Export in the Topbox app.")
     static let frequencies = Guide("Word lists","Picks shows how often you chose each suggestion. Both kinds of suggestions come from your device.\n\nLocal means Topbox suggested the word using its dictionary, word pairs, your typing history or the shape of your swipe. These suggestions usually appear in the top row. In an empty field, both rows of sentence starters count as local.\n\nAI means Apple’s on-device language model suggested the word in the row marked with sparkles.\n\nFor example, you might pick “coffee” from AI once. As Topbox learns it, you might pick it six more times from the local row. You’ll see “6 local, 1 AI”. Each pick stays with the row you chose it from. The Picks tab counts “coffee” as one distinct word. The totals and percentages above the list cover all saved selections, even when you search. They include times when AI was unavailable.\n\nA pick counts when you tap a suggestion or keep a word selected during the countdown. Quick swipes, tapping your exact typed spelling and immediate undo are excluded. Pause learning stops counting. Forget removes a word’s picks.\n\nWords and Pairs show your most frequent entries first. Recent shows the last 10 words learned automatically or added manually, newest first. Using a word again updates its count without moving it. Tracking starts with this update. Custom includes words you added and learned words outside the built-in dictionary. Swipe left and tap Edit to change the spelling. Save adds it to your manually saved words and keeps its counts and word pairs. A new spelling starts at zero if unused. In Words, Picks, Recent or Custom, swipe left to reveal Delete. Deleting a word clears its learning and hides it from suggestions. In Pairs, Delete forgets only the association in that order. Both words stay available and Topbox can learn the pair again. Swipe right to cancel. Hidden lists the excluded words. Unhide removes the exclusion without recovering deleted data. The tab totals count distinct entries. Each bar compares a count with the highest count in the current list. Tap the magnifying glass and type part of a word or phrase, then tap Show to see the matches. Search stays inside this screen.\n\nTopbox counts accepted swipes and completed words. A pair is counted when the preceding word is already in your learned words. Word and pair counts stop at 100, shown as 100+. Picks keep counting. The defaults are 10,000 words and 25,000 pairs. Change them under Keyboard settings → Learning limits. Less frequent entries may drop out. Forgetting a word also removes pairs containing it. These counts stay in the keyboard’s private storage and work with swipe logs off.", picture:.picks)

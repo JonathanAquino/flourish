@@ -612,7 +612,7 @@ struct Board: View {
             } else { emojiKey }
             key("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
             PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
-                .frame(width:width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
+                .frame(width:width*picker.keyWidthFraction).zIndex(10)
             key(controller.emojiQuery == nil ? "↵" : "✓") { controller.type("\n") }
                 .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
@@ -710,7 +710,7 @@ struct Board: View {
                         HStack(spacing:0) {
                             key("Cancel") { controller.closeWordEditor() }
                             PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
-                                .frame(width:g.size.width*(picker.tap == 7 ? 0.104 : 0.116)).zIndex(10)
+                                .frame(width:g.size.width*picker.keyWidthFraction).zIndex(10)
                             key("Save",false) { controller.addName() }.frame(width:g.size.width*0.16)
                         }.frame(height:h)
                     }

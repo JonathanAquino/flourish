@@ -1661,14 +1661,19 @@ import Foundation
         print("Word and pair frequency sorting, ties, caps, search, forgetting and reset passed")
         let keySize = CGSize(width:42,height:50)
         var picker = PunctuationPicker()
-        precondition(picker.options == ["$","'","!","@","#",",",".","?"])
+        precondition(picker.options == ["-","$","'","!","@","#",",",".","?"])
         precondition(Set(PunctuationPicker.palette).count == PunctuationPicker.palette.count)
         precondition(picker.index(CGPoint(x:-189,y:25),in:keySize).map { picker.options[$0] } == "'")
         precondition(picker.index(CGPoint(x:-231,y:25),in:keySize).map { picker.options[$0] } == "$")
-        precondition(picker.index(CGPoint(x:43,y:25),in:keySize) == 7)
+        precondition(picker.index(CGPoint(x:43,y:25),in:keySize) == 8)
         precondition(picker.index(CGPoint(x:-21,y:25),in:keySize).map { picker.options[$0] } == ",")
+        precondition(picker.index(CGPoint(x:-273,y:25),in:keySize) == 0)
+        for layout in [picker,PunctuationPicker("-$'!@#,?.")] {
+            precondition(CGFloat(layout.tap+1)*layout.keyWidthFraction <= 0.833)
+        }
         let legacy = PunctuationPicker(":.?")
         precondition(legacy.index(CGPoint(x:63,y:25),in:keySize) == 2)
+        picker.remove(0)
         picker.remove(0)
         picker.replace(0,with:";")
         picker.replace(1,with:"?")
@@ -1676,9 +1681,9 @@ import Foundation
         precondition(picker.text == ";?@#,.!")
         picker.add()
         picker.add()
-        precondition(picker.options.count == 8)
+        precondition(picker.options.count == 9)
         let custom = picker.text
-        for size in (2...8).reversed() {
+        for size in (2...9).reversed() {
             precondition(picker.options.count == size && picker.options[picker.tap] == ".")
             precondition(PunctuationPicker(picker.text) == picker)
             for (index,mark) in picker.options.enumerated() {
@@ -1700,6 +1705,15 @@ import Foundation
         let file = prefsFolder.appending(path:"Preferences/keyboard.plist")
         let absent = try KeyboardPreferences.load(from:file)
         precondition(absent == nil)
+        for (marks,expected) in [(PunctuationPicker.previousStandard,PunctuationPicker.standard),(":.?",":.?"),("$!@#,'.?","$!@#,'.?")] {
+            try KeyboardPreferences(punctuation:marks,popupVersion:4).save(to:file)
+            var current = try KeyboardPreferences.load(from:file)!
+            precondition(current.punctuation == expected)
+            current.punctuation = PunctuationPicker.previousStandard
+            try current.save(to:file)
+            let reloaded = try KeyboardPreferences.load(from:file)
+            precondition(reloaded?.punctuation == PunctuationPicker.previousStandard)
+        }
         try KeyboardPreferences(punctuation:"@#$!?',.",popupVersion:3).save(to:file)
         let migrated = try KeyboardPreferences.load(from:file)
         precondition(migrated?.punctuation == PunctuationPicker.standard)

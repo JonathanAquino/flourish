@@ -218,7 +218,7 @@ struct Setup: View {
             Divider()
             feature("Your punctuation, one slide away","ellipsis.rectangle",
                     "Put the symbols you reach for most beside the period.",
-                    "Tap the period to type it. With the default layout, slide left for a comma or right for a question mark. Lift on the symbol to insert it.\n\nOpen Theme and keys → Punctuation popup to arrange 2 to 8 symbols. The period stays in place. You can also choose a shortcut character for the smiley key and decide whether to tap or hold for emoji search.", picture:.punctuation)
+                    "Tap the period to type it. With the default layout, slide left for a comma or right for a question mark. Lift on the symbol to insert it.\n\nOpen Theme and keys → Punctuation popup to arrange 2 to 9 symbols. The period stays in place. You can also choose a shortcut character for the smiley key and decide whether to tap or hold for emoji search.", picture:.punctuation)
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
@@ -670,7 +670,7 @@ private struct DailyTip:View {
         ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period."),
         ("Cancel a punctuation choice","Opened the symbol popup by accident? Move your finger outside the picker and lift to leave your text alone."),
         ("Put an apostrophe closer","In Punctuation popup, select a spot next to the period and choose the apostrophe. The two symbols swap places."),
-        ("Make room for a dollar sign","The period popup holds up to eight symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use."),
+        ("Make room for a dollar sign","The period popup holds up to nine symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use."),
         ("Put the comma back on tap","Open Theme and keys → Key beside space and turn off Emoji search on tap. Tap for your shortcut and hold for emoji search."),
         ("Give a favourite emoji its own key","Under Key beside space, paste a single emoji as your shortcut and tap Use. With emoji search on tap, hold the smiley to insert it."),
         ("Swipe to find an emoji","Open emoji search and swipe “tiger” instead of tapping each letter. Tap the checkmark to insert the first result."),
@@ -694,7 +694,7 @@ private struct DailyTip:View {
         ("Know when you’re recording","The red REC badge means swipe logging is on. Logs can include nearby text. Turn off Swipe logs in Troubleshooting when you’re done."),
         ("Check which build is running","Tap ••• and look beside the Topbox icon. That’s the build of the keyboard you’re typing with."),
         ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
-        ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
+        ("Make space for more words","In Learning limits, you can increase the limits to 25,000 words and 50,000 word pairs. Lowering a limit will remove less frequently used entries."),
         ("Keep your typing on your device","You can leave Full Access off. Topbox learns your words and swipes without it."),
         ("Pick up where you left off","Browse with Previous and Next. Topbox remembers your place and moves forward one tip each day."),
         ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
