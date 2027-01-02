@@ -1815,7 +1815,7 @@ import Foundation
         prefs.numberRow = false
         prefs.shortcut = "👨‍👦"
         prefs.punctuation = custom
-        let groupedSettings = [SwipeSetting.words,.recall] + SwipeSetting.timing + SwipeSetting.aiOptions
+        let groupedSettings = [SwipeSetting.words,.recall,.keyHeight,.landscapeHeight] + SwipeSetting.timing + SwipeSetting.aiOptions
         precondition(groupedSettings == SwipeSetting.allCases && Set(groupedSettings).count == groupedSettings.count)
         for setting in SwipeSetting.allCases { prefs.numbers[setting.rawValue] = setting.spec.range.upperBound }
         try prefs.save(to:file)
@@ -1883,7 +1883,7 @@ import Foundation
         prefs.resetSwipes()
         try prefs.save(to:file)
         let resetPrefs = try KeyboardPreferences.load(from:file)!
-        precondition(resetPrefs.numbers.isEmpty && resetPrefs.delete && resetPrefs.cycle && resetPrefs.theme == 3 && !resetPrefs.live)
+        precondition(resetPrefs.numbers == ["keyHeight":80,"landscapeHeight":80] && resetPrefs.delete && resetPrefs.cycle && resetPrefs.theme == 3 && !resetPrefs.live)
         print("Shared settings, private learning, erase and swipe defaults passed")
         let engine = Recognizer(try String(contentsOfFile:"words.txt",encoding:.utf8),casing:try String(contentsOfFile:"casing.txt",encoding:.utf8))
         precondition(SwipeTrial.suite.count == 40)
@@ -1928,8 +1928,58 @@ import Foundation
             let k = KeyboardSession(document:d,store:.playground,model:engine)
             k.tapRunner = { _,_,_,_ in preconditionFailure("Unexpected prediction in landscape") }
             k.refresh()
+            precondition(k.boardHeight(wide:false) == 7 * 44)
+            k.adjust(.keyHeight,by:-100)
+            precondition(k.boardHeight(wide:false) == 7 * 16)
+            k.adjust(.keyHeight,by:100)
+            precondition(k.boardHeight(wide:false) == 7 * 80)
+            k.adjust(.keyHeight,by:-32)
+            k.resetSwipeSettings()
+            precondition(k.boardHeight(wide:false) == 7 * 48)
+            var previewPrefs = KeyboardPreferences()
+            precondition(!previewPrefs.previewRight)
+            precondition(previewPrefs.tapBubbles)
+            precondition(previewPrefs.portraitBubbles && previewPrefs.portraitDirection == .top)
+            previewPrefs.portraitDirection = .bottom
+            previewPrefs.portraitBubbles = false
+            for side in PortraitPreview.allCases {
+                let p = side.centre(at:CGPoint(x:150,y:150),in:CGSize(width:300,height:300),row:44)
+                precondition((p.x < 150) == (side == .left) && (p.x > 150) == (side == .right))
+                precondition((p.y < 150) == (side == .top) && (p.y > 150) == (side == .bottom))
+                let edge = side.centre(at:CGPoint(x:8,y:8),in:CGSize(width:320,height:96),row:16)
+                precondition(edge.x >= 26 && edge.y >= 26 && edge.y <= 70)
+            }
+            previewPrefs.tapBubbles = false
+            previewPrefs.previewRight = true
+            previewPrefs.resetSwipes()
+            precondition(previewPrefs.previewRight && !previewPrefs.tapBubbles)
+            precondition(!previewPrefs.portraitBubbles && previewPrefs.portraitDirection == .bottom)
+            let size = CGSize(width:620,height:44)
+            for i in 0..<31 {
+                let p = CGPoint(x:10 + i*20,y:22)
+                precondition(LandscapePreview.index(p,size:size,count:31) == i)
+            }
+            precondition(LandscapePreview.index(CGPoint(x:100,y:-1),size:size,count:31) == nil)
+            precondition(LandscapePreview.index(CGPoint(x:620,y:22),size:size,count:31) == nil)
+            for right in [false,true] {
+                let mid = LandscapePreview.centre(key:300,width:620,bubble:66,right:right)
+                precondition((mid > 300) == right)
+                precondition(LandscapePreview.centre(key:10,width:620,bubble:66,right:right) > 43)
+                precondition(LandscapePreview.centre(key:610,width:620,bubble:66,right:right) < 577)
+            }
+            let marks = PunctuationPicker().landscapeOptions
+            precondition(marks.count == 17 && Set(marks).count == 17)
+            precondition([".", "?", "@", "#", "(", "/", ":"].allSatisfy(marks.contains))
+            let customMarks = PunctuationPicker("€.?")
+            precondition(customMarks.landscapeOptions.starts(with:customMarks.options))
+            precondition(customMarks.landscapeOptions.contains("€"))
             k.setLandscapeStrip(true)
             precondition(k.boardHeight(wide:true) == 44 && k.barItems.isEmpty)
+            k.adjust(.landscapeHeight,by:-100)
+            precondition(k.boardHeight(wide:true) == 16)
+            k.adjust(.landscapeHeight,by:100)
+            k.resetSwipeSettings()
+            precondition(k.boardHeight(wide:true) == 80)
             k.shift = true
             for c in "abc 123." { k.type(String(c)); k.refresh() }
             k.erase()
@@ -1939,6 +1989,8 @@ import Foundation
             k.tapRunner = { _,_,_,_ in ("","") }
             d.beforeCursor = ""
             k.setLandscapeStrip(false)
+            precondition(k.boardHeight(wide:false) == 7 * 48)
+            k.adjust(.keyHeight,by:-4)
             precondition(!k.topItems.isEmpty && k.boardHeight(wide:false) == 308)
         }
         try await testRevisit(engine,folder.appendingPathComponent("revisit"))

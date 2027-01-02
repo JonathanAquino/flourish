@@ -205,16 +205,20 @@ struct Setup: View {
             } else {
                 feature("Two rows of suggestions","text.alignleft",
                         "Topbox fills both rows from its dictionary and the words you use.",
-                        "Choose 2 to 10 suggestions per row under Keyboard settings → Typing. Pause at the end of a swipe, slide to the word you want and lift. Tap space for next-word suggestions.")
+                        "Choose 2 to 10 suggestions per row under Keyboard settings → Typing. Pause at the end of a swipe, slide to the word you want and lift. Tap space for next-word suggestions.", picture:.capture("Local"))
             }
+            Divider()
+            feature("Landscape mode","iphone.landscape",
+                    "Turn your iPhone sideways and the keyboard shrinks to one row, leaving more room for your text.",
+                    "Tap a key or slide until the preview shows the key you want, then lift. Tap 123 for numbers and punctuation. Your chosen symbols come right after the digits. Tap ABC to return to letters.\n\nTurn your phone upright again to swipe and see suggestions.", picture:.landscape)
             Divider()
             feature("No Full Access needed","hand.raised",
                     "Topbox learns on your phone. You don’t need an account.",
-                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard unless you export them. You can pause learning or erase it at any time.")
+                    "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard unless you export them. You can pause learning or erase it at any time.", picture:.privacy)
             Divider()
             feature("Learns your vocabulary","text.book.closed",
                     "Names, favourite phrases and corrections shape your suggestions.",
-                    "Topbox compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Topbox’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : nil)
+                    "Topbox compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Topbox’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : .capture("Words"))
             Divider()
             feature("Your punctuation, one slide away","ellipsis.rectangle",
                     "Put the symbols you reach for most beside the period.",
@@ -674,88 +678,93 @@ private struct TopboxPrivacy:View {
 }
 
 private struct DailyTip:View {
-    private static let tips:[(String,String)] = [
-        ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a suggestion. Lift when it’s outlined to insert it."),
-        ("Changed your mind?","While sliding across the suggestions, move back down to the letters. The countdown starts again on the choice you left."),
-        ("Cancel without waiting","Once the swipe locks, slide to the red × and lift. Topbox won’t type or learn that swipe."),
-        ("Take your time choosing","Slide up to the suggestions after the swipe locks. The countdown pauses while you choose."),
-        ("Slide up sooner","If sliding up adds letters to your swipe, wait a little longer after the countdown starts. Or set Swipe lock delay to 0 ms to lock immediately."),
-        ("Finish a tricky turn","Do pauses halfway through a word lock your swipe too soon? Increase Pause to start under Swipe settings → Timing and movement."),
-        ("Allow a little wobble","If the countdown keeps restarting while you hold still, increase Movement tolerance. Try one step at a time."),
-        ("Skip the countdown","Turn off Cycle on pause if you prefer to lift and tap a correction. You’ll still see guesses as you swipe."),
-        ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Topbox replaces the word in your text."),
-        ("Add an ending","With one-character backspace, tap ⌫ once after swiping “ellipse” to remove the space. Type “s” and press space to get “ellipses”."),
-        ("Keep a word where you found it","Lift on the third word in a countdown and it stays in the third slot. You can still tap another choice to correct it."),
-        KeyboardSession.supportsAI ? ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe.") : nil,
-        KeyboardSession.supportsAI ? ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on.") : nil,
-        KeyboardSession.supportsAI ? ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Topbox’s dictionary.") : nil,
-        KeyboardSession.supportsAI ? ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Topbox can try again using just the letters you typed.") : nil,
-        ("Back up a few letters","Backspace into a word and watch the suggestions change. Both rows can help finish the letters that are left."),
-        ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Topbox trying to finish it as a word."),
-        ("Get more room for text","Turn off Number row under Theme and keys. The keyboard gets shorter and you can still reach the digits with 123."),
-        ("Find more symbols","Tap 123, then #+= for symbols like €, £ and ¥. Tap 123 again to return to the first symbol page."),
-        ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period."),
-        ("Cancel a punctuation choice","Opened the symbol popup by accident? Move your finger outside the picker and lift to leave your text alone."),
-        ("Put an apostrophe closer","In Punctuation popup, select a spot next to the period and choose the apostrophe. The two symbols swap places."),
-        ("Make room for a dollar sign","The period popup holds up to nine symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use."),
-        ("Put the comma back on tap","Open Theme and keys → Key beside space and turn off Emoji search on tap. Tap for your shortcut and hold for emoji search."),
-        ("Give a favourite emoji its own key","Under Key beside space, paste a single emoji as your shortcut and tap Use. With emoji search on tap, hold the smiley to insert it."),
-        ("Swipe to find an emoji","Open emoji search and swipe “tiger” instead of tapping each letter. Tap the checkmark to insert the first result."),
-        ("Fix a name’s capitalization","In ••• → Word lists → Custom, swipe left and tap Edit. Change “nathan” to “Nathan” and save. You’ll have one entry with the original counts."),
-        ("Keep a special spelling","Open Custom, swipe left on a learned word and tap Edit. Save it as written to make it a manually added word."),
-        ("Save punctuation with a name","Try adding “Nathan’s” or “Jean-Luc” in ••• → Add a word. Hold the period key and slide to the punctuation you need."),
-        ("Catch a typo before it sticks","Edit a word you just finished, then press space. A typo learned only once drops out when you replace it. Manually saved words stay."),
-        ("Bring back a hidden word","Add it again with ••• → Add a word. With learning on, you can also type the whole word and finish it with a space."),
-        ("Search your vocabulary","In Word lists, tap the magnifying glass, enter part of a word and tap Show. Your search stays out of the message you’re writing."),
-        KeyboardSession.supportsAI ? ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Topbox’s suggestions and four times from Apple’s AI suggestions.") : nil,
-        ("See what follows “good”","Open Word lists → Pairs and search for “good”. Look for combinations like “good morning” and “good luck” and compare their counts."),
-        KeyboardSession.supportsAI ? ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI.") : nil,
-        KeyboardSession.supportsAI ? ("Why only one AI word?","Topbox skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below.") : nil,
-        KeyboardSession.supportsAI ? ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app.") : nil,
-        KeyboardSession.supportsAI ? ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons.") : nil,
-        KeyboardSession.supportsAI ? ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed.") : nil,
-        KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Topbox’s swipe candidates. Tap typing can still suggest new completions.") : nil,
-        KeyboardSession.supportsAI ? ("Use Topbox without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.") : nil,
-        KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe logs on, open ••• → Swipe logs. Find AI predictions discarded to see why a word didn’t make the row.") : nil,
-        ("Read your swipe path","In a swipe log, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
-        ("Know when you’re recording","The red REC badge means swipe logging is on. Logs can include nearby text. Turn off Swipe logs in Troubleshooting when you’re done."),
-        ("Check which build is running","Tap ••• and look beside the Topbox icon. That’s the build of the keyboard you’re typing with."),
-        ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
-        ("Make space for more words","In Learning limits, you can increase the limits to 25,000 words and 50,000 word pairs. Lowering a limit will remove less frequently used entries."),
-        ("Keep your typing on your device","You can leave Full Access off. Topbox learns your words and swipes without it."),
-        ("Pick up where you left off","Browse with Previous and Next. Topbox remembers your place and moves forward one tip each day."),
-        ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
-        ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
-        ("Wait for the right word","Pause at the end of a swipe. Lift on the word you want. If none fit, lift when the red × at the end of the second row lights up."),
-        ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again."),
-        ("Teach Topbox a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe."),
-        ("Find a question mark","Touch the period key and slide right to ? on the default layout. Lift to type it."),
-        ("Keep your spelling","When tapping letters, choose the first suggestion to keep your exact spelling and capitalization."),
-        ("See what you’ve taught it","Open ••• → Word lists → Recent to see the last ten words Topbox learned or you added."),
-        ("Give yourself more time","In Swipe settings → Timing and movement, increase Time per word to slow the countdown."),
-        ("Switch from taps to swipes","Type a word, then swipe the next one. Topbox adds the space between them in ordinary text fields."),
-        ("Find an emoji","Tap the smiley beside space and type a search like “cat”. Tap a result to insert it. Your search stays in the keyboard."),
-        ("Undo a swipe with one tap","Prefer to undo a whole swipe? Enable Tap ⌫ to undo a swipe in Swipe settings. Otherwise a tap removes just one character."),
-        ("Hide a typo","Hold a suggestion and choose Forget. You can bring it back later from ••• → Word lists → Hidden."),
-        KeyboardSession.supportsAI ? ("Explore the sparkle row","Hold the sparkles to learn where the extra choices come from. Apple’s on-device AI can add alternatives while you type.") : nil,
-        ("Adjust the number of choices","Open Keyboard settings → Typing → Suggestions. Fewer choices leave more room for long words."),
-        ("Change your colours","Open Theme and keys → Theme to try one of 20 palettes. Reopen the keyboard to see the change."),
-        ("Keep digits within reach","With the number row hidden, tap 123 to get the digits. Tap abc to return to letters."),
-        KeyboardSession.supportsAI ? ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Topbox or from on-device AI.") : nil,
-        ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Topbox."),
-        ("Make tapping easier","If your finger slips and a tap becomes a swipe, try Higher tap tolerance under Typing."),
-        ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Topbox keeps just one space."),
-        ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
-        KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
-        ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Open Import / Export in Topbox. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
-        ("Make your own theme","In Theme and keys → Theme, tap Custom. Start from a theme you like, pick your colours and tap Save. Reopen the keyboard to try it."),
-        ("Go back a few words","Accepted the wrong word? Backspace until the cursor is right after its last letter. Tap one of the original suggestions to replace it."),
-        ("How far back can I go?","Topbox remembers the choices for your last 10 words in this field. Change Words to revisit under Typing, or set it to zero to turn it off."),
-        ("Celebrate a name","Add a name to Confetti words under Typing. Type or swipe it for a burst of colour."),
-        ("See more in landscape","Turn your iPhone sideways for a single row of keys. Tap 123 for digits and ABC for letters. Slide from the period for punctuation."),
-        ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
-    ].compactMap { $0 }
+    private static let landscapeTitle = "Landscape mode"
+    private static let allTips:[(String,String,Guide.Picture)?] = [
+        ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a suggestion. Lift when it’s outlined to insert it.", .cycle),
+        ("Changed your mind?","While sliding across the suggestions, move back down to the letters. The countdown starts again on the choice you left.", .cycle),
+        ("Cancel without waiting","Once the swipe locks, slide to the red × and lift. Topbox won’t type or learn that swipe.", .cycle),
+        ("Take your time choosing","Slide up to the suggestions after the swipe locks. The countdown pauses while you choose.", .timing),
+        ("Slide up sooner","If sliding up adds letters to your swipe, wait a little longer after the countdown starts. Or set Swipe lock delay to 0 ms to lock immediately.", .timing),
+        ("Finish a tricky turn","Do pauses halfway through a word lock your swipe too soon? Increase Pause to start under Swipe settings → Timing and movement.", .path),
+        ("Allow a little wobble","If the countdown keeps restarting while you hold still, increase Movement tolerance. Try one step at a time.", .drift),
+        ("Skip the countdown","Turn off Cycle on pause if you prefer to lift and tap a correction. You’ll still see guesses as you swipe.", .timing),
+        ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Topbox replaces the word in your text.", .revisit),
+        ("Add an ending","With one-character backspace, tap ⌫ once after swiping “ellipse” to remove the space. Type “s” and press space to get “ellipses”.", .capture("Tap")),
+        ("Keep a word where you found it","Lift on the third word in a countdown and it stays in the third slot. You can still tap another choice to correct it.", .cycle),
+        KeyboardSession.supportsAI ? ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe.", .next) : nil,
+        KeyboardSession.supportsAI ? ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on.", .rows) : nil,
+        KeyboardSession.supportsAI ? ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Topbox’s dictionary.", .capture("Tap")) : nil,
+        KeyboardSession.supportsAI ? ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Topbox can try again using just the letters you typed.", .prefix) : nil,
+        ("Back up a few letters","Backspace into a word and watch the suggestions change. Both rows can help finish the letters that are left.", .capture("Tap")),
+        ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Topbox trying to finish it as a word.", .digits),
+        ("Get more room for text","Turn off Number row under Theme and keys. The keyboard gets shorter and you can still reach the digits with 123.", .digits),
+        ("Find more symbols","Tap 123, then #+= for symbols like €, £ and ¥. Tap 123 again to return to the first symbol page.", .capture("Symbols")),
+        ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period.", .punctuation),
+        ("Cancel a punctuation choice","Opened the symbol popup by accident? Move your finger outside the picker and lift to leave your text alone.", .punctuation),
+        ("Put an apostrophe closer","In Punctuation popup, select a spot next to the period and choose the apostrophe. The two symbols swap places.", .punctuation),
+        ("Make room for a dollar sign","The period popup holds up to nine symbols. Tap Add to create a spot on the left, or replace a symbol you rarely use.", .punctuation),
+        ("Put the comma back on tap","Open Theme and keys → Key beside space and turn off Emoji search on tap. Tap for your shortcut and hold for emoji search.", .capture("Shortcut")),
+        ("Give a favourite emoji its own key","Under Key beside space, paste a single emoji as your shortcut and tap Use. With emoji search on tap, hold the smiley to insert it.", .capture("Shortcut")),
+        ("Swipe to find an emoji","Open emoji search and swipe “tiger” instead of tapping each letter. Tap the checkmark to insert the first result.", .capture("Tiger")),
+        ("Fix a name’s capitalization","In ••• → Word lists → Custom, swipe left and tap Edit. Change “mira” to “Mira” and save. You’ll have one entry with the original counts.", .capture("Custom")),
+        ("Keep a special spelling","Open Custom, swipe left on a learned word and tap Edit. Save it as written to make it a manually added word.", .capture("Custom")),
+        ("Save punctuation with a name","Try adding “Nathan’s” or “Jean-Luc” in ••• → Add a word. Hold the period key and slide to the punctuation you need.", .capture("Name")),
+        ("Catch a typo before it sticks","Edit a word you just finished, then press space. A typo learned only once drops out when you replace it. Manually saved words stay.", .capture("Recent")),
+        ("Bring back a hidden word","Add it again with ••• → Add a word. With learning on, you can also type the whole word and finish it with a space.", .capture("Hidden")),
+        ("Search your vocabulary","In Word lists, tap the magnifying glass, enter part of a word and tap Show. Your search stays out of the message you’re writing.", .capture("Words")),
+        KeyboardSession.supportsAI ? ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Topbox’s suggestions and four times from Apple’s AI suggestions.", .capture("Words")) : nil,
+        ("See what follows “good”","Open Word lists → Pairs and search for “good”. Look for combinations like “good morning” and “good luck” and compare their counts.", .capture("Pairs")),
+        KeyboardSession.supportsAI ? ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI.", .capture("Starters")) : nil,
+        KeyboardSession.supportsAI ? ("Why only one AI word?","Topbox skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below.", .rows) : nil,
+        KeyboardSession.supportsAI ? ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app.", .context) : nil,
+        KeyboardSession.supportsAI ? ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons.", .scores) : nil,
+        KeyboardSession.supportsAI ? ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed.", .path) : nil,
+        KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Topbox’s swipe candidates. Tap typing can still suggest new completions.", .scores) : nil,
+        KeyboardSession.supportsAI ? ("Use Topbox without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.", .capture("Local")) : nil,
+        KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe logs on, open ••• → Swipe logs. Find AI predictions discarded to see why a word didn’t make the row.", .reports) : nil,
+        ("Read your swipe path","In a swipe log, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path.", .path),
+        ("Know when you’re recording","The red REC badge means swipe logging is on. Logs can include nearby text. Turn off Swipe logs in Troubleshooting when you’re done.", .capture("Record")),
+        ("Check which build is running","Tap ••• and look beside the Topbox icon. That’s the build of the keyboard you’re typing with.", .capture("Record")),
+        ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words.", .defaults),
+        ("Make space for more words","In Learning limits, you can increase the limits to 25,000 words and 50,000 word pairs. Lowering a limit will remove less frequently used entries.", .capture("Words")),
+        ("Keep your typing on your device","You can leave Full Access off. Topbox learns your words and swipes without it.", .privacy),
+        ("Pick up where you left off","Browse with Previous and Next. Topbox remembers your place and moves forward one tip each day.", .browse),
+        ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide.", .capture("Menu")),
+        ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel.", .delete),
+        ("Wait for the right word","Pause at the end of a swipe. Lift on the word you want. If none fit, lift when the red × at the end of the second row lights up.", .cycle),
+        ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again.", .capture("Menu")),
+        ("Teach Topbox a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe.", .capture("Name")),
+        ("Find a question mark","Touch the period key and slide right to ? on the default layout. Lift to type it.", .punctuation),
+        ("Keep your spelling","When tapping letters, choose the first suggestion to keep your exact spelling and capitalization.", .capture("Tap")),
+        ("See what you’ve taught it","Open ••• → Word lists → Recent to see the last ten words Topbox learned or you added.", .capture("Recent")),
+        ("Give yourself more time","In Swipe settings → Timing and movement, increase Time per word to slow the countdown.", .timing),
+        ("Switch from taps to swipes","Type a word, then swipe the next one. Topbox adds the space between them in ordinary text fields.", .tolerance),
+        ("Find an emoji","Tap the smiley beside space and type a search like “heart”. Tap a result to insert it. Your search stays in the keyboard.", .capture("Emoji")),
+        ("Undo a swipe with one tap","Prefer to undo a whole swipe? Enable Tap ⌫ to undo a swipe in Swipe settings. Otherwise a tap removes just one character.", .tapUndo),
+        ("Hide a typo","Hold a suggestion and choose Forget. You can bring it back later from ••• → Word lists → Hidden.", .capture("Hidden")),
+        KeyboardSession.supportsAI ? ("Explore the sparkle row","Hold the sparkles to learn where the extra choices come from. Apple’s on-device AI can add alternatives while you type.", .rows) : nil,
+        ("Adjust the number of choices","Open Keyboard settings → Typing → Suggestions. Fewer choices leave more room for long words.", .capture("Local")),
+        ("Change your colours","Open Theme and keys → Theme to try one of 20 palettes. Reopen the keyboard to see the change.", .palette),
+        ("Keep digits within reach","With the number row hidden, tap 123 to get the digits. Tap abc to return to letters.", .digits),
+        KeyboardSession.supportsAI ? ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Topbox or from on-device AI.", .picks) : nil,
+        ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Topbox.", .learning),
+        ("Make tapping easier","If your finger slips and a tap becomes a swipe, try Higher tap tolerance under Typing.", .tolerance),
+        ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Topbox keeps just one space.", .next),
+        ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys.", .shortcut),
+        KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.", .path) : nil,
+        ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own.", .capture("Pairs")),
+        ("Moving to a new device?","Open Import / Export in Topbox. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning.", .transfer),
+        ("Make your own theme","In Theme and keys → Theme, tap Custom. Start from a theme you like, pick your colours and tap Save. Reopen the keyboard to try it.", .palette),
+        ("Go back a few words","Accepted the wrong word? Backspace until the cursor is right after its last letter. Tap one of the original suggestions to replace it.", .revisit),
+        ("How far back can I go?","Topbox remembers the choices for your last 10 words in this field. Change Words to revisit under Typing, or set it to zero to turn it off.", .revisit),
+        ("Celebrate a name","Add a name to Confetti words under Typing. Type or swipe it for a burst of colour.", .confetti),
+        ("Adjust key height","In Theme and keys, set portrait and landscape key heights separately. Try 48 points for taller keys or 40 to see more of your text.", .height),
+        ("Move the tap bubble","In Theme and keys, choose Top, Left, Bottom or Right for the portrait preview. Turn off Portrait tap bubbles if you prefer to type without them.", .bubble),
+        ("Slide to a key in landscape","Keep your finger down and slide until the bubble shows the key you want. Lift to type it. Choose Left or Right under Theme and keys → Landscape preview. Turn off Landscape tap bubbles to see them only as you slide.", .bubble),
+        (landscapeTitle,"Turn your iPhone sideways for a single row of keys. Tap 123 for numbers and punctuation. Tap ABC to return to letters.", .landscape),
+        ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.", .punctuation)
+    ]
+    private static let tips = allTips.compactMap { $0 }
 
     @Environment(\.scenePhase) private var phase
     @AppStorage("dailyTip.position") private var position = ""
@@ -786,7 +795,7 @@ private struct DailyTip:View {
                 Text("\(index + 1) of \(count)").font(.caption.monospacedDigit())
             }
             Text(tip.0).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            Text(tip.1).fixedSize(horizontal:false,vertical:true)
+            GuideContent(item:Guide(tip.0,tip.1,picture:tip.2))
             HStack {
                 Button { step(-1) } label: { Label("Previous",systemImage:"chevron.left").frame(minHeight:44) }
                 Spacer()
@@ -821,7 +830,7 @@ private struct SettingsView: View {
                         diagnosticError = false
                     } catch { diagnosticError = true }
                 }))
-                info(KeyboardSession.supportsAI ? .diagnostics : Guide("Swipe logs","Recording stays on until you turn it off. Open ••• → Swipe logs to review your swipe paths and suggestions. Check for private text before sharing a log."))
+                info(KeyboardSession.supportsAI ? .diagnostics : Guide("Swipe logs","Recording stays on until you turn it off. Open ••• → Swipe logs to review your swipe paths and suggestions. Check for private text before sharing a log.", picture:.reports))
             }
             if diagnosticError { Text("Couldn’t change Swipe logs. Try again.").foregroundStyle(.red) }
         } header: {
@@ -940,7 +949,7 @@ private struct SettingsView: View {
                 }
             }
             if !KeyboardSession.supportsAI && setting == .words {
-                info(Guide("Suggestions","Choose how many words fit in each row. Six gives you up to twelve choices. Fewer choices leave more room for long words."))
+                info(Guide("Suggestions","Choose how many words fit in each row. Six gives you up to twelve choices. Fewer choices leave more room for long words.", picture:.capture("Local")))
             } else {
                 info(.setting(setting))
             }
@@ -1048,6 +1057,22 @@ private struct SettingsView: View {
                 }
                 info(.theme)
             }
+            number(.keyHeight)
+            option(.portraitPreview,$prefs.portraitBubbles)
+            if prefs.portraitBubbles {
+                Picker("Portrait preview",selection:$prefs.portraitDirection) {
+                    ForEach(PortraitPreview.allCases,id:\.self) { Text($0.title).tag($0) }
+                }
+            }
+            number(.landscapeHeight)
+            HStack {
+                Picker("Landscape preview",selection:$prefs.previewRight) {
+                    Text("Left").tag(false)
+                    Text("Right").tag(true)
+                }
+                info(.preview)
+            }
+            option(.tapPreview,$prefs.tapBubbles,"Landscape tap bubbles")
             option(.numberRow,Binding(get:{ prefs.showDigits },set:{ prefs.numberRow = $0 }))
             HStack(spacing:4) {
                 DisclosureGroup {
@@ -1105,7 +1130,7 @@ private struct SettingsView: View {
                     saveImmediate(theme:false)
                 }.buttonStyle(.borderless)
                 Spacer()
-                info(KeyboardSession.supportsAI ? .defaults : Guide("Restore swipe defaults","Reset timing and movement, show six suggestions per row and turn cycling and swipe deletion back on. Tapping backspace deletes one character."))
+                info(KeyboardSession.supportsAI ? .defaults : Guide("Restore swipe defaults","Reset timing and movement, show six suggestions per row and turn cycling and swipe deletion back on. Tapping backspace deletes one character.", picture:.defaults))
             }
         }
     }

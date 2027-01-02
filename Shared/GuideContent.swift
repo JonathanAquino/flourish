@@ -71,6 +71,64 @@ struct GuideContent: View {
 
     @ViewBuilder private var diagram: some View {
         switch item.picture {
+        case .capture(let name):
+            capture(name)
+        case .landscape:
+            Image("topbox-landscape.jpg").resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius:8))
+        case .privacy:
+            HStack {
+                Label("Allow Full Access",systemImage:"hand.raised")
+                Spacer()
+                Toggle("",isOn:.constant(false)).labelsHidden()
+            }
+        case .transfer:
+            HStack(spacing:12) {
+                Image(systemName:"iphone")
+                Image(systemName:"arrow.right")
+                Label("Files",systemImage:"folder").keyShape()
+                Image(systemName:"arrow.right")
+                Image(systemName:"iphone")
+            }
+        case .defaults:
+            Label("Restore swipe defaults",systemImage:"arrow.counterclockwise").keyShape()
+        case .reset:
+            Label("Erase learning",systemImage:"trash").foregroundStyle(.red).keyShape()
+        case .revisit:
+            HStack {
+                Text("the pat|").bold()
+                Image(systemName:"arrow.right")
+                Text("path").padding(.horizontal,8).keyShape(selected:true)
+                Image(systemName:"arrow.right")
+                Text("the path|").bold()
+            }
+        case .confetti:
+            Label("Topbox",systemImage:"party.popper.fill").symbolRenderingMode(.multicolor).font(.title2)
+        case .browse:
+            Label("One tip each day",systemImage:"calendar")
+        case .bubble:
+            HStack(spacing:5) {
+                Text("g").font(.title.bold()).padding(.horizontal,12).keyShape(selected:true)
+                ForEach(["e","f","g","h","i"],id:\.self) { key in
+                    Text(key).frame(width:25).keyShape(selected:key == "g")
+                }
+            }
+        case .height:
+            HStack(alignment:.bottom,spacing:18) {
+                ForEach([36,44,56],id:\.self) { height in
+                    VStack {
+                        Text("a").font(.title2).frame(width:42,height:CGFloat(height)-14)
+                            .keyShape(selected:height == 44)
+                        Text("\(height) pt").font(.caption)
+                    }
+                }
+            }
+        case .prefix:
+            HStack {
+                Text("missp").bold()
+                Image(systemName:"arrow.right")
+                Text("misspell").padding(.horizontal,8).keyShape(selected:true)
+            }
         case .rows:
             capture("Rows")
         case .cycle:
@@ -169,6 +227,7 @@ struct GuideContent: View {
             }
         case .add:
             VStack(spacing:5) {
+                capture("Tools")
                 HStack {
                     Text("Nathan")
                     Image(systemName:"plus")

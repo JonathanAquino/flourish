@@ -20,6 +20,7 @@ private struct SuggestionLabel:View {
 
 private struct AIHelpButton:View {
     let empty:Bool
+    let height:CGFloat
     let base:Color
     let show:()->Void
 
@@ -32,7 +33,7 @@ private struct AIHelpButton:View {
                 Image(systemName:"questionmark.circle.fill").font(.system(size:11,weight:.bold))
                     .background(base,in:Circle())
             }
-            .frame(width:28).frame(maxHeight:.infinity).contentShape(Rectangle())
+            .scaleEffect(min(1,height/28)).frame(width:28).frame(maxHeight:.infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture(minimumDuration:0.4).onEnded { _ in show() })
@@ -61,6 +62,36 @@ struct Board: View {
     @State private var times = [TimeInterval]()
     @GestureState private var dragging = false
     @State private var tracing = false
+    private struct TapBubble {
+        let id = UUID()
+        let text:String
+        let point:CGPoint
+    }
+    @State private var bubble:TapBubble?
+    private func preview(_ text:String, at point:CGPoint) {
+        guard controller.mode == .typing, controller.history.tuning?[PortraitPreview.tapKey] != 0 else { return }
+        bubble = TapBubble(text:text,point:point)
+    }
+    private func tapPreview(_ text:String) -> some Gesture {
+        SpatialTapGesture(coordinateSpace:.named("swipeBoard")).onEnded { tap in
+            preview(text,at:tap.location)
+        }
+    }
+    @ViewBuilder private var portraitBubble:some View {
+        if let bubble, controller.mode == .typing, !tracing {
+            GeometryReader { g in
+                let direction = PortraitPreview(rawValue:controller.history.tuning?[PortraitPreview.directionKey] ?? 0) ?? .top
+                let centre = direction.centre(at:bubble.point,in:g.size,row:g.size.height/CGFloat(controller.typingRows))
+                Text(verbatim:bubble.text)
+                    .font(.system(size:34,weight:.semibold,design:.rounded))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(controller.palette.base)
+                    .frame(width:50,height:50)
+                    .background(ink,in:RoundedRectangle(cornerRadius:12))
+                    .position(centre)
+            }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
     @State private var swipeFrames = SwipeFrames.defaultValue
     private func steer(_ location:CGPoint) {
         controller.steerSwipe(SwipeRegion.hit(location,frames:swipeFrames))
@@ -76,8 +107,11 @@ struct Board: View {
     private var ink: Color { controller.palette.ink }
     private var letters: Color { controller.palette.letters }
     private var accents: Color { controller.palette.accents }
+    private var compactFont:CGFloat {
+        controller.mode == .typing ? min(22,CGFloat(controller.history.value(.keyHeight)-4)*0.8) : 22
+    }
     private func tile(_ label:String,_ special:Bool = false) -> some View {
-        Text(label).font(.system(size:label.count > 2 ? 15 : 22,weight:.medium,design:.rounded))
+        Text(label).font(.system(size:label.count > 2 ? min(15,compactFont) : compactFont,weight:.medium,design:.rounded))
             .minimumScaleFactor(0.6).lineLimit(1).frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(special ? accents : letters,in:RoundedRectangle(cornerRadius:9))
             .padding(2).contentShape(Rectangle())
@@ -85,13 +119,16 @@ struct Board: View {
     private func key(_ label:String,_ special:Bool = true,_ action:@escaping ()->Void) -> some View {
         Button(action:action) { tile(label,special) }.buttonStyle(.plain)
     }
+    private func typingKey(_ label:String,_ special:Bool = false,_ action:@escaping ()->Void) -> some View {
+        key(label,special,action).simultaneousGesture(tapPreview(label == "space" ? "␣" : label))
+    }
     private func symbolGrid(_ page:KeyboardSession.SymbolPage, size:CGSize) -> some View {
         let height = size.height/3
         return VStack(spacing:0) {
             ForEach([KeyboardSession.SymbolPage.brackets,page.middle],id:\.self) { row in
                 HStack(spacing:0) {
                     ForEach(Array(row),id:\.self) { mark in
-                        key(String(mark),false) { controller.type(String(mark)) }
+                        typingKey(String(mark),false) { controller.type(String(mark)) }
                             .frame(width:size.width/10)
                     }
                 }.frame(height:height)
@@ -100,9 +137,9 @@ struct Board: View {
                 key(page.switchLabel) { controller.switchSymbols() }
                     .accessibilityLabel(page == .punctuation ? "More symbols" : "Punctuation")
                 ForEach(Array(KeyboardSession.SymbolPage.common),id:\.self) { mark in
-                    key(String(mark),false) { controller.type(String(mark)) }
+                    typingKey(String(mark),false) { controller.type(String(mark)) }
                 }
-                DeleteKey(controller:controller,rowWidth:size.width).zIndex(2)
+                DeleteKey(controller:controller,rowWidth:size.width).simultaneousGesture(tapPreview("⌫")).zIndex(2)
             }.frame(height:height)
         }.frame(width:size.width,height:size.height)
     }
@@ -150,6 +187,7 @@ struct Board: View {
                 tracing = Recognizer.distance(value.startLocation,value.location) > w*(controller.history.steadier ? 0.86 : 0.62)
             }
             if tracing && controller.mode != .add {
+                if bubble != nil { bubble = nil }
                 controller.previewSwipe(points.map { CGPoint(x:$0.x/w,y:$0.y/h) },times:times)
             }
         }.onEnded { value in
@@ -158,7 +196,12 @@ struct Board: View {
             let y = max(0,min(2,Int(start.y/h)))
             let x = max(0,min(rows[y].count-1,Int(start.x/w-[0,0.5,1.5][y])))
             if controller.mode == .add || !points.contains(where:{ Recognizer.distance($0,start) > w*(controller.history.steadier ? 0.86 : 0.62) }) {
-                controller.type(String(Array(rows[y])[x]))
+                let letter = String(Array(rows[y])[x])
+                if let frame = swipeFrames[.grid] {
+                    let point = CGPoint(x:frame.minX+(CGFloat(x)+[0.5,1,2][y])*w,y:frame.minY+(CGFloat(y)+0.5)*h)
+                    preview(controller.shift ? letter.uppercased() : letter,at:point)
+                }
+                controller.type(letter)
             } else {
                 if controller.swipeLocked { steer(value.location) }
                 let path = controller.swipeLocked ? points : points+[value.location]
@@ -174,7 +217,7 @@ struct Board: View {
             key(controller.shift ? "⬆" : "⇧") { controller.shift.toggle() }.frame(width:w*1.45,height:h).accessibilityLabel("Shift")
         }
         .overlay(alignment:.bottomTrailing) {
-            DeleteKey(controller:controller,rowWidth:size.width).frame(width:w*1.45,height:h)
+            DeleteKey(controller:controller,rowWidth:size.width).simultaneousGesture(tapPreview("⌫")).frame(width:w*1.45,height:h)
         }
     }
     private func guesses(second:Bool = false) -> some View {
@@ -209,7 +252,7 @@ struct Board: View {
     private var digits:some View {
         HStack(spacing:0) {
             ForEach(Array("1234567890"),id:\.self) { n in
-                key(String(n),false) { controller.type(String(n)) }
+                typingKey(String(n),false) { controller.type(String(n)) }
             }
         }
     }
@@ -219,7 +262,7 @@ struct Board: View {
         let empty = controller.pendingForget != nil || (live ? controller.liveSecondWords.isEmpty : items.isEmpty)
         return HStack(spacing:0) {
             if controller.showsAIRow && (live || !controller.showingStarters) {
-                AIHelpButton(empty:empty,base:controller.palette.base) { help = .aiRow }
+                AIHelpButton(empty:empty,height:CGFloat(controller.history.value(.keyHeight)),base:controller.palette.base) { help = .aiRow }
             }
             if empty {
                 Text(verbatim:controller.aiProgress.label)
@@ -536,7 +579,7 @@ struct Board: View {
         let emoji = controller.history.opensEmoji
         let mark = controller.history.shortcutLabel
         return GeometryReader { g in
-            let h = max(0,g.size.height - 4)
+            let h = min(48,max(0,g.size.height - 4))
             VStack(spacing:0) {
                 if emoji {
                     Text(verbatim:mark).font(.system(size:h*0.36,weight:.bold))
@@ -610,10 +653,15 @@ struct Board: View {
             if controller.emojiQuery != nil {
                 key("abc") { controller.endEmoji() }.accessibilityLabel("Close emoji search")
             } else { emojiKey }
-            key("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
-            PunctuationKey(palette:controller.palette,picker:picker,send:controller.type)
-                .frame(width:width*picker.keyWidthFraction).zIndex(10)
-            key(controller.emojiQuery == nil ? "↵" : "✓") { controller.type("\n") }
+            typingKey("space",false) { controller.type(" ") }.frame(width:width*(controller.needsGlobe ? 0.28 : 0.38))
+            GeometryReader { g in
+                PunctuationKey(palette:controller.palette,picker:picker) { symbol in
+                    let frame = g.frame(in:.named("swipeBoard"))
+                    preview(symbol,at:CGPoint(x:frame.midX,y:frame.midY))
+                    controller.type(symbol)
+                }
+            }.frame(width:width*picker.keyWidthFraction).zIndex(10)
+            typingKey(controller.emojiQuery == nil ? "↵" : "✓",true) { controller.type("\n") }
                 .accessibilityLabel(controller.emojiQuery == nil ? "Return" : "Insert first emoji")
         }
     }
@@ -722,6 +770,13 @@ struct Board: View {
         .onPreferenceChange(SwipeFrames.self) { swipeFrames = $0 }
         .foregroundStyle(ink)
         .background(controller.palette.base)
+        .overlay { portraitBubble }
+        .task(id:bubble?.id) {
+            guard let id = bubble?.id else { return }
+            try? await Task.sleep(for:.milliseconds(200))
+            if !Task.isCancelled && bubble?.id == id { bubble = nil }
+        }
+        .onDisappear { bubble = nil }
         .overlay { ConfettiBurst(event:controller.celebration) }
         .allowsHitTesting(help == nil).accessibilityHidden(help != nil)
         .overlay {
@@ -851,8 +906,8 @@ private struct PunctuationKey:View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             VStack(spacing:0) {
-                Text(verbatim:picker.hint).font(.system(size:12,weight:.semibold))
-                Text(".").font(.system(size:21,weight:.bold)).frame(height:15)
+                if h >= 32 { Text(verbatim:picker.hint).font(.system(size:12,weight:.semibold)) }
+                Text(".").font(.system(size:min(21,h*0.7),weight:.bold)).frame(height:min(15,h-4))
             }.frame(width:w-4,height:h-4)
             .background(palette.accents,in:RoundedRectangle(cornerRadius:9)).padding(2)
             .contentShape(Rectangle())
@@ -1028,92 +1083,131 @@ private struct ScanProgress:View {
     }
 }
 
-// Tap-only layout. Both the digit panel and the punctuation picker stay
+// Tap or slide to one key. Digits and punctuation share the 123 panel
 // within the strip so the host app keeps the rest of the screen.
 @MainActor private struct LandscapeStrip:View {
     @ObservedObject var controller:KeyboardSession
-    @State private var digits = false
-    @GestureState private var point:CGPoint?
+    private enum Panel { case letters, numbers }
+    @State private var panel = Panel.letters
     private var palette:Palette { controller.palette }
     private var picker:PunctuationPicker { PunctuationPicker(controller.history.punctuation) }
 
     private func tile(_ text:String, special:Bool) -> some View {
-        Text(verbatim:text).font(.system(size:text.count > 1 ? 13 : 18,weight:.medium,design:.rounded))
-            .lineLimit(1).minimumScaleFactor(0.65)
+        Text(verbatim:text).font(.system(size:min(text.count > 1 ? 13 : 18,CGFloat(controller.history.value(.landscapeHeight)-4)*0.8),weight:.medium,design:.rounded))
+            .lineLimit(1).minimumScaleFactor(0.5)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(special ? palette.accents : palette.letters,in:RoundedRectangle(cornerRadius:5))
             .padding(.horizontal,0.8).padding(.vertical,2).contentShape(Rectangle())
     }
 
-    private func key(_ text:String,_ name:String,unit:CGFloat,scale:CGFloat = 1,
-                     action:@escaping ()->Void) -> some View {
-        Button(action:action) { tile(text,special:true) }
-            .frame(width:unit*scale).accessibilityLabel(name)
+    private struct Touch {
+        var location:CGPoint
+        var sliding:Bool
+    }
+    private struct Tap {
+        let id = UUID()
+        let index:Int
+        let text:String
+    }
+    @GestureState private var finger:Touch?
+    @State private var lastTap:Tap?
+    private var tapBubbles:Bool { controller.history.tuning?[LandscapePreview.tapKey] != 0 }
+
+    private struct Key {
+        let text:String
+        let name:String
+        var special = true
+        let press:()->Void
     }
 
-    private func punctuation(_ width:CGFloat) -> some View {
-        GeometryReader { g in
-            let marks = picker
-            tile(".",special:true)
-                .overlay(alignment:.topLeading) {
-                    if let point {
-                        HStack(spacing:0) {
-                            ForEach(marks.options.indices,id:\.self) { i in
-                                tile(marks.options[i],special:marks.index(point,in:g.size) == i)
-                                    .frame(width:width)
-                            }
-                        }
-                        .frame(width:width*CGFloat(marks.options.count),height:g.size.height)
-                        .background(palette.base)
-                        .offset(x:-CGFloat(marks.tap)*width)
-                        .allowsHitTesting(false)
-                    }
-                }
-                .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
-                    .updating($point) { value,state,_ in state = value.location }
-                    .onEnded { value in
-                        if let index = marks.index(value.location,in:g.size) { controller.type(marks.options[index]) }
-                    })
-                .accessibilityLabel("Period")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { controller.type(".") }
-                .accessibilityActions {
-                    ForEach(marks.options,id:\.self) { mark in
-                        Button(mark) { controller.type(mark) }
-                    }
-                }
-        }.frame(width:width).zIndex(1)
+    private var keys:[Key] {
+        var result:[Key] = []
+        if controller.needsGlobe {
+            result.append(Key(text:"🌐",name:"Next keyboard") { controller.nextKeyboard() })
+        }
+        let letters = panel == .letters
+        result.append(Key(text:letters ? "123" : "ABC",name:letters ? "Numbers and punctuation" : "Letters") {
+            panel = letters ? .numbers : .letters
+            controller.shift = false
+        })
+        if letters {
+            result.append(Key(text:controller.shift ? "⬆" : "⇧",name:"Shift") { controller.shift.toggle() })
+        }
+        let symbols = letters ? "abcdefghijklmnopqrstuvwxyz".map(String.init)
+                              : "1234567890".map(String.init) + picker.landscapeOptions
+        for symbol in symbols {
+            let label = controller.shift ? symbol.uppercased() : symbol
+            result.append(Key(text:label,name:label,special:false) { controller.type(symbol) })
+        }
+        result.append(Key(text:"␣",name:"Space") { controller.type(" ") })
+        result.append(Key(text:"⌫",name:"Backspace") { controller.erase() })
+        result.append(Key(text:"↵",name:"Return") { controller.type("\n") })
+        return result
     }
 
     var body:some View {
         GeometryReader { g in
-            let globe = controller.needsGlobe
-            let unit = g.size.width / (34 + (globe ? 1.25 : 0))
-            let keys = digits ? "1234567890" : "abcdefghijklmnopqrstuvwxyz"
+            let items = keys
+            let unit = g.size.width / CGFloat(items.count)
+            let active = finger.flatMap { LandscapePreview.index($0.location,size:g.size,count:items.count) }
+            let bubble = finger == nil ? lastTap?.index : (tapBubbles || finger?.sliding == true ? active : nil)
             HStack(spacing:0) {
-                if globe {
-                    Button { controller.nextKeyboard() } label: {
-                        Image(systemName:"globe").font(.system(size:15))
-                            .frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
-                    }.frame(width:unit*1.25).accessibilityLabel("Next keyboard")
+                ForEach(items.indices,id:\.self) { i in
+                    let key = items[i]
+                    Button(action:key.press) {
+                        if key.text == "🌐" {
+                            Image(systemName:"globe").frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else {
+                            tile(key.text,special:key.special)
+                        }
+                    }.frame(width:unit)
+                        .accessibilityLabel(key.name)
+                        .overlay {
+                            if active == i {
+                                RoundedRectangle(cornerRadius:5).strokeBorder(palette.ink,lineWidth:2)
+                            }
+                        }
                 }
-                key(digits ? "ABC" : "123",digits ? "Letters" : "Numbers",unit:unit,scale:1.6) {
-                    digits.toggle()
-                    controller.shift = false
-                }
-                if !digits {
-                    key(controller.shift ? "⬆" : "⇧","Shift",unit:unit) { controller.shift.toggle() }
-                }
-                ForEach(Array(keys),id:\.self) { c in
-                    Button { controller.type(String(c)) } label: {
-                        tile(controller.shift ? String(c).uppercased() : String(c),special:false)
-                    }.frame(width:unit*(digits ? 2.7 : 1))
-                }
-                key("␣","Space",unit:unit,scale:1.9) { controller.type(" ") }
-                punctuation(unit*1.1)
-                key("⌫","Backspace",unit:unit,scale:1.3) { controller.erase() }
-                key("↵","Return",unit:unit,scale:1.1) { controller.type("\n") }
             }.buttonStyle(.plain).foregroundStyle(palette.ink)
+            // A single touch surface permits sliding between keys. VoiceOver uses the buttons.
+            .overlay {
+                Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
+                    .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+                        .updating($finger) { event,state,_ in
+                            let moved = state?.sliding == true || abs(event.translation.width) >= 3
+                            state = Touch(location:event.location,sliding:moved)
+                        }
+                        .onEnded { event in
+                            lastTap = nil
+                            if let i = LandscapePreview.index(event.location,size:g.size,count:items.count) {
+                                if tapBubbles && finger?.sliding != true && abs(event.translation.width) < 3 {
+                                    lastTap = Tap(index:i,text:items[i].text)
+                                }
+                                items[i].press()
+                            }
+                        })
+            }
+            .overlay(alignment:.topLeading) {
+                if let i = bubble, items.indices.contains(i) {
+                    let width:CGFloat = 66
+                    let x = LandscapePreview.centre(key:(CGFloat(i)+0.5)*unit,width:g.size.width,
+                        bubble:width,right:controller.history.tuning?[LandscapePreview.sideKey] == 1)
+                    Text(verbatim:finger == nil ? (lastTap?.text ?? items[i].text) : items[i].text)
+                        .font(.system(size:min(42,g.size.height*0.78),weight:.bold,design:.rounded))
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .foregroundStyle(palette.base)
+                        .frame(width:width,height:g.size.height)
+                        .background(palette.ink,in:RoundedRectangle(cornerRadius:12))
+                        .position(x:x,y:g.size.height/2)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .task(id:lastTap?.id) {
+                guard let id = lastTap?.id else { return }
+                try? await Task.sleep(for:.milliseconds(200))
+                if !Task.isCancelled && lastTap?.id == id { lastTap = nil }
+            }
+            .environment(\.layoutDirection,.leftToRight)
         }.background(palette.base)
     }
 }
@@ -1130,7 +1224,7 @@ private struct ScanProgress:View {
         let armed = controller.wordDrag(delta)
         HStack(spacing:2) {
             if enabled { Image(systemName:"arrow.left").font(.system(size:11,weight:.bold)) }
-            Image(systemName:"delete.left").font(.system(size:19,weight:.medium))
+            Image(systemName:"delete.left").font(.system(size:min(19,CGFloat(controller.history.value(.keyHeight)-4)*0.8),weight:.medium))
         }.foregroundStyle(armed ? controller.palette.base : controller.palette.ink)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(armed ? controller.palette.ink : controller.palette.accents,in:RoundedRectangle(cornerRadius:9))

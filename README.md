@@ -39,7 +39,7 @@ Try swiping *coffee*. Lift on the last letter to accept the first suggestion, or
 
 Topbox keeps the visible choices in memory for this field. It matches the word and fingerprints of the text on both sides of the cursor, so the two occurrences of *very* in *very very good* can have different choices. If the surrounding text changes, Topbox falls back to ordinary suggestions. It leaves out predictions for the following word. Closing the keyboard clears the rows. Pause learning disables this feature.
 
-**Type in landscape.** Turn your iPhone sideways to get one row of letters in alphabetical order. Tap **123** for digits and **ABC** to switch back. Slide from the period to choose punctuation. Shift, space, backspace and return are on the same row. Landscape uses direct taps without swipe recognition, suggestions, AI or learning.
+**Landscape mode.** Turn your iPhone sideways to get one row of letters in alphabetical order. Tap **123** for all ten digits and 17 punctuation marks. Each key has the same width on both panels. Tap **ABC** to return to letters. Shift, space, backspace and return are on the same row. Tap a key or slide along the row and lift when the preview shows the key you want. Lift outside the row to cancel. Choose **Left** or **Right** under **Theme and keys → Landscape preview**. Turn off **Landscape tap bubbles** to see previews only while sliding. Landscape has no word swiping, suggestions, AI or learning.
 
 ![Topbox in landscape with an alphabetical keyboard in one row below the search results](docs/topbox-landscape.jpg)
 
@@ -52,6 +52,8 @@ Open **Topbox → Keyboard settings**. If you see **Apply to keyboard**, tap it 
 ### Keys and punctuation
 
 - **Period key.** Tap for a period. Slide one place left for a comma or right for a question mark. Slide off the popup and lift to cancel. The default order from left to right is `- $ ' ! @ # , . ?`.
+- **Theme and keys → Portrait tap bubbles.** Choose Top, Left, Bottom or Right for the enlarged key, or turn it off. Swipe typing skips the preview.
+- **Theme and keys → Portrait key height and Landscape key height.** Set the row height separately for each orientation, from 16 to 80 points. Both start at 44.
 - **Theme and keys → Punctuation popup.** Select a position, then choose a symbol. Choosing one already on the row swaps the two. Use **Add** or **Remove** for 2 to 9 positions. The period stays aligned with the key.
 - **Emoji.** Tap the smiley, type or swipe a search term, then tap a result. The checkmark inserts the first match. Searches stay out of your learning and swipe logs.
 - **Theme and keys → Key beside space.** Holding the smiley types a comma by default. Change that shortcut or swap the tap and hold actions.

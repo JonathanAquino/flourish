@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
         F97000000000000000000003 /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F97000000000000000000002; };
         F97000000000000000000001 /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F97000000000000000000002; };
+        D127B5AD0000000000000001 /* Landscape tip in Resources */ = {isa = PBXBuildFile; fileRef = D127B5AD0000000000000002; };
         F93000000000000000000001 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
         F93000000000000000000002 /* GuideShots in Resources */ = {isa = PBXBuildFile; fileRef = F93000000000000000000003; };
         E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001; };
@@ -65,6 +66,7 @@
 
 /* Begin PBXFileReference section */
         F97000000000000000000002 /* Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Brand.xcassets; sourceTree = SOURCE_ROOT; };
+        D127B5AD0000000000000002 /* Landscape tip */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "docs/topbox-landscape.jpg"; sourceTree = SOURCE_ROOT; };
         F93000000000000000000003 /* GuideShots */ = {isa = PBXFileReference; lastKnownFileType = folder; path = GuideShots; sourceTree = "<group>"; };
         E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Preferences.swift; sourceTree = "<group>"; };
         D81000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/GuideContent.swift; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
 				000000000000000000000018 /* Keyboard/Board.swift */,
 				000000000000000000000019 /* words.txt */,
 				F93000000000000000000003 /* GuideShots */,
+				D127B5AD0000000000000002 /* Landscape tip */,
 				D00000000000000000000003 /* Assets.xcassets */,
 				F97000000000000000000002 /* Brand.xcassets */,
 				D00000000000000000000001 /* casing.txt */,
@@ -213,6 +216,7 @@
 				B00000000000000000000007 /* Assets.xcassets in Resources */,
 				F97000000000000000000003 /* Brand.xcassets in Resources */,
 				F93000000000000000000001 /* GuideShots in Resources */,
+				D127B5AD0000000000000001 /* Landscape tip in Resources */,
 				B00000000000000000000006,
 				A65000000000000000000005,
 			);
@@ -281,7 +285,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -295,7 +299,7 @@
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

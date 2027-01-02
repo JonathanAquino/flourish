@@ -613,7 +613,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     func resetSwipeSettings() {
         history.strategy = .path
-        for setting in SwipeSetting.allCases {
+        for setting in SwipeSetting.allCases where setting != .keyHeight && setting != .landscapeHeight {
             history.tuning?.removeValue(forKey:setting.rawValue)
         }
         history.cycleEnabled = nil
@@ -932,10 +932,10 @@ struct SwipeReport:Identifiable,Codable {
     }
 
     func boardHeight(wide:Bool) -> CGFloat {
-        if landscapeStrip { return 44 }
+        if landscapeStrip { return CGFloat(history.value(.landscapeHeight)) }
         if mode == .minimized { return 44 }
         guard mode == .typing else { return wide ? 222 : 300 }
-        return CGFloat(typingRows) * (wide ? 37 : 44)
+        return CGFloat(typingRows) * (wide ? 37 : CGFloat(history.value(.keyHeight)))
     }
     func toggleSymbols() {
         endPreview()
