@@ -111,11 +111,11 @@ Both learning limits sync. A lower limit automatically trims excess counts on re
 
 ## Import / Export
 
-1. Open a blank note in Apple Notes. In the keyboard choose **••• → Import / Export → Export backup → Insert backup**. Keep the entire plain-text JSON note unchanged and private. Notes may sync it.
-2. Copy the entire note. In the Flourish app choose **Import / Export**, paste the text, tap **Preview** and check the counts. **Prepare import** writes a protected temporary copy to the App Group, excluded from device backups. No Full Access is required.
+1. In the Flourish app open **Import / Export**. Tap **Open keyboard** under Export, then **••• → Import / Export → Export → Confirm export** in the Flourish keyboard. Use only the intended field because the current app receives the JSON. Check the counts and tap **Export to Files**. The .json.gz file is gzip compressed and unencrypted.
+2. On the destination device open **Import / Export → Import from Files**. Select the backup and check the preview. **Prepare import** writes a protected temporary copy to the App Group, excluded from device backups. No Full Access is required.
 3. Optionally **Restore settings** in the app. Settings sync as usual. Lower limits can trim existing learning. Export your current data first.
-4. Tap **Open keyboard**. In Flourish choose **••• → Import / Export → Preview import**. Match the ID, then confirm replacement of learning. This replaces words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. It does not merge. Swipe logs and the recording switch are excluded.
-5. Tap **Delete temporary copy** in the app. This leaves your note intact.
+4. Tap **Open keyboard**. In Flourish choose **••• → Import / Export → Import**. Match the ID, then confirm replacement of learning. This replaces words, pairs, picks, custom spellings, recent additions, hidden words, swipe patterns and corrections. It does not merge. Swipe logs and the recording switch are excluded.
+5. Tap **Delete temporary copy** in the app. This leaves your saved file intact.
 
 Version 1 checks SHA-256 over the original UTF-8 payload bytes. This detects accidental changes. Only restore a backup you trust. The size limit is 8 MB.
 

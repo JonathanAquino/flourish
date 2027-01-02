@@ -369,12 +369,25 @@ import Foundation
         let legacyItem = try FlourishBackup.preview(legacy)
         precondition(legacyItem.backup.learning.counts == h.counts && legacyItem.backup.settings == item.backup.settings)
         print("Notes export passed for \(lines.count) lines, longest \(longest) bytes, plus CRLF and legacy JSON")
+        let compressed = try BackupFile.compress(text)
+        precondition(compressed.starts(with:[0x1f,0x8b]) && compressed.count < text.utf8.count)
+        let gzip = dir.appendingPathComponent("Flourish.json.gz")
+        try compressed.write(to:gzip)
+        let unpacked = try BackupFile.read(gzip)
+        let plain = try BackupFile.decode(Data(text.utf8))
+        precondition(unpacked == text && plain == text)
+        var corrupt = compressed
+        corrupt[corrupt.count - 8] ^= 1
+        for invalid in [Data(compressed.dropLast()),corrupt,compressed + compressed,Data([0x1f,0x8b])] {
+            fails { _ = try BackupFile.decode(invalid) }
+        }
+        print("Gzip file round trip passed for \(compressed.count) bytes")
         let settings = item.backup.settings
         precondition(settings.confettiList == "Celebration, yay")
         try settings.save(to:dir.appendingPathComponent("prefs"))
         let saved = try KeyboardPreferences.load(from:dir.appendingPathComponent("prefs"))
         precondition(saved == settings && saved?.theme == 3 && saved?.shortcut == "👀")
-        try FlourishBackup.stage(text,expected:item.hash,at:probe)
+        try FlourishBackup.stage(unpacked,expected:item.hash,at:probe)
         for bad in [String(text.prefix(500)),text.replacingOccurrences(of:"hello",with:"jello"),
                     text.replacingOccurrences(of:"\"version\":1",with:"\"version\":2")] {
             fails { try FlourishBackup.stage(bad,expected:item.hash,at:probe) }

@@ -347,15 +347,6 @@ struct Board: View {
                     keyboardSizeButton(minimized:false)
                     question(.minimize)
                 }.frame(height:44)
-                if Bundle.main.bundleURL.pathExtension == "appex" {
-                    HStack(spacing:0) {
-                        key("Import / Export",false) {
-                            confirm = false
-                            controller.mode = .backup
-                        }
-                        question(.backup)
-                    }.frame(height:44)
-                }
                 HStack(spacing:0) {
                     key("Word lists",false) { confirm = false; controller.mode = .frequencies }
                     question(.frequencies)
@@ -372,6 +363,15 @@ struct Board: View {
                     HStack(spacing:0) {
                         key("Run AI sample",false) { controller.mode = .model; controller.testModel() }
                         question(.sample)
+                    }.frame(height:44)
+                }
+                if Bundle.main.bundleURL.pathExtension == "appex" {
+                    HStack(spacing:0) {
+                        key("Import / Export",false) {
+                            confirm = false
+                            controller.mode = .backup
+                        }
+                        question(.backup)
                     }.frame(height:44)
                 }
                 HStack(spacing:0) {
@@ -1483,8 +1483,8 @@ private struct BackupPanel: View {
             VStack(alignment:.leading,spacing:12) {
                 if !message.isEmpty { Text(message).bold() }
                 if let field = destination {
-                    Text("Insert your settings, words, pairs, picks, hidden words and swipe learning as plain text into the current app? Use a blank private note. Logs are excluded.")
-                    Button("Insert backup") {
+                    Text("Insert your settings and learning into the active field? The current app can read them. Use the Export field in Flourish to save a compressed file. Swipe logs are excluded.")
+                    Button("Confirm export") {
                         do { try controller.exportBackup(into:field) }
                         catch { message = error.localizedDescription }
                         destination = nil
@@ -1503,11 +1503,11 @@ private struct BackupPanel: View {
                     Button("Cancel") { preview = nil }
                 } else {
                     HStack {
-                        Button("Export backup") {
+                        Button("Export") {
                             destination = controller.reportField
-                            message = destination == nil ? "Open a blank note first." : ""
+                            message = destination == nil ? "Open the Export field in Flourish first." : ""
                         }
-                        Button("Preview import") {
+                        Button("Import") {
                             message = ""
                             do { preview = try FlourishBackup.read(FlourishBackup.file()) }
                             catch CocoaError.fileReadNoSuchFile { message = "Prepare the import in the Flourish app first." }

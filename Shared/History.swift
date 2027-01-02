@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import CryptoKit
+import zlib
 
 extension String {
     var wordKey:String { lowercased().replacingOccurrences(of:"’",with:"'") }
@@ -358,15 +359,27 @@ struct FlourishBackup: Codable {
     let settings: KeyboardPreferences
     let learning: History
 
-    static let instructions = """
-    Export
-    Apple Notes is a handy place to keep your backup. Open a new, blank note. On the Flourish keyboard tap ••• → Import / Export → Export backup, then confirm. Keep the whole note unchanged. It contains settings, words, pairs, picks, hidden words and swipe patterns in plain text. Swipe logs are excluded. Notes may sync it to your other devices.
-
-    Import
-    In Notes, Select All and Copy. Open the Flourish app → Import / Export. Paste into the backup field and tap Preview. Review the counts and tap Prepare import. Tap Restore settings if you want to replace your settings. This can sync to other devices through iCloud.
-
-    Tap Open keyboard. On the Flourish keyboard tap ••• → Import / Export → Preview import. Check the backup ID and counts, then confirm to replace your word lists and swipe learning. Return to the app and tap Delete temporary copy. Your note stays in Notes.
+    static let exportSteps = """
+    1. In the Flourish app, tap Import / Export.
+    2. Under Export, tap Open keyboard.
+    3. On the Flourish keyboard, tap ••• → Import / Export.
+    4. Tap Export, then Confirm export.
+    5. In the app, check the counts and tap Export to Files.
+    6. Choose a folder and tap Save.
     """
+
+    static let importSteps = """
+    1. In the Flourish app, tap Import / Export.
+    2. Tap Import from Files and select the .json.gz file.
+    3. Check the counts and tap Prepare import.
+    4. To restore settings, tap Restore settings, then Replace settings.
+    5. To restore learning, tap Open keyboard under Import.
+    6. On the Flourish keyboard, tap ••• → Import / Export → Import.
+    7. Check the backup ID and tap Replace word lists and swipe learning.
+    8. Tap Done. In the app, tap Delete temporary copy. Your file stays in Files.
+    """
+
+    static let instructions = "Export\n" + exportSteps + "\n\nImport\n" + importSteps
     var summary: String {
         "\(learning.counts.count) words · \(learning.pairs.count) pairs · \(learning.names.count) saved spellings · \(learning.hidden?.count ?? 0) hidden · \(learning.picks?.count ?? 0) words with picks · \(learning.shapes.count) swipe patterns · \(learning.rejections.count) corrections\n\(Palette.lookup(settings.theme).name) · \(settings.showDigits ? "Numbers on" : "Numbers off") · \(settings.paused ? "Learning paused" : "Learning on")\nLimits of \(learning.wordLimit) words and \(learning.pairLimit) pairs"
     }
@@ -378,13 +391,13 @@ struct FlourishBackup: Codable {
         case damaged, version, large, limits, stale, invalid, destination
         var errorDescription:String? {
             switch self {
-            case .damaged: return "The backup is incomplete or changed. Copy the entire original note again."
+            case .damaged: return "The backup is incomplete or changed. Try the original file."
             case .version: return "Unsupported backup format. Check for a Flourish update."
             case .large: return "This backup exceeds 8 MB."
             case .limits: return "Increase your learning limits in Keyboard settings or restore the backup’s settings first. Reopen the keyboard and try again."
             case .stale: return "The prepared backup changed. Preview it again."
             case .invalid: return "Invalid backup data. Nothing was imported."
-            case .destination: return "Open a blank note with no text selected and try again."
+            case .destination: return "Tap Open keyboard under Export in the Flourish app and try again."
             }
         }
     }
@@ -485,5 +498,66 @@ extension History {
             theme:themeID ?? 0,paused:paused,live:useModel != false,numberRow:digits,nextWordMode:next,
             learningLimits:learningLimits,steady:steadier,delete:swipeDeleteEnabled,tapUndo:undo,
             cycle:cycleEnabled != false,strategy:swipeStrategy,numbers:tuning ?? [:])
+    }
+}
+
+
+// Files contains a single gzip member with the same checksummed JSON used by
+// the keyboard. Bound decompression independently of the untrusted gzip size.
+enum BackupFile {
+    static let maxBytes = FlourishBackup.limit + 65_536
+    static func compress(_ text:String) throws -> Data {
+        guard text.utf8.count <= FlourishBackup.limit else { throw FlourishBackup.Problem.large }
+        return try transform(Data(text.utf8),compressing:true)
+    }
+    static func decode(_ input:Data) throws -> String {
+        guard input.count <= maxBytes else { throw FlourishBackup.Problem.large }
+        let bytes = input.starts(with:[0x1f,0x8b]) ? try transform(input,compressing:false) : input
+        guard bytes.count <= FlourishBackup.limit else { throw FlourishBackup.Problem.large }
+        guard let text = String(data:bytes,encoding:.utf8) else { throw FlourishBackup.Problem.damaged }
+        return text
+    }
+    static func read(_ url:URL) throws -> String {
+        let file = try FileHandle(forReadingFrom:url)
+        defer { try? file.close() }
+        var data = Data()
+        while let block = try file.read(upToCount:65536), !block.isEmpty {
+            guard data.count + block.count <= maxBytes else { throw FlourishBackup.Problem.large }
+            data.append(block)
+        }
+        return try decode(data)
+    }
+    private static func transform(_ input:Data,compressing:Bool) throws -> Data {
+        var stream = z_stream()
+        let size = Int32(MemoryLayout<z_stream>.size)
+        let status = compressing
+            ? deflateInit2_(&stream,Z_DEFAULT_COMPRESSION,Z_DEFLATED,15+16,8,Z_DEFAULT_STRATEGY,ZLIB_VERSION,size)
+            : inflateInit2_(&stream,15+16,ZLIB_VERSION,size)
+        guard status == Z_OK else { throw FlourishBackup.Problem.invalid }
+        defer {
+            if compressing { deflateEnd(&stream) } else { inflateEnd(&stream) }
+        }
+        let limit = compressing ? maxBytes : FlourishBackup.limit
+        var output = Data()
+        var buffer = [UInt8](repeating:0,count:65536)
+        try input.withUnsafeBytes { (source:UnsafeRawBufferPointer) in
+            stream.next_in = UnsafeMutablePointer(mutating:source.bindMemory(to:UInt8.self).baseAddress)
+            stream.avail_in = uInt(source.count)
+            while true {
+                let result = buffer.withUnsafeMutableBufferPointer { destination in
+                    stream.next_out = destination.baseAddress
+                    stream.avail_out = uInt(destination.count)
+                    return compressing ? deflate(&stream,Z_FINISH) : inflate(&stream,Z_NO_FLUSH)
+                }
+                let count = buffer.count - Int(stream.avail_out)
+                guard output.count + count <= limit else { throw FlourishBackup.Problem.large }
+                output.append(contentsOf:buffer.prefix(count))
+                if result == Z_STREAM_END && stream.avail_in == 0 { break }
+                guard (result == Z_OK || (compressing && result == Z_BUF_ERROR)), count > 0 else {
+                    throw FlourishBackup.Problem.damaged
+                }
+            }
+        }
+        return output
     }
 }

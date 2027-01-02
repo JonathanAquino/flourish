@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Only the host app has the iCloud entitlement. Learning and diagnostics
 // use other stores and never enter this preferences snapshot.
@@ -268,6 +269,60 @@ struct Setup: View {
     }
 }
 
+private struct BackupDocument:FileDocument {
+    static let type = UTType(filenameExtension:"gz") ?? .data
+    static var readableContentTypes:[UTType] { [type] }
+    let bytes:Data
+    init(_ bytes:Data) { self.bytes = bytes }
+    init(configuration:ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw FlourishBackup.Problem.invalid }
+        bytes = data
+    }
+    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents:bytes)
+    }
+}
+
+// Receive the keyboard's one insertText call without laying out the JSON in
+// the editor. Some input methods deliver the change only after insertion.
+private struct BackupReceiver:UIViewRepresentable {
+    var receive:(String)->Void
+    final class Coordinator:NSObject,UITextViewDelegate {
+        var receive:(String)->Void
+        init(_ receive:@escaping (String)->Void) { self.receive = receive }
+        func textView(_ view:UITextView,shouldChangeTextIn range:NSRange,replacementText text:String) -> Bool {
+            if text.utf8.count > 32 { accept(text,from:view) }
+            return false
+        }
+        func textViewDidChange(_ view:UITextView) {
+            guard let text = view.text, !text.isEmpty else { return }
+            view.text = ""
+            if text.utf8.count > 32 { accept(text,from:view) }
+        }
+        private func accept(_ text:String,from view:UITextView) {
+            DispatchQueue.main.async { [weak view,receive] in
+                view?.resignFirstResponder()
+                receive(text)
+            }
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(receive) }
+    func makeUIView(context:Context) -> UITextView {
+        let field = UITextView()
+        field.delegate = context.coordinator
+        field.font = .preferredFont(forTextStyle:.body)
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
+        field.backgroundColor = .clear
+        field.accessibilityLabel = "Receive backup from Flourish keyboard"
+        return field
+    }
+    func updateUIView(_ view:UITextView,context:Context) { context.coordinator.receive = receive }
+}
+
 private struct BackupTransfer:View {
     @State private var text = ""
     @State private var field = ""
@@ -276,7 +331,54 @@ private struct BackupTransfer:View {
     @State private var message = ""
     @State private var confirm = false
     @State private var pendingFile = false
-    @FocusState private var editing:Bool
+    @State private var output:BackupDocument?
+    @State private var saving = false
+    @State private var choosing = false
+    @State private var exportLabel = ""
+    @State private var exportName = ""
+    @State private var exportStatus = ""
+
+    private func receive(_ json:String) {
+        output = nil
+        exportStatus = ""
+        do {
+            let item = try FlourishBackup.preview(json)
+            let compressed = try BackupFile.compress(json)
+            output = BackupDocument(compressed)
+            exportName = "Flourish-\(item.hash.prefix(10)).json.gz"
+            exportLabel = item.label + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
+        } catch { exportStatus = error.localizedDescription }
+    }
+    private func open(_ url:URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try BackupFile.read(url)
+            let item = try FlourishBackup.preview(data)
+            text = data
+            preview = item
+        } catch { message = error.localizedDescription }
+    }
+    private var exportSection:some View {
+        Section {
+            if output != nil {
+                Text(exportLabel)
+                Button("Export to Files") { saving = true }
+                Button("Start over") { self.output = nil; exportStatus = "" }
+            } else {
+                Text(FlourishBackup.exportSteps).font(.callout)
+                BackupReceiver(receive:receive)
+                    .frame(height:48)
+                    .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
+                    .overlay(alignment:.leading) {
+                        Text("Open keyboard").foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
+                    }
+            }
+            if !exportStatus.isEmpty { Text(exportStatus) }
+        } header: { Text("Export") } footer: {
+            Text("The compressed file contains your settings and learning. Anyone with the file can read it. Swipe logs are excluded.")
+        }
+    }
 
     private func load() {
         do {
@@ -297,20 +399,29 @@ private struct BackupTransfer:View {
     }
     var body:some View {
         Form {
-            Section("How it works") { Text(FlourishBackup.instructions).font(.callout) }
-            Section("Backup") {
+            exportSection
+            Section("Import") {
+                Text(FlourishBackup.importSteps).font(.callout)
                 if !pendingFile {
-                    Text("Paste the whole note below.")
-                    TextEditor(text:$text).frame(height:96).font(.caption.monospaced())
-                        .focused($editing).autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .accessibilityLabel("Paste backup from Notes")
-                        .onChange(of:text) { _,_ in preview = nil; message = "" }
-                    Button("Preview") {
-                        editing = false
+                    Button("Import from Files") {
+                        preview = nil
+                        text = ""
                         message = ""
-                        do { preview = try FlourishBackup.preview(text) }
-                        catch { message = error.localizedDescription }
-                    }.disabled(text.isEmpty)
+                        choosing = true
+                    }
+                    DisclosureGroup("Paste an older JSON backup") {
+                        BackupReceiver { json in
+                            preview = nil
+                            text = ""
+                            message = ""
+                            do {
+                                preview = try FlourishBackup.preview(json)
+                                text = json
+                            } catch { message = error.localizedDescription }
+                        }.frame(height:48)
+                            .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
+                            .overlay { Text("Hold to paste").allowsHitTesting(false) }
+                    }
                     if let item = preview {
                         Text(item.label)
                         Text("Prepare a protected copy for the keyboard. It stays on this device until you delete it. This step changes no settings or words.")
@@ -336,7 +447,7 @@ private struct BackupTransfer:View {
                         } message: {
                             Text("Settings sync through iCloud when available. Lower limits can permanently remove older words and pairs on your devices. Export a copy first.")
                         }
-                    Text("To restore learning, use ••• → Import / Export → Preview import on the Flourish keyboard.")
+                    Text("To restore learning, use ••• → Import / Export → Import on the Flourish keyboard.")
                     TextField("Open keyboard",text:$field)
                 }
                 if pendingFile {
@@ -345,10 +456,24 @@ private struct BackupTransfer:View {
                             try FlourishBackup.clear(FlourishBackup.file())
                             prepared = nil
                             pendingFile = false
-                            message = "Temporary copy deleted. Your original note is unchanged."
+                            message = "Temporary copy deleted. Your original file is unchanged."
                         } catch { message = error.localizedDescription }
                     }
                 }
+            }
+
+        }.fileExporter(isPresented:$saving,document:output,contentType:BackupDocument.type,
+                       defaultFilename:exportName) { result in
+            switch result {
+            case .success(let url):
+                exportStatus = "Saved " + url.lastPathComponent
+                output = nil
+            case .failure(let error): exportStatus = error.localizedDescription
+            }
+        }.fileImporter(isPresented:$choosing,allowedContentTypes:[BackupDocument.type,.json,.plainText]) { result in
+            switch result {
+            case .success(let url): open(url)
+            case .failure(let error): message = error.localizedDescription
             }
         }.navigationTitle("Import / Export").navigationBarTitleDisplayMode(.inline)
             .onAppear { load() }.scrollDismissesKeyboard(.interactively)
@@ -396,7 +521,7 @@ private struct FlourishPrivacy:View {
                 Text("What syncs with iCloud").font(.headline)
                 Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Flourish doesn’t sync your learning or swipe logs.")
                 Text("Manual backups").font(.headline)
-                Text("Export inserts your settings and learning as plain text in the current app. Apple Notes may sync that note. Preparing an import saves a protected copy on this device until you delete it. Logs are excluded.")
+                Text("Export sends your settings and learning to the active field. Use the field in Flourish to save a compressed file in Files. The file is unencrypted. Preparing an import saves a protected copy on this device until you delete it. Logs are excluded.")
                 Text("Optional logs").font(.headline)
                 Text("Swipe logs are off by default. If you turn them on, Flourish saves up to 50 logs. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the logs when the keyboard next opens.")
                 Text("Tap ••• → Swipe logs to review or clear logs. Inserting a log shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
@@ -480,7 +605,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","In a blank note in Apple Notes, tap ••• → Import / Export on the keyboard. Copy the backup into Import / Export in the Flourish app on your new phone."),
+        ("Moving to a new device?","Open Import / Export in Flourish. Use the keyboard to export a backup, then tap Export to Files. On your new phone, tap Import from Files and select the file."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 
