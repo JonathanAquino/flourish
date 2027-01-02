@@ -41,6 +41,8 @@ Topbox keeps the visible choices in memory for this field. It matches the word a
 
 **Type in landscape.** Turn your iPhone sideways to get one row of letters in alphabetical order. Tap **123** for digits and **ABC** to switch back. Slide from the period to choose punctuation. Shift, space, backspace and return are on the same row. Landscape uses direct taps without swipe recognition, suggestions, AI or learning.
 
+![Topbox in landscape with an alphabetical keyboard in one row below the search results](docs/topbox-landscape.jpg)
+
 **Minimize the keyboard.** Tap **••• → Minimize keyboard**. Tap **Maximize keyboard** on the compact bar to bring it back.
 
 ## Customize the keyboard
