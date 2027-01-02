@@ -618,10 +618,37 @@ private struct AboutTopbox:View {
                 Link("Topbox website",destination:TopboxLinks.website).font(.headline)
                     .accessibilityHint("Watch a short video of the keyboard in use.")
                 Link("Privacy policy",destination:TopboxLinks.privacy).font(.headline)
+                NavigationLink("Acknowledgements") { TopboxAcknowledgements() }.font(.headline)
                 Divider()
                 Text("Topbox · Build \(Bundle.main.topboxBuild)").font(.callout)
             }.padding(24).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("About Topbox").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct TopboxAcknowledgements:View {
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:20) {
+                Text("Thanks to the people behind these projects.")
+                VStack(alignment:.leading,spacing:6) {
+                    Link("Tatoeba",destination:URL(string:"https://tatoeba.org/en/downloads")!).font(.headline)
+                    Text("I used Tatoeba’s English sentences released under CC0 to count how often words appear on their own and in pairs. Topbox uses those counts to rank suggestions.")
+                }
+                VStack(alignment:.leading,spacing:6) {
+                    Link("Unicode",destination:URL(string:"https://home.unicode.org/")!).font(.headline)
+                    Text("Emoji search uses names and keywords from Unicode Emoji and the Unicode Common Locale Data Repository (CLDR).")
+                    DisclosureGroup("Unicode licence") {
+                        Text(verbatim:EmojiIndex.shared.licence)
+                            .font(.callout).textSelection(.enabled).padding(.top,8)
+                    }
+                }
+                VStack(alignment:.leading,spacing:6) {
+                    Link("zlib",destination:URL(string:"https://zlib.net/")!).font(.headline)
+                    Text("Topbox uses zlib to compress backups when you export them and unpack them when you import them.")
+                }
+            }.padding(24).frame(maxWidth:600,alignment:.leading)
+        }.navigationTitle("Acknowledgements").navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -7,6 +7,7 @@ struct EmojiIndex {
         let searchable:String
     }
     private let rows:[Entry]
+    let licence:String
     static let shared = EmojiIndex()
     static let favorites = "😂❤️😊👍🙏👀👎🥰😍🔥😁🎉😘👏😅🤔😎🙌💕✨😢🤗👌💯😆😬🙂💪🎂🐶☕".map(String.init)
 
@@ -16,7 +17,12 @@ struct EmojiIndex {
         if url == nil { url = URL(fileURLWithPath:"emoji.txt") }
         #endif
         let source = url.flatMap { try? String(contentsOf:$0,encoding:.utf8) } ?? ""
-        rows = source.split(separator:"\n").compactMap { line -> Entry? in
+        let lines = source.split(separator:"\n")
+        let header = lines.prefix { $0.hasPrefix("#") }
+        licence = header.map { String($0.dropFirst(2)) }.joined(separator:"\n")
+            .components(separatedBy:"\n\n").map { $0.replacingOccurrences(of:"\n",with:" ") }
+            .joined(separator:"\n\n")
+        rows = lines.dropFirst(header.count).compactMap { line -> Entry? in
             let fields = line.split(separator:"\t")
             guard fields.count >= 2 else { return nil }
             return Entry(icon:String(fields[0]),name:String(fields[1]),

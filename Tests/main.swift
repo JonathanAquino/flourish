@@ -559,6 +559,9 @@ import Foundation
         d.beforeCursor = "keep "
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         let index = EmojiIndex.shared
+        precondition(index.licence.hasPrefix("UNICODE LICENSE V3"))
+        precondition(index.licence.contains("Unicode, Inc.") && index.licence.hasSuffix("authorization of the copyright holder."))
+        precondition(!index.licence.contains("😀"))
         precondition(Array(index.results("").prefix(7)) == ["😂","❤️","😊","👍","🙏","👀","👎"])
         for (q,icon) in [("eyes","👀"),("thumbs down","👎"),("coffee","☕"),("Canada","🇨🇦"),("thumbs up","👍"),("love","❤️"),("lol","😂")] {
             precondition(index.results(q).prefix(10).contains(icon))
