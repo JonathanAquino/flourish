@@ -447,6 +447,19 @@ struct FlourishBackup: Codable {
               h.shapes.count <= 256, h.rejections.count <= 96, validPaths(h.shapes), validPaths(h.rejections)
         else { throw Problem.invalid }
     }
+    static func importFile(_ source:URL, pending:URL, preferences:URL) throws -> Preview {
+        let data = try BackupFile.read(source)
+        let item = try preview(data)
+        var prefs = item.backup.settings
+        prefs.editedAt = Date()
+        try stage(data,expected:item.hash,at:pending)
+        do { try prefs.save(to:preferences) }
+        catch {
+            try clear(pending)
+            throw error
+        }
+        return item
+    }
     static func stage(_ text:String, expected:String, at url:URL) throws {
         guard try preview(text).hash == expected else { throw Problem.stale }
         var dir = url.deletingLastPathComponent()

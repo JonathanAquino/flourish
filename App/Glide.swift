@@ -324,12 +324,9 @@ private struct BackupReceiver:UIViewRepresentable {
 }
 
 private struct BackupTransfer:View {
-    @State private var text = ""
     @State private var field = ""
-    @State private var preview:FlourishBackup.Preview?
     @State private var prepared:FlourishBackup.Preview?
     @State private var message = ""
-    @State private var confirm = false
     @State private var pendingFile = false
     @State private var output:BackupDocument?
     @State private var saving = false
@@ -353,27 +350,29 @@ private struct BackupTransfer:View {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try BackupFile.read(url)
-            let item = try FlourishBackup.preview(data)
-            text = data
-            preview = item
-        } catch { message = error.localizedDescription }
+            prepared = try FlourishBackup.importFile(url,pending:FlourishBackup.file(),preferences:KeyboardPreferences.file())
+            pendingFile = true
+            PreferenceSync.shared.reconcile()
+            message = "Settings imported. Open the keyboard to import your word lists."
+        } catch {
+            message = error.localizedDescription
+            load()
+        }
     }
     private var exportSection:some View {
         Section {
-            if output != nil {
-                Text(exportLabel)
-                Button("Export to Files") { saving = true }
-                Button("Start over") { self.output = nil; exportStatus = "" }
-            } else {
-                TransferSteps.ListView(steps: TransferSteps.exporting).font(.callout)
-                BackupReceiver(receive:receive)
-                    .frame(height:48)
-                    .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
-                    .overlay(alignment:.leading) {
-                        Text("Open keyboard").foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
-                    }
-            }
+            TransferSteps.ListView(steps: TransferSteps.exporting).font(.callout)
+            BackupReceiver(receive:receive)
+                .frame(height:48)
+                .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
+                .overlay(alignment:.leading) {
+                    Text("Open keyboard").foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
+                }
+            if output != nil { Text(exportLabel) }
+            Button("Export to Files") { saving = true }
+                .disabled(output == nil)
+            Button("Start over") { output = nil; exportStatus = "" }
+                .disabled(output == nil && exportStatus.isEmpty)
             if !exportStatus.isEmpty { Text(exportStatus) }
         } header: { Text("Export") } footer: {
             Text("The compressed file contains your settings and learning. Anyone with the file can read it. Swipe logs are excluded.")
@@ -387,79 +386,32 @@ private struct BackupTransfer:View {
         } catch CocoaError.fileReadNoSuchFile { pendingFile = false }
         catch { pendingFile = true; message = error.localizedDescription }
     }
-    private func restore(_ item:FlourishBackup.Preview) {
-        do {
-            guard try FlourishBackup.read(FlourishBackup.file()).hash == item.hash else { throw FlourishBackup.Problem.stale }
-            var prefs = item.backup.settings
-            prefs.editedAt = Date()
-            try prefs.save(to:KeyboardPreferences.file())
-            PreferenceSync.shared.reconcile()
-            message = "Settings restored. Reopen the keyboard to use them."
-        } catch { message = error.localizedDescription }
-    }
     var body:some View {
         Form {
             exportSection
             Section("Import") {
                 TransferSteps.ListView(steps: TransferSteps.importing).font(.callout)
-                if !pendingFile {
-                    Button("Import from Files") {
-                        preview = nil
-                        text = ""
-                        message = ""
-                        choosing = true
-                    }
-                    DisclosureGroup("Paste an older JSON backup") {
-                        BackupReceiver { json in
-                            preview = nil
-                            text = ""
-                            message = ""
-                            do {
-                                preview = try FlourishBackup.preview(json)
-                                text = json
-                            } catch { message = error.localizedDescription }
-                        }.frame(height:48)
-                            .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
-                            .overlay { Text("Hold to paste").allowsHitTesting(false) }
-                    }
-                    if let item = preview {
-                        Text(item.label)
-                        Text("Prepare a protected copy for the keyboard. It stays on this device until you delete it. This step changes no settings or words.")
-                        Button("Prepare import") {
-                            do {
-                                try FlourishBackup.stage(text,expected:item.hash,at:FlourishBackup.file())
-                                pendingFile = true
-                                prepared = item
-                                preview = nil
-                                text = ""
-                                message = ""
-                            } catch { message = error.localizedDescription }
-                        }
-                    }
-                }
+                Text("Selecting a backup replaces settings. They can sync through iCloud. Lower limits can remove older words and pairs.").font(.footnote)
+                Button("Import from Files") {
+                    message = ""
+                    choosing = true
+                }.disabled(pendingFile)
                 if !message.isEmpty { Text(message).bold() }
                 if let item = prepared {
-                    Text("Ready to import").bold()
                     Text(item.label)
-                    Button("Restore settings") { confirm = true }
-                        .confirmationDialog("Replace keyboard settings?",isPresented:$confirm,titleVisibility:.visible) {
-                            Button("Replace settings",role:.destructive) { restore(item) }
-                        } message: {
-                            Text("Settings sync through iCloud when available. Lower limits can permanently remove older words and pairs on your devices. Export a copy first.")
-                        }
-                    Text("To restore learning, use ••• → Import / Export → Import on the Flourish keyboard.")
-                    TextField("Open keyboard",text:$field)
+                    Text("On the Flourish keyboard, tap ••• → Import / Export → Import to replace word lists and swipe learning.")
                 }
-                if pendingFile {
-                    Button("Delete temporary copy",role:.destructive) {
-                        do {
-                            try FlourishBackup.clear(FlourishBackup.file())
-                            prepared = nil
-                            pendingFile = false
-                            message = "Temporary copy deleted. Your original file is unchanged."
-                        } catch { message = error.localizedDescription }
-                    }
-                }
+                TextField("Open keyboard",text:$field)
+                    .disabled(prepared == nil)
+                Text("After importing, delete the temporary copy to import another backup. Your file stays in Files.").font(.footnote)
+                Button("Delete temporary copy",role:.destructive) {
+                    do {
+                        try FlourishBackup.clear(FlourishBackup.file())
+                        prepared = nil
+                        pendingFile = false
+                        message = "Temporary copy deleted. Your original file is unchanged."
+                    } catch { message = error.localizedDescription }
+                }.disabled(!pendingFile)
             }
 
         }.fileExporter(isPresented:$saving,document:output,contentType:BackupDocument.type,
@@ -605,7 +557,7 @@ private struct DailyTip:View {
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Open Import / Export in Flourish. Use the keyboard to export a backup, then tap Export to Files. On your new phone, tap Import from Files and select the file."),
+        ("Moving to a new device?","Open Import / Export in Flourish. Use the keyboard to export a backup, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 

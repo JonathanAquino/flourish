@@ -387,7 +387,12 @@ import Foundation
         try settings.save(to:dir.appendingPathComponent("prefs"))
         let saved = try KeyboardPreferences.load(from:dir.appendingPathComponent("prefs"))
         precondition(saved == settings && saved?.theme == 3 && saved?.shortcut == "👀")
-        try FlourishBackup.stage(unpacked,expected:item.hash,at:probe)
+        let importedPrefs = dir.appendingPathComponent("imported-prefs")
+        fails { _ = try FlourishBackup.importFile(gzip,pending:probe,preferences:gzip.appendingPathComponent("invalid")) }
+        precondition(!FileManager.default.fileExists(atPath:probe.path))
+        let imported = try FlourishBackup.importFile(gzip,pending:probe,preferences:importedPrefs)
+        let restoredPrefs = try KeyboardPreferences.load(from:importedPrefs)
+        precondition(imported.hash == item.hash && restoredPrefs?.theme == 3 && restoredPrefs?.shortcut == "👀")
         for bad in [String(text.prefix(500)),text.replacingOccurrences(of:"hello",with:"jello"),
                     text.replacingOccurrences(of:"\"version\":1",with:"\"version\":2")] {
             fails { try FlourishBackup.stage(bad,expected:item.hash,at:probe) }

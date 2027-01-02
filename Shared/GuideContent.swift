@@ -14,14 +14,10 @@ struct TransferSteps: View {
     ]
     static let importing: [Step] = [
         (.app, "In Flourish, tap Import / Export."),
-        (.app, "Tap Import from Files and select the .json.gz file."),
-        (.app, "Check the counts and tap Prepare import."),
-        (.app, "To restore settings, tap Restore settings, then Replace settings."),
-        (.app, "To restore learning, tap Open keyboard under Import."),
-        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export → Import."),
-        (.keyboard, "Check the backup ID and tap Replace word lists and swipe learning."),
-        (.keyboard, "Tap Done."),
-        (.app, "Tap Delete temporary copy. Your file stays in Files.")
+        (.app, "Tap Import from Files. Selecting the .json.gz file restores settings immediately."),
+        (.app, "Under Import, tap Open keyboard."),
+        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
+        (.keyboard, "Tap Import to replace word lists and swipe learning.")
     ]
 
     var body: some View {

@@ -1475,6 +1475,7 @@ private struct EmojiResults:View {
 #if os(iOS)
 private struct BackupPanel: View {
     let controller:KeyboardSession
+    @State private var importedID:String?
     @State private var destination:UUID?
     @State private var preview:FlourishBackup.Preview?
     @State private var message = ""
@@ -1482,7 +1483,12 @@ private struct BackupPanel: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 if !message.isEmpty { Text(message).bold() }
-                if let field = destination {
+                if let id = importedID {
+                    Text("Import done · Backup \(id)")
+                        .font(.headline)
+                        .frame(maxWidth:.infinity)
+                        .padding(.vertical,20)
+                } else if let field = destination {
                     Text("Insert your settings and learning into the active field? The current app can read them. Use the Export field in Flourish to save a compressed file. Swipe logs are excluded.")
                     Button("Confirm export") {
                         do { try controller.exportBackup(into:field) }
@@ -1490,34 +1496,38 @@ private struct BackupPanel: View {
                         destination = nil
                     }.buttonStyle(.borderedProminent)
                     Button("Cancel") { destination = nil }
-                } else if let item = preview {
-                    Text(item.label)
-                    Text("Replace all word lists and swipe learning on this device? This cannot be undone. Settings are restored separately in the app.")
-                    Button("Replace word lists and swipe learning",role:.destructive) {
-                        do {
-                            try controller.restoreBackup(from:FlourishBackup.file(),expected:item.hash)
-                            message = "Restored. Tap Done, then Delete temporary copy in the Flourish app."
-                        } catch { message = error.localizedDescription }
-                        preview = nil
-                    }.buttonStyle(.borderedProminent)
-                    Button("Cancel") { preview = nil }
                 } else {
+                    if let item = preview {
+                        Text(item.label)
+                        Text("Import replaces your word lists and swipe learning on this device.")
+                    }
                     HStack {
                         Button("Export") {
                             destination = controller.reportField
                             message = destination == nil ? "Open the Export field in Flourish first." : ""
                         }
                         Button("Import") {
-                            message = ""
-                            do { preview = try FlourishBackup.read(FlourishBackup.file()) }
-                            catch CocoaError.fileReadNoSuchFile { message = "Prepare the import in the Flourish app first." }
-                            catch { message = error.localizedDescription }
+                            guard let item = preview else {
+                                message = "Use Import from Files in the Flourish app first."
+                                return
+                            }
+                            do {
+                                try controller.restoreBackup(from:FlourishBackup.file(),expected:item.hash)
+                                message = ""
+                                importedID = String(item.hash.prefix(10))
+                                preview = nil
+                            } catch { message = error.localizedDescription }
                         }
                     }
                     TransferSteps()
                 }
             }.buttonStyle(.bordered).frame(maxWidth:.infinity,alignment:.leading).padding(12)
         }.font(.callout)
+        .onAppear {
+            do { preview = try FlourishBackup.read(FlourishBackup.file()) }
+            catch CocoaError.fileReadNoSuchFile { preview = nil }
+            catch { message = error.localizedDescription }
+        }
     }
 }
 #endif
