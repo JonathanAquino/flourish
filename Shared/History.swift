@@ -398,7 +398,8 @@ struct FlourishBackup: Codable {
     func encoded() throws -> String {
         try validate()
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
+        // Give Notes short paragraphs instead of one very long line.
+        encoder.outputFormatting = [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
         let body = try encoder.encode(self)
         let text = Self.header + Self.digest(body) + Self.separator + String(decoding:body,as:UTF8.self) + "}"
         guard text.utf8.count <= Self.limit else { throw Problem.large }
@@ -411,7 +412,9 @@ struct FlourishBackup: Codable {
     }
     static func preview(_ text:String) throws -> Preview {
         guard text.utf8.count <= limit + 1024 else { throw Problem.large }
-        let bytes = text.trimmingCharacters(in:.whitespacesAndNewlines).utf8
+        // A paste may change LF to CRLF. JSON string contents use escaped newlines.
+        let bytes = text.trimmingCharacters(in:.whitespacesAndNewlines)
+            .replacingOccurrences(of:"\r\n",with:"\n").replacingOccurrences(of:"\r",with:"\n").utf8
         guard bytes.starts(with:header.utf8) else { throw Problem.version }
         let rest = bytes.dropFirst(header.utf8.count)
         let content = rest.dropFirst(64)

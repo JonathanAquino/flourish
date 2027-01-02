@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 
 @MainActor final class Mock: Document {
@@ -353,7 +354,21 @@ import Foundation
         let text = d.beforeCursor
         precondition(text.utf8.count > 100_000 && !text.contains("reports"))
         _ = try JSONSerialization.jsonObject(with:Data(text.utf8))
+        let lines = text.split(separator:"\n")
+        let longest = lines.map { $0.utf8.count }.max() ?? 0
+        precondition(lines.count > 9000 && longest < 256)
         let item = try FlourishBackup.preview(text+"\n")
+        let windows = try FlourishBackup.preview(text.replacingOccurrences(of:"\n",with:"\r\n"))
+        precondition(windows.hash == item.hash)
+        // Builds 108 and 109 hashed the compact payload.
+        let compact = JSONEncoder()
+        compact.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
+        let old = try compact.encode(item.backup)
+        let digest = SHA256.hash(data:old).map { String(format:"%02x",$0) }.joined()
+        let legacy = #"{"format":"Flourish","version":1,"sha256":"\#(digest)","payload":\#(String(decoding:old,as:UTF8.self))}"#
+        let legacyItem = try FlourishBackup.preview(legacy)
+        precondition(legacyItem.backup.learning.counts == h.counts && legacyItem.backup.settings == item.backup.settings)
+        print("Notes export passed for \(lines.count) lines, longest \(longest) bytes, plus CRLF and legacy JSON")
         let settings = item.backup.settings
         precondition(settings.confettiList == "Celebration, yay")
         try settings.save(to:dir.appendingPathComponent("prefs"))

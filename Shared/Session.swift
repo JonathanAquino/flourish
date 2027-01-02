@@ -1329,7 +1329,7 @@ struct SwipeReport:Identifiable,Codable {
         let value = d.beforeCursor
         // Don't start a next-word request or log when a JSON backup is inserted or pasted.
         let tail = value.suffix(128).trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !tail.hasSuffix("}}}") else { return }
+        guard !tail.hasSuffix("}}}"), !tail.hasSuffix("}\n}}") else { return }
         // Keep the digits available throughout a number, including the pause
         // after a decimal point, grouping mark, date separator or time colon.
         let right = d.afterCursor.first
