@@ -4,7 +4,11 @@ Topbox is an English keyboard for iPhone. You can swipe a word, pause on the las
 
 Topbox works without Full Access. On supported iPhones, Apple’s on-device AI can offer more suggestions in the second row. With AI off or unavailable, both rows show Topbox’s own suggestions.
 
-[Watch the keyboard in action](https://jonathanaquino.com/topbox/) · [Privacy policy](https://jonathanaquino.com/topbox/privacy/) · [Build from source](#build-from-source)
+[Topbox website and video demo](https://jonathanaquino.com/topbox/) · [Privacy policy](https://jonathanaquino.com/topbox/privacy/) · [Build from source](#build-from-source)
+
+<p align="center">
+  <a href="https://jonathanaquino.com/topbox/"><img src="docs/topbox-keyboard.png" width="320" alt="Topbox on iPhone with the swipe trail for screenshot, two rows of suggestions and the red cancel button"></a>
+</p>
 
 ## Set up Topbox on your iPhone
 
