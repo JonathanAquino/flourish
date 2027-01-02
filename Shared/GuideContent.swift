@@ -2,11 +2,11 @@
 import SwiftUI
 
 enum TransferSteps {
-    enum Location: String { case app = "Flourish app", keyboard = "Flourish keyboard", files = "Files" }
+    enum Location: String { case app = "Topbox app", keyboard = "Topbox keyboard", files = "Files" }
     typealias Step = (Location, String)
     static let exporting: [Step] = [
         (.app, "Under Export, tap Open keyboard."),
-        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
+        (.keyboard, "On the Topbox keyboard, tap ••• → Import / Export."),
         (.keyboard, "Tap Export, then Confirm export."),
         (.app, "Check the counts and tap Export to Files."),
         (.files, "Choose a folder and tap Save.")
@@ -14,7 +14,7 @@ enum TransferSteps {
     static let importing: [Step] = [
         (.app, "Tap Import from Files. Selecting the .json.gz file restores settings immediately."),
         (.app, "Under Import, tap Open keyboard."),
-        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
+        (.keyboard, "On the Topbox keyboard, tap ••• → Import / Export."),
         (.keyboard, "Tap Import to replace word lists and swipe learning."),
         (.app, "After Import done, tap Delete temporary import copy in the app. If you no longer need the file in Files, tap Delete export too.")
     ]
@@ -30,7 +30,7 @@ enum TransferSteps {
                         Text("\(i + 1).").monospacedDigit()
                         Group {
                             if location == .app {
-                                Image("FlourishMark", bundle: .main).renderingMode(.original)
+                                Image("TopboxMark", bundle: .main).renderingMode(.original)
                                     .resizable().clipShape(RoundedRectangle(cornerRadius: size * 0.22))
                             } else {
                                 Image(systemName: location == .keyboard ? "keyboard" : "folder")

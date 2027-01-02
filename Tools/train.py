@@ -35,6 +35,10 @@ for phrase in ['very good','my god','good morning','thank you','see you','you so
     word[a]+=120
     word[b]+=120
 vocab = [w for w,n in word.most_common() if len(w)<=24 and (len(w)>1 or w in ['a','i'])]
+# Keep the app name available without shifting existing word IDs.
+if 'topbox' not in vocab:
+    vocab.append('topbox')
+    word['topbox'] = 3
 keep = set(vocab)
 total = 0
 with Path('words.txt').open('w') as f:
@@ -48,6 +52,9 @@ print(len(vocab),'words',total,'pairs')
 # Infer usual spellings from repeated occurrences inside sentences only.
 with Path('casing.txt').open('w') as f:
     for token in sorted(keep):
+        if token == 'topbox':
+            print('Topbox',file=f)
+            continue
         if len(token)<2 or not forms[token]: continue
         spelling, n = forms[token].most_common(1)[0]
         if spelling != token and n >= 2 and forms[token][token] < 3 and n >= 0.90*sum(forms[token].values()):

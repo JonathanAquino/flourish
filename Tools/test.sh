@@ -19,8 +19,8 @@ if xcrun --sdk iphonesimulator --show-sdk-path >/dev/null 2>&1; then
     xcodebuild -project Glide.xcodeproj -target Glide -configuration Debug -sdk iphonesimulator SYMROOT="$out/build" OBJROOT="$out/objects" CODE_SIGNING_ALLOWED=NO build
     app="$out/build/Debug-iphonesimulator/Glide.app"
     for bundle in "$app" "$app/PlugIns/GlideKeys.appex"; do
-        assetutil --info "$bundle/Assets.car" | grep -Eq '"Name"[[:space:]]*:[[:space:]]*"FlourishMark"' || {
-            echo "FlourishMark missing from $bundle" >&2
+        assetutil --info "$bundle/Assets.car" | grep -Eq '"Name"[[:space:]]*:[[:space:]]*"TopboxMark"' || {
+            echo "TopboxMark missing from $bundle" >&2
             exit 1
         }
     done

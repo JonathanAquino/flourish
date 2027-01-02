@@ -269,7 +269,7 @@ struct Board: View {
             case .settings:
                 HStack(spacing:7) {
                     flourishIcon
-                    Text("Flourish Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
+                    Text("Topbox Build \(Bundle.main.flourishBuild)").lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(maxWidth:.infinity)
             case .practice, .review:
                 Text("Swipe  \(controller.suggestion(controller.target))").bold()
@@ -290,7 +290,7 @@ struct Board: View {
                 } else if let theme = controller.pendingTheme {
                     key("Apply "+theme.name,false) { controller.apply(theme) }
                 } else if controller.localItems.isEmpty {
-                    Text(controller.note.isEmpty ? "Flourish" : controller.note)
+                    Text(controller.note.isEmpty ? "Topbox" : controller.note)
                         .font(.headline).frame(maxWidth:.infinity)
                     if controller.history.paused {
                         Image(systemName:"pause.circle").frame(width:54).accessibilityLabel("Learning paused")
@@ -387,7 +387,7 @@ struct Board: View {
                     Text(warning).font(.caption)
                 }
                 if controller.history.paused { Text("Learning paused").font(.caption) }
-                Text("Edit preferences in the Flourish app.").font(.caption)
+                Text("Edit preferences in the Topbox app.").font(.caption)
             }.padding(4)
         }
     }
@@ -422,7 +422,7 @@ struct Board: View {
                 question(.steady)
             }
             HStack(spacing:0) {
-                key(confirm ? "Tap again to erase learning and settings" : "Reset Flourish") {
+                key(confirm ? "Tap again to erase learning and settings" : "Reset Topbox") {
                     if confirm { controller.clear() }
                     confirm.toggle()
                 }
@@ -510,7 +510,7 @@ struct Board: View {
                 question(.live)
                 }.frame(height:44)
                 Text(controller.modelStatus).bold().lineLimit(1).minimumScaleFactor(0.65)
-                Text("Flourish checks Apple’s suggestions against your swipe. A sparkle on the left marks the AI row. Adjust candidate words and previous words in Swipe settings.")
+                Text("Topbox checks Apple’s suggestions against your swipe. A sparkle on the left marks the AI row. Adjust candidate words and previous words in Swipe settings.")
                     .font(.caption).multilineTextAlignment(.center).padding(.horizontal,6)
                 Text("The sample uses a coffee swipe.")
                     .font(.caption).multilineTextAlignment(.center).padding(6)
@@ -619,9 +619,9 @@ struct Board: View {
     }
     private var flourishIcon: some View {
         #if os(iOS)
-        let mark = Image("FlourishMark", bundle: .main)
+        let mark = Image("TopboxMark", bundle: .main)
         #else
-        let mark = Image("Flourish")
+        let mark = Image("Topbox")
         #endif
         return mark.renderingMode(.original)
             .resizable().scaledToFit().frame(width:22,height:22)
@@ -1418,7 +1418,7 @@ private struct ReportBrowser:View {
                     }.frame(height:40)
                 }
             } else {
-                Text(controller.recording ? (controller.modelSupported ? "Recording is on. Swipe a word or type and wait for an AI result." : "Recording is on. Swipe a word to see a log.") : "Enable Swipe logs in Flourish → Keyboard settings. Resume learning if paused.")
+                Text(controller.recording ? (controller.modelSupported ? "Recording is on. Swipe a word or type and wait for an AI result." : "Recording is on. Swipe a word to see a log.") : "Enable Swipe logs in Topbox → Keyboard settings. Resume learning if paused.")
                     .multilineTextAlignment(.center)
             }
         }.padding(.horizontal,10).buttonStyle(.plain).frame(maxHeight:.infinity)
@@ -1489,7 +1489,7 @@ private struct BackupPanel: View {
                         .frame(maxWidth:.infinity)
                         .padding(.vertical,20)
                 } else if let field = destination {
-                    Text("Insert your settings and learning into the active field? The current app can read them. Use the Export field in Flourish to save a compressed file. Swipe logs are excluded.")
+                    Text("Insert your settings and learning into the active field? The current app can read them. Use the Export field in Topbox to save a compressed file. Swipe logs are excluded.")
                     Button("Confirm export") {
                         do { try controller.exportBackup(into:field) }
                         catch { message = error.localizedDescription }
@@ -1504,11 +1504,11 @@ private struct BackupPanel: View {
                     HStack {
                         Button("Export") {
                             destination = controller.reportField
-                            message = destination == nil ? "Open the Export field in Flourish first." : ""
+                            message = destination == nil ? "Open the Export field in Topbox first." : ""
                         }
                         Button("Import") {
                             guard let item = preview else {
-                                message = "Use Import from Files in the Flourish app first."
+                                message = "Use Import from Files in the Topbox app first."
                                 return
                             }
                             do {

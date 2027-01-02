@@ -189,7 +189,7 @@ struct LocalStore {
     }
     // Serialize history operations across sessions. Reads, Forget and Erase must
     // see every earlier snapshot, including those still being written.
-    private static let writes = DispatchQueue(label:"Flourish.learning",qos:.userInitiated)
+    private static let writes = DispatchQueue(label:"Topbox.learning",qos:.userInitiated)
     func load() throws -> History {
         if transient { return History() }
         return try Self.writes.sync {
@@ -371,18 +371,19 @@ struct FlourishBackup: Codable {
         var errorDescription:String? {
             switch self {
             case .damaged: return "The backup is incomplete or changed. Try the original file."
-            case .version: return "Unsupported backup format. Check for a Flourish update."
+            case .version: return "Unsupported backup format. Check for a Topbox update."
             case .large: return "This backup exceeds 8 MB."
             case .limits: return "Increase your learning limits in Keyboard settings or restore the backup’s settings first. Reopen the keyboard and try again."
             case .stale: return "The prepared backup changed. Preview it again."
             case .invalid: return "Invalid backup data. Nothing was imported."
-            case .destination: return "Tap Open keyboard under Export in the Flourish app and try again."
+            case .destination: return "Tap Open keyboard under Export in the Topbox app and try again."
             }
         }
     }
     // Hash the original JSON bytes. Re-encoding would reorder sets and could
     // change the representation of floating-point coordinates on another OS.
-    private static let header = #"{"format":"Flourish","version":1,"sha256":""#
+    private static let header = #"{"format":"Topbox","version":1,"sha256":""#
+    private static let legacyHeader = #"{"format":"Flourish","version":1,"sha256":""#
     private static let separator = #"","payload":"#
     private static func digest(_ data:Data) -> String {
         SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
@@ -407,7 +408,7 @@ struct FlourishBackup: Codable {
         // A paste may change LF to CRLF. JSON string contents use escaped newlines.
         let bytes = text.trimmingCharacters(in:.whitespacesAndNewlines)
             .replacingOccurrences(of:"\r\n",with:"\n").replacingOccurrences(of:"\r",with:"\n").utf8
-        guard bytes.starts(with:header.utf8) else { throw Problem.version }
+        guard let header = [Self.header, legacyHeader].first(where: { bytes.starts(with:$0.utf8) }) else { throw Problem.version }
         let rest = bytes.dropFirst(header.utf8.count)
         let content = rest.dropFirst(64)
         guard content.starts(with:separator.utf8), content.last == 125 else { throw Problem.damaged }

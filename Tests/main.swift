@@ -352,6 +352,7 @@ import Foundation
         d.beforeCursor = ""
         try export()
         let text = d.beforeCursor
+        precondition(text.hasPrefix(#"{"format":"Topbox","#))
         precondition(text.utf8.count > 100_000 && !text.contains("reports"))
         _ = try JSONSerialization.jsonObject(with:Data(text.utf8))
         let lines = text.split(separator:"\n")
@@ -820,7 +821,7 @@ import Foundation
         report.started = .now
         precondition(report.text.contains("AI response time: Pending"))
         report.finish("Model guardrail triggered",ms:261)
-        precondition(report.text.hasPrefix("Flourish swipe log") && report.text.contains("Non-AI predictions"))
+        precondition(report.text.hasPrefix("Topbox swipe log") && report.text.contains("Non-AI predictions"))
         precondition(report.sections.map(\.title) == ["1. Before AI","2. AI processing","3. Result","Technical details"])
         for field in ["AI status: Model guardrail triggered","AI response time: 261 ms","AI’s predictions: No reply",
                       "AI predictions kept: None","AI predictions discarded: None","Word inserted: names",
@@ -1837,10 +1838,10 @@ import Foundation
         try await testLongContext(engine,folder.appendingPathComponent("long-context"))
         try await testAIProgress(engine,folder.appendingPathComponent("progress"))
         try testCompactAndDelete(engine,folder.appendingPathComponent("compact"))
-        for name in ["Sunshine","FLOURISH"] {
+        for name in ["Sunshine","TOPBOX"] {
             let doc = Mock()
             let k = KeyboardSession(document:doc,store:.playground,model:Recognizer(name.lowercased()+" 100"),modelSupported:false)
-            precondition(k.confettiWords == "Flourish")
+            precondition(k.confettiWords == "Topbox")
             if name == "Sunshine" { k.confettiWords = "sunshine, Rainbow" }
             for c in "x"+name+" " { k.type(String(c)) }
             precondition(k.celebration == 0)

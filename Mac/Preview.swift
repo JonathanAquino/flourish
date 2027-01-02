@@ -18,7 +18,7 @@ struct Preview:View {
     var body: some View {
         VStack(spacing:18) {
             HStack {
-                Label("Flourish",systemImage:"hand.draw.fill").font(.largeTitle.bold())
+                Label("Topbox",systemImage:"hand.draw.fill").font(.largeTitle.bold())
                 Spacer()
             }
             VStack(alignment:.leading,spacing:14) {
@@ -42,6 +42,6 @@ struct Preview:View {
 }
 @main struct PracticeApp: App {
     var body:some Scene {
-        Window("Flourish Practice",id:"main") { Preview() }.windowResizability(.contentSize)
+        Window("Topbox Practice",id:"main") { Preview() }.windowResizability(.contentSize)
     }
 }

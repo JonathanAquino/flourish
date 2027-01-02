@@ -2,16 +2,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-app="$work/Flourish Practice.app"
+app="$work/Topbox Practice.app"
 bundle="$app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources"
-swiftc -target arm64-apple-macosx15.0 -O -module-cache-path "${TMPDIR:-/tmp}/glide-mac-modules" Shared/*.swift Keyboard/Board.swift Mac/Preview.swift -o "$bundle/MacOS/FlourishPractice"
-cp words.txt casing.txt emoji.txt Brand.xcassets/FlourishMark.imageset/Flourish.png "$bundle/Resources/"
+swiftc -target arm64-apple-macosx15.0 -O -module-cache-path "${TMPDIR:-/tmp}/glide-mac-modules" Shared/*.swift Keyboard/Board.swift Mac/Preview.swift -o "$bundle/MacOS/TopboxPractice"
+cp words.txt casing.txt emoji.txt Brand.xcassets/TopboxMark.imageset/Topbox.png "$bundle/Resources/"
 cat > "$bundle/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Flourish Practice</string>
-<key>CFBundleExecutable</key><string>FlourishPractice</string>
+<key>CFBundleName</key><string>Topbox Practice</string>
+<key>CFBundleExecutable</key><string>TopboxPractice</string>
 <key>CFBundleIdentifier</key><string>ca.jona.GlidePractice</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
@@ -20,5 +20,5 @@ cat > "$bundle/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto --norsrc --noextattr "$app" "../Flourish Practice.app"
-ditto -c -k --norsrc --keepParent "$app" "../Flourish-Practice.zip"
+ditto --norsrc --noextattr "$app" "../Topbox Practice.app"
+ditto -c -k --norsrc --keepParent "$app" "../Topbox-Practice.zip"

@@ -36,7 +36,7 @@ import UniformTypeIdentifiers
             case .keep: break
             }
             issue = nil
-        } catch { issue = "Couldn’t sync settings with iCloud. Reopen Flourish to retry." }
+        } catch { issue = "Couldn’t sync settings with iCloud. Reopen Topbox to retry." }
     }
     func receive(_ notification:Notification) {
         if notification.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int == NSUbiquitousKeyValueStoreQuotaViolationChange {
@@ -83,9 +83,9 @@ private enum FlourishLinks {
         }
         return String(decoding: decoded, as: UTF8.self)
     }()
-    static let support = URL(string:"mailto:\(supportAddress)?subject=Flourish%20support")!
+    static let support = URL(string:"mailto:\(supportAddress)?subject=Topbox%20support")!
     static let source = URL(string:"https://github.com/JonathanAquino/flourish")!
-    static let website = URL(string:"https://jonathanaquino.com/flourish/")!
+    static let website = URL(string:"https://jonathanaquino.com/topbox/")!
     static let privacy = website.appendingPathComponent("privacy", isDirectory:true)
 }
 
@@ -98,7 +98,7 @@ private struct SupportActions: View {
     private var github: some View {
         Link(destination:FlourishLinks.source) {
             Label("GitHub",systemImage:"chevron.left.forwardslash.chevron.right").frame(minHeight:44)
-        }.accessibilityLabel("Flourish on GitHub")
+        }.accessibilityLabel("Topbox on GitHub")
     }
     var body: some View {
         ViewThatFits(in:.horizontal) {
@@ -116,11 +116,11 @@ struct Setup: View {
     private var masthead: some View {
         VStack(alignment:.leading, spacing:6) {
             HStack {
-                Image(decorative:"FlourishMark")
+                Image(decorative:"TopboxMark")
                     .resizable().scaledToFit()
                     .frame(width:44,height:44)
                     .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
-                Text("Flourish")
+                Text("Topbox")
                     .font(.system(.largeTitle,design:.rounded,weight:.bold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength:4)
@@ -134,7 +134,7 @@ struct Setup: View {
                     Text("By Jonathan Aquino").font(.subheadline.weight(.medium))
                     Image(systemName:"chevron.right").font(.caption2.bold())
                 }.frame(minHeight:44)
-            }.accessibilityHint("About Flourish")
+            }.accessibilityHint("About Topbox")
         }
     }
 
@@ -143,8 +143,8 @@ struct Setup: View {
             DisclosureGroup(isExpanded:$guide) {
                 VStack(alignment:.leading,spacing:10) {
                     Text("1. Open Settings → General → Keyboard → Keyboards.")
-                    Text("2. Tap Add New Keyboard and choose Flourish. Leave Full Access off.")
-                    Text("3. Come back here and tap Swipe here. Hold the globe and choose Flourish.")
+                    Text("2. Tap Add New Keyboard and choose Topbox. Leave Full Access off.")
+                    Text("3. Come back here and tap Swipe here. Hold the globe and choose Topbox.")
                 }.font(.body).padding(.vertical,12)
             } label: {
                 Label("How to install",systemImage:"keyboard").font(.headline).frame(minHeight:48)
@@ -197,24 +197,24 @@ struct Setup: View {
 
     private var features:some View {
         VStack(alignment:.leading,spacing:4) {
-            Text("What makes Flourish different").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text("What makes Topbox different").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             if KeyboardSession.supportsAI {
                 feature("Two rows of suggestions","sparkles",
-                        "Flourish suggests words in the top row. Apple’s on-device AI adds more in the second.",
-                        "Choose 2 to 10 suggestions per row in Typing. That’s up to 20 choices at once. Turn off AI to use both rows for local suggestions. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Flourish gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Flourish asks for twice as many alternatives as there are slots. It keeps words that fit your swipe and skips duplicates and hidden words. If the AI replies after you lift, your word stays put.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
+                        "Topbox suggests words in the top row. Apple’s on-device AI adds more in the second.",
+                        "Choose 2 to 10 suggestions per row in Typing. That’s up to 20 choices at once. Turn off AI to use both rows for local suggestions. In an empty field, both rows show sentence starters ranked by your usage.\n\nTry swiping “coffee” after “I take milk in my”. Topbox gives the model nearby words, scored candidates and, by default, the start, turns, slow spots and end of your swipe. List mode leaves out the path.\n\nFor a swipe, Topbox asks for twice as many alternatives as there are slots. It keeps words that fit your swipe and skips duplicates and hidden words. If the AI replies after you lift, your word stays put.\n\nAfter lifting, tap either row to correct the word. Space or punctuation switches to next-word suggestions. Turn on Predict after swiping to use the AI row for the next word as soon as you lift. Tap ••• → Run AI sample to see an example.", picture:.rows)
             } else {
                 feature("Two rows of suggestions","text.alignleft",
-                        "Flourish fills both rows from its dictionary and the words you use.",
+                        "Topbox fills both rows from its dictionary and the words you use.",
                         "Choose 2 to 10 suggestions per row under Keyboard settings → Typing. Pause at the end of a swipe, slide to the word you want and lift. Tap space for next-word suggestions.")
             }
             Divider()
             feature("No Full Access needed","hand.raised",
-                    "Flourish learns on your phone. You don’t need an account.",
+                    "Topbox learns on your phone. You don’t need an account.",
                     "Word prediction runs on your device. Your vocabulary, word pairs and swipe patterns stay in the keyboard unless you export them. You can pause learning or erase it at any time.")
             Divider()
             feature("Learns your vocabulary","text.book.closed",
                     "Names, favourite phrases and corrections shape your suggestions.",
-                    "Flourish compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Flourish’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : nil)
+                    "Topbox compares your swipe with the routes through the keys for words in its dictionary. It also considers how often you use each word, which words you use together and how you’ve corrected similar swipes.\n\nTap ••• → Word lists to see what it’s learned." + (KeyboardSession.supportsAI ? " In Picks, local means Topbox’s own suggestions. AI means a suggestion from Apple’s on-device model. Both rows of sentence starters count as local." : " Picks counts the words you chose from either row."), picture:KeyboardSession.supportsAI ? .picks : nil)
             Divider()
             feature("Your punctuation, one slide away","ellipsis.rectangle",
                     "Put the symbols you reach for most beside the period.",
@@ -251,7 +251,7 @@ struct Setup: View {
                     features
                     VStack(spacing:0) {
                         Divider()
-                        pageLink("About Flourish","info.circle") { AboutFlourish() }
+                        pageLink("About Topbox","info.circle") { AboutFlourish() }
                         Divider()
                         pageLink("Privacy","hand.raised") { FlourishPrivacy() }
                         Divider()
@@ -319,7 +319,7 @@ private struct BackupReceiver:UIViewRepresentable {
         field.smartDashesType = .no
         field.smartInsertDeleteType = .no
         field.backgroundColor = .clear
-        field.accessibilityLabel = "Receive backup from Flourish keyboard"
+        field.accessibilityLabel = "Receive backup from Topbox keyboard"
         return field
     }
     func updateUIView(_ view:UITextView,context:Context) { context.coordinator.receive = receive }
@@ -377,7 +377,7 @@ private struct BackupTransfer:View {
             output = BackupDocument(compressed)
             exportPreview = String(json.prefix(160)).replacingOccurrences(of:"\n",with:" ")
             exportHash = item.hash
-            exportName = "Flourish-\(item.hash.prefix(10)).json.gz"
+            exportName = "Topbox-\(item.hash.prefix(10)).json.gz"
             exportLabel = item.label + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
         } catch { exportStatus = error.localizedDescription }
     }
@@ -462,7 +462,7 @@ private struct BackupTransfer:View {
                 if !message.isEmpty { Text(message).bold() }
                 if let item = prepared {
                     Text(item.label)
-                    Text("On the Flourish keyboard, tap ••• → Import / Export → Import to replace word lists and swipe learning.")
+                    Text("On the Topbox keyboard, tap ••• → Import / Export → Import to replace word lists and swipe learning.")
                 }
                 TextField("Open keyboard",text:$field)
                     .disabled(prepared == nil)
@@ -488,7 +488,7 @@ private struct BackupTransfer:View {
                     }
                 }
                 if !deletionStatus.isEmpty { Text(deletionStatus) }
-                Text("Delete temporary import copy removes the copy Flourish made for the keyboard. Delete export removes the saved file from Files.").font(.footnote)
+                Text("Delete temporary import copy removes the copy Topbox made for the keyboard. Delete export removes the saved file from Files.").font(.footnote)
             }
 
         }.fileExporter(isPresented:$saving,document:output,contentType:BackupDocument.type,
@@ -578,7 +578,7 @@ private struct CoffeeTips: View {
     var body: some View {
         VStack(alignment:.leading, spacing:10) {
             if !products.isEmpty {
-                Text("Enjoying Flourish? Buy me a coffee.").font(.headline)
+                Text("Enjoying Topbox? Buy me a coffee.").font(.headline)
                 ViewThatFits(in:.horizontal) {
                     HStack { buttons }
                     VStack(alignment:.leading) { buttons }
@@ -600,28 +600,28 @@ private struct AboutFlourish:View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
                 AuthorPortrait(size:104).frame(maxWidth:.infinity)
-                Text("I built Flourish because I wanted a keyboard that adapts to me. One that learns how I type, gives me control over its behaviour, and keeps my conversations private.")
+                Text("I built Topbox because I wanted a keyboard that adapts to me. One that learns how I type, gives me control over its behaviour, and keeps my conversations private.")
                 Text("I use it every day, and I’m constantly making it better.")
                 Text("Jonathan Aquino").font(.system(.title3,design:.serif).italic())
                 Divider()
                 CoffeeTips()
                 Text("Get in touch").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Flourish do instead?")
+                Text("I’d love to hear your feature requests and bug reports. What were you trying to type? What did Topbox do instead?")
                 Text("If a suggestion looks wrong, it helps if you send me the swipe log. Turn on Swipe logs in Keyboard settings → Troubleshooting, reopen the keyboard and try again.")
                 Text("In your email, tap ••• → Swipe logs on the keyboard. Find the relevant log and tap Insert log. Check it before sending because it can include nearby text. You can turn Swipe logs off when you’re done.")
                 Link(destination:FlourishLinks.support) {
                     Label("Email support",systemImage:"envelope.fill").frame(maxWidth:.infinity,minHeight:32)
                 }.buttonStyle(.borderedProminent)
                 Text(verbatim:FlourishLinks.supportAddress).textSelection(.enabled).font(.callout)
-                Text("Flourish is open source. I welcome pull requests on GitHub, even for tiny fixes.")
-                Link("View Flourish on GitHub",destination:FlourishLinks.source).font(.headline)
-                Link("Flourish website",destination:FlourishLinks.website).font(.headline)
+                Text("Topbox is open source. I welcome pull requests on GitHub, even for tiny fixes.")
+                Link("View Topbox on GitHub",destination:FlourishLinks.source).font(.headline)
+                Link("Topbox website",destination:FlourishLinks.website).font(.headline)
                     .accessibilityHint("Watch a short video of the keyboard in use.")
                 Link("Privacy policy",destination:FlourishLinks.privacy).font(.headline)
                 Divider()
-                Text("Flourish · Build \(Bundle.main.flourishBuild)").font(.callout)
+                Text("Topbox · Build \(Bundle.main.flourishBuild)").font(.callout)
             }.padding(24).frame(maxWidth:600,alignment:.leading)
-        }.navigationTitle("About Flourish").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("About Topbox").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -631,15 +631,15 @@ private struct FlourishPrivacy:View {
             VStack(alignment:.leading,spacing:16) {
                 Link("Read the full privacy policy",destination:FlourishLinks.privacy).font(.headline)
                 Label("Your typing stays on your device",systemImage:"hand.raised").font(.headline)
-                Text("Flourish works without Full Access. It uses its dictionary and your typing history to suggest words. If you turn on AI, Apple’s model uses nearby text in the field you’re typing in. The keyboard doesn’t send your words to a server.")
+                Text("Topbox works without Full Access. It uses its dictionary and your typing history to suggest words. If you turn on AI, Apple’s model uses nearby text in the field you’re typing in. The keyboard doesn’t send your words to a server.")
                 Text("What the keyboard remembers").font(.headline)
-                Text("Flourish remembers your words, word pairs, corrections and swipes across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
+                Text("Topbox remembers your words, word pairs, corrections and swipes across apps. To stop automatic learning, AI suggestions and recording, turn on Pause learning in Keyboard settings. Tap ••• → Word lists to review words or ••• → Erase learning to clear your history.")
                 Text("What syncs with iCloud").font(.headline)
-                Text("If you use iCloud, Flourish syncs preferences such as your theme, custom keys and learning limits. Flourish doesn’t sync your learning or swipe logs.")
+                Text("If you use iCloud, Topbox syncs preferences such as your theme, custom keys and learning limits. Topbox doesn’t sync your learning or swipe logs.")
                 Text("Manual backups").font(.headline)
-                Text("Export sends your settings and learning to the active field. Use the field in Flourish to save a compressed file in Files. The file is unencrypted. Preparing an import saves a protected copy on this device until you delete it. Logs are excluded.")
+                Text("Export sends your settings and learning to the active field. Use the field in Topbox to save a compressed file in Files. The file is unencrypted. Preparing an import saves a protected copy on this device until you delete it. Logs are excluded.")
                 Text("Optional logs").font(.headline)
-                Text("Swipe logs are off by default. If you turn them on, Flourish saves up to 50 logs. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the logs when the keyboard next opens.")
+                Text("Swipe logs are off by default. If you turn them on, Topbox saves up to 50 logs. These can include letters you typed, nearby text and AI replies. Recording continues until you turn it off. Turning it off clears the logs when the keyboard next opens.")
                 Text("Tap ••• → Swipe logs to review or clear logs. Inserting a log shares its contents with the app you’re typing in. Check for private details before copying or sharing it.")
             }.padding(22).frame(maxWidth:600,alignment:.leading)
         }.navigationTitle("Privacy").navigationBarTitleDisplayMode(.inline)
@@ -650,21 +650,21 @@ private struct DailyTip:View {
     private static let tips:[(String,String)] = [
         ("Slide to pick a word","Pause until the swipe locks. Without lifting, slide up to a suggestion. Lift when it’s outlined to insert it."),
         ("Changed your mind?","While sliding across the suggestions, move back down to the letters. The countdown starts again on the choice you left."),
-        ("Cancel without waiting","Once the swipe locks, slide to the red × and lift. Flourish won’t type or learn that swipe."),
+        ("Cancel without waiting","Once the swipe locks, slide to the red × and lift. Topbox won’t type or learn that swipe."),
         ("Take your time choosing","Slide up to the suggestions after the swipe locks. The countdown pauses while you choose."),
         ("Slide up sooner","If sliding up adds letters to your swipe, wait a little longer after the countdown starts. Or set Swipe lock delay to 0 ms to lock immediately."),
         ("Finish a tricky turn","Do pauses halfway through a word lock your swipe too soon? Increase Pause to start under Swipe settings → Timing and movement."),
         ("Allow a little wobble","If the countdown keeps restarting while you hold still, increase Movement tolerance. Try one step at a time."),
         ("Skip the countdown","Turn off Cycle on pause if you prefer to lift and tap a correction. You’ll still see guesses as you swipe."),
-        ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Flourish replaces the word in your text."),
+        ("Correct “pat” to “path”","If you lift on “pat” but meant “path”, tap “path” in the suggestions before you continue. Topbox replaces the word in your text."),
         ("Add an ending","With one-character backspace, tap ⌫ once after swiping “ellipse” to remove the space. Type “s” and press space to get “ellipses”."),
         ("Keep a word where you found it","Lift on the third word in a countdown and it stays in the third slot. You can still tap another choice to correct it."),
         KeyboardSession.supportsAI ? ("Make the next row predictable","Turn on Predict after swiping to see possible next words in the sparkle row as soon as you lift. The top row still corrects your swipe.") : nil,
         KeyboardSession.supportsAI ? ("Give yourself two rows of corrections","Leave Predict after swiping off to keep both rows focused on the word you just swiped. Type a colon or press space to move on.") : nil,
-        KeyboardSession.supportsAI ? ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Flourish’s dictionary.") : nil,
-        KeyboardSession.supportsAI ? ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Flourish can try again using just the letters you typed.") : nil,
+        KeyboardSession.supportsAI ? ("Find a missing completion","Try tapping the first few letters of a word. The sparkle row can complete that prefix even when the word is missing from Topbox’s dictionary.") : nil,
+        KeyboardSession.supportsAI ? ("Try “missp”","Type “too easy to missp”. If the first AI reply gives no new matches, Topbox can try again using just the letters you typed.") : nil,
         ("Back up a few letters","Backspace into a word and watch the suggestions change. Both rows can help finish the letters that are left."),
-        ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Flourish trying to finish it as a word."),
+        ("Type numbers uninterrupted","Typing a number pauses word suggestions. You can enter a price or a decimal without Topbox trying to finish it as a word."),
         ("Get more room for text","Turn off Number row under Theme and keys. The keyboard gets shorter and you can still reach the digits with 123."),
         ("Find more symbols","Tap 123, then #+= for symbols like €, £ and ¥. Tap 123 again to return to the first symbol page."),
         ("Slide left for a comma","On the default layout, touch the period key, slide one position left and lift. A quick tap still types a period."),
@@ -680,33 +680,33 @@ private struct DailyTip:View {
         ("Catch a typo before it sticks","Edit a word you just finished, then press space. A typo learned only once drops out when you replace it. Manually saved words stay."),
         ("Bring back a hidden word","Add it again with ••• → Add a word. With learning on, you can also type the whole word and finish it with a space."),
         ("Search your vocabulary","In Word lists, tap the magnifying glass, enter part of a word and tap Show. Your search stays out of the message you’re writing."),
-        KeyboardSession.supportsAI ? ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Flourish’s suggestions and four times from Apple’s AI suggestions.") : nil,
+        KeyboardSession.supportsAI ? ("Read the counts","In Picks, “3 local, 4 AI” means you chose the word three times from Topbox’s suggestions and four times from Apple’s AI suggestions.") : nil,
         ("See what follows “good”","Open Word lists → Pairs and search for “good”. Look for combinations like “good morning” and “good luck” and compare their counts."),
         KeyboardSession.supportsAI ? ("Understand the first two rows","In an empty field, both rows show sentence starters ranked on your device. The sparkle icon appears when the second row switches to AI.") : nil,
-        KeyboardSession.supportsAI ? ("Why only one AI word?","Flourish skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below.") : nil,
+        KeyboardSession.supportsAI ? ("Why only one AI word?","Topbox skips duplicates and words already visible above. If AI offers “there” and “more” and “there” is already on top, only “more” appears below.") : nil,
         KeyboardSession.supportsAI ? ("Give AI more context","Under Swipe settings → AI candidates and context, raise Previous words from 12 to as many as 100. How much text is available depends on the app.") : nil,
         KeyboardSession.supportsAI ? ("Try a shorter candidate list","If swipe suggestions from AI take a while, reduce Swipe candidates. This shortens the list sent to the on-device model without changing the number of buttons.") : nil,
         KeyboardSession.supportsAI ? ("Let AI look beyond the list","Choose List + swipe path to give AI the start, turns, slow spots and end of your swipe. It can propose a word the initial list missed.") : nil,
-        KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Flourish’s swipe candidates. Tap typing can still suggest new completions.") : nil,
-        KeyboardSession.supportsAI ? ("Use Flourish without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.") : nil,
+        KeyboardSession.supportsAI ? ("Keep AI on the list","Choose List under Swipe strategy to restrict AI to Topbox’s swipe candidates. Tap typing can still suggest new completions.") : nil,
+        KeyboardSession.supportsAI ? ("Use Topbox without AI","Turn off AI under Typing to use both rows for suggestions from the dictionary and your typing history.") : nil,
         KeyboardSession.supportsAI ? ("See why a word was skipped","With Swipe logs on, open ••• → Swipe logs. Find AI predictions discarded to see why a word didn’t make the row.") : nil,
         ("Read your swipe path","In a swipe log, compare the full path with the condensed one. A key you crossed on the way to another letter can disappear from the shorter path."),
         ("Know when you’re recording","The red REC badge means swipe logging is on. Logs can include nearby text. Turn off Swipe logs in Troubleshooting when you’re done."),
-        ("Check which build is running","Tap ••• and look beside the Flourish icon. That’s the build of the keyboard you’re typing with."),
+        ("Check which build is running","Tap ••• and look beside the Topbox icon. That’s the build of the keyboard you’re typing with."),
         ("Try a fresh starting point","Restore swipe defaults resets timing, suggestion count and swipe options. It keeps your theme and learned words."),
         ("Make space for more words","In Learning limits, you can keep up to 25,000 words and 50,000 word pairs. Lowering a limit can remove less frequently used entries."),
-        ("Keep your typing on your device","You can leave Full Access off. Flourish learns your words and swipes without it."),
-        ("Pick up where you left off","Browse with Previous and Next. Flourish remembers your place and moves forward one tip each day."),
+        ("Keep your typing on your device","You can leave Full Access off. Topbox learns your words and swipes without it."),
+        ("Pick up where you left off","Browse with Previous and Next. Topbox remembers your place and moves forward one tip each day."),
         ("Get help where you are","Tap the ? beside a keyboard setting to see what it changes. Try Swipe lock delay for help with the timing of a slide."),
         ("Delete a word","Swipe left from ⌫. When the key expands, lift to delete the word. Slide back before lifting to cancel."),
         ("Wait for the right word","Pause at the end of a swipe. Lift on the word you want. If none fit, lift when the red × at the end of the second row lights up."),
         ("Make room to read","Tap ••• → Minimize keyboard. Tap the Maximize keyboard bar when you’re ready to type again."),
-        ("Teach Flourish a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe."),
+        ("Teach Topbox a name","Tap ••• → Add a word. Use Shift for capitals and the period key’s popup for an apostrophe."),
         ("Find a question mark","Touch the period key and slide right to ? on the default layout. Lift to type it."),
         ("Keep your spelling","When tapping letters, choose the first suggestion to keep your exact spelling and capitalization."),
-        ("See what you’ve taught it","Open ••• → Word lists → Recent to see the last ten words Flourish learned or you added."),
+        ("See what you’ve taught it","Open ••• → Word lists → Recent to see the last ten words Topbox learned or you added."),
         ("Give yourself more time","In Swipe settings → Timing and movement, increase Time per word to slow the countdown."),
-        ("Switch from taps to swipes","Type a word, then swipe the next one. Flourish adds the space between them in ordinary text fields."),
+        ("Switch from taps to swipes","Type a word, then swipe the next one. Topbox adds the space between them in ordinary text fields."),
         ("Find an emoji","Tap the smiley beside space and type a search like “cat”. Tap a result to insert it. Your search stays in the keyboard."),
         ("Undo a swipe with one tap","Prefer to undo a whole swipe? Enable Tap ⌫ to undo a swipe in Swipe settings. Otherwise a tap removes just one character."),
         ("Hide a typo","Hold a suggestion and choose Forget. You can bring it back later from ••• → Word lists → Hidden."),
@@ -714,14 +714,14 @@ private struct DailyTip:View {
         ("Adjust the number of choices","Open Keyboard settings → Typing → Suggestions. Fewer choices leave more room for long words."),
         ("Change your colours","Open Theme and keys → Theme to try one of 20 palettes. Reopen the keyboard to see the change."),
         ("Keep digits within reach","With the number row hidden, tap 123 to get the digits. Tap abc to return to letters."),
-        KeyboardSession.supportsAI ? ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Flourish or from on-device AI.") : nil,
-        ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Flourish."),
+        KeyboardSession.supportsAI ? ("Check your picks","In ••• → Word lists → Picks, see how often you chose each word from Topbox or from on-device AI.") : nil,
+        ("Pause learning","Turn on Pause learning in Keyboard settings to stop learning new words while keeping the ones you’ve already taught Topbox."),
         ("Make tapping easier","If your finger slips and a tap becomes a swipe, try Higher tap tolerance under Typing."),
-        ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Flourish keeps just one space."),
+        ("Get the next word","After a swipe, tap space to move on to next-word suggestions. Topbox keeps just one space."),
         ("Choose your shortcut","By default, holding the smiley types a comma. Change that character under Theme and keys."),
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
-        ("Moving to a new device?","Open Import / Export in Flourish. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
+        ("Moving to a new device?","Open Import / Export in Topbox. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 
@@ -961,7 +961,7 @@ private struct SettingsView: View {
                     option(.nextWord,Binding(get:{ prefs.predictAfterSwipe },set:{ prefs.nextWordMode = $0 }))
                 }
             } else {
-                Text("AI features are unavailable on this phone. Flourish still works well without AI and uses both rows for local suggestions.")
+                Text("AI features are unavailable on this phone. Topbox still works well without AI and uses both rows for local suggestions.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             number(.words)
@@ -972,7 +972,7 @@ private struct SettingsView: View {
                     Spacer()
                     Button("Reset") { prefs.confettiWords = nil }
                         .buttonStyle(.borderless).disabled(prefs.confettiWords == nil)
-                        .accessibilityLabel("Reset confetti words to Flourish")
+                        .accessibilityLabel("Reset confetti words to Topbox")
                 }
                 TextField("Off",text:Binding(get:{ prefs.confettiList },set:{
                     prefs.confettiWords = String($0.prefix(1024))
@@ -1082,7 +1082,7 @@ private struct SettingsView: View {
                 appearance
                 swipes
                 Section("iCloud") {
-                    Text(sync.issue ?? "Open Flourish on each device to sync settings with iCloud. Learned words, word pairs and swipe logs stay on each device.")
+                    Text(sync.issue ?? "Open Topbox on each device to sync settings with iCloud. Learned words, word pairs and swipe logs stay on each device.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 diagnostics
@@ -1160,7 +1160,7 @@ private struct ReportEditor:View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                Text("Enable Swipe logs under Keyboard settings → Troubleshooting. Reproduce the issue here or in Try a swipe. Tap the editor below and switch to Flourish.")
+                Text("Enable Swipe logs under Keyboard settings → Troubleshooting. Reproduce the issue here or in Try a swipe. Tap the editor below and switch to Topbox.")
                 Text("Tap ••• → Swipe logs → Insert log and confirm. Review the text and remove private details before sharing.").font(.callout)
                 TextEditor(text:$report).focused($editing).frame(minHeight:165)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -1175,7 +1175,7 @@ private struct ReportEditor:View {
                         copied = true
                     } label: { Label(copied ? "Copied" : "Copy log",systemImage:copied ? "checkmark" : "doc.on.doc") }
                     .buttonStyle(.borderedProminent)
-                    ShareLink(item:report,subject:Text("Flourish swipe log")) { Label("Share",systemImage:"square.and.arrow.up") }
+                    ShareLink(item:report,subject:Text("Topbox swipe log")) { Label("Share",systemImage:"square.and.arrow.up") }
                 }.disabled(report.isEmpty)
                 Text("Copy stays on this device for up to 10 minutes. Leaving this screen clears the editor.").font(.footnote).foregroundStyle(.secondary)
                 Button("Clear editor",role:.destructive) { report = "" }.disabled(report.isEmpty)
@@ -1247,7 +1247,7 @@ private struct PopupEditor:View {
                     }.accessibilityAddTraits(picker.options[position] == mark ? .isSelected : [])
                 }
             }
-            Text("Choosing an existing symbol swaps positions. Reopen Flourish’s keyboard to see changes.").font(.footnote).foregroundStyle(.secondary)
+            Text("Choosing an existing symbol swaps positions. Reopen Topbox’s keyboard to see changes.").font(.footnote).foregroundStyle(.secondary)
         }.buttonStyle(.borderless).padding(.vertical,6)
     }
 }

@@ -334,7 +334,7 @@ struct SwipeReport:Identifiable,Codable {
         return result
     }
     var text:String {
-        (["Flourish "+kind.lowercased()+" log"] + sections.map { section in
+        (["Topbox "+kind.lowercased()+" log"] + sections.map { section in
             ([section.title] + section.fields.map { $0.label+": "+$0.value }).joined(separator:"\n")
         }).joined(separator:"\n\n")
     }
@@ -963,7 +963,7 @@ struct SwipeReport:Identifiable,Codable {
         tappedLetters = edit.count
         predict()
     }
-    // Only reopen the last word Flourish itself inserted, at its original boundary.
+    // Only reopen the last word Topbox itself inserted, at its original boundary.
     private var editableEnd:(doc:UUID,left:String,right:String,word:String)?
     private func rememberEnd(_ word:String, in d:Document) {
         guard !history.paused, !d.selected, d.allowsCaseEdits, d.allowsWordSpacing,
@@ -1078,7 +1078,8 @@ struct SwipeReport:Identifiable,Codable {
         reconcileTap(d)
         #if os(macOS)
         let text = d.beforeCursor + d.afterCursor
-        pendingTheme = text.hasPrefix("Flourish theme · ") ? Palette.all.first { $0.invitation == text && $0.id != history.themeID } : nil
+        let invitation = text.hasPrefix("Flourish theme · ") ? "Topbox" + text.dropFirst("Flourish".count) : text
+        pendingTheme = invitation.hasPrefix("Topbox theme · ") ? Palette.all.first { $0.invitation == invitation && $0.id != history.themeID } : nil
         if pendingTheme != nil { return }
         #endif
         if !d.selected && (!choices.isEmpty || predictionPrefix != nil) && before == d.beforeCursor && after == d.afterCursor && id == d.documentID { return }

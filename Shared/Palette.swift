@@ -17,7 +17,7 @@ struct Palette: Identifiable {
         ink = rgb(i)
         trail = rgb(t)
     }
-    var invitation:String { "Flourish theme · " + name }
+    var invitation:String { "Topbox theme · " + name }
     static func lookup(_ id:Int?) -> Palette {
         all.first { $0.id == id } ?? all[0]
     }
