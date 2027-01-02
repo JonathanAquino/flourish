@@ -359,27 +359,6 @@ struct FlourishBackup: Codable {
     let settings: KeyboardPreferences
     let learning: History
 
-    static let exportSteps = """
-    1. In the Flourish app, tap Import / Export.
-    2. Under Export, tap Open keyboard.
-    3. On the Flourish keyboard, tap ••• → Import / Export.
-    4. Tap Export, then Confirm export.
-    5. In the app, check the counts and tap Export to Files.
-    6. Choose a folder and tap Save.
-    """
-
-    static let importSteps = """
-    1. In the Flourish app, tap Import / Export.
-    2. Tap Import from Files and select the .json.gz file.
-    3. Check the counts and tap Prepare import.
-    4. To restore settings, tap Restore settings, then Replace settings.
-    5. To restore learning, tap Open keyboard under Import.
-    6. On the Flourish keyboard, tap ••• → Import / Export → Import.
-    7. Check the backup ID and tap Replace word lists and swipe learning.
-    8. Tap Done. In the app, tap Delete temporary copy. Your file stays in Files.
-    """
-
-    static let instructions = "Export\n" + exportSteps + "\n\nImport\n" + importSteps
     var summary: String {
         "\(learning.counts.count) words · \(learning.pairs.count) pairs · \(learning.names.count) saved spellings · \(learning.hidden?.count ?? 0) hidden · \(learning.picks?.count ?? 0) words with picks · \(learning.shapes.count) swipe patterns · \(learning.rejections.count) corrections\n\(Palette.lookup(settings.theme).name) · \(settings.showDigits ? "Numbers on" : "Numbers off") · \(settings.paused ? "Learning paused" : "Learning on")\nLimits of \(learning.wordLimit) words and \(learning.pairLimit) pairs"
     }

@@ -366,7 +366,7 @@ private struct BackupTransfer:View {
                 Button("Export to Files") { saving = true }
                 Button("Start over") { self.output = nil; exportStatus = "" }
             } else {
-                Text(FlourishBackup.exportSteps).font(.callout)
+                TransferSteps.ListView(steps: TransferSteps.exporting).font(.callout)
                 BackupReceiver(receive:receive)
                     .frame(height:48)
                     .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
@@ -401,7 +401,7 @@ private struct BackupTransfer:View {
         Form {
             exportSection
             Section("Import") {
-                Text(FlourishBackup.importSteps).font(.callout)
+                TransferSteps.ListView(steps: TransferSteps.importing).font(.callout)
                 if !pendingFile {
                     Button("Import from Files") {
                         preview = nil

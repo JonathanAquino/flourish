@@ -1514,7 +1514,7 @@ private struct BackupPanel: View {
                             catch { message = error.localizedDescription }
                         }
                     }
-                    Text(FlourishBackup.instructions)
+                    TransferSteps()
                 }
             }.buttonStyle(.bordered).frame(maxWidth:.infinity,alignment:.leading).padding(12)
         }.font(.callout)

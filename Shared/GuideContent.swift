@@ -1,6 +1,67 @@
 #if os(iOS)
 import SwiftUI
 
+struct TransferSteps: View {
+    enum Location: String { case app = "Flourish app", keyboard = "Flourish keyboard", files = "Files" }
+    typealias Step = (Location, String)
+    static let exporting: [Step] = [
+        (.app, "In Flourish, tap Import / Export."),
+        (.app, "Under Export, tap Open keyboard."),
+        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
+        (.keyboard, "Tap Export, then Confirm export."),
+        (.app, "Check the counts and tap Export to Files."),
+        (.files, "Choose a folder and tap Save.")
+    ]
+    static let importing: [Step] = [
+        (.app, "In Flourish, tap Import / Export."),
+        (.app, "Tap Import from Files and select the .json.gz file."),
+        (.app, "Check the counts and tap Prepare import."),
+        (.app, "To restore settings, tap Restore settings, then Replace settings."),
+        (.app, "To restore learning, tap Open keyboard under Import."),
+        (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export → Import."),
+        (.keyboard, "Check the backup ID and tap Replace word lists and swipe learning."),
+        (.keyboard, "Tap Done."),
+        (.app, "Tap Delete temporary copy. Your file stays in Files.")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Export").bold()
+            TransferSteps.ListView(steps: Self.exporting)
+            Text("Import").bold()
+            TransferSteps.ListView(steps: Self.importing)
+        }
+    }
+
+    struct ListView: View {
+        let steps: [Step]
+        @ScaledMetric(relativeTo: .callout) private var size: CGFloat = 19
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(steps.indices, id: \.self) { i in
+                    let (location, instruction) = steps[i]
+                    HStack(alignment: .top, spacing: 7) {
+                        Text("\(i + 1).").monospacedDigit()
+                        Group {
+                            if location == .app {
+                                Image("FlourishMark", bundle: .main).renderingMode(.original)
+                                    .resizable().clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+                            } else {
+                                Image(systemName: location == .keyboard ? "keyboard" : "folder")
+                                    .resizable().scaledToFit()
+                            }
+                        }.frame(width: size, height: size)
+                        Text(instruction).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(i + 1). \(location.rawValue). \(instruction)")
+                }
+            }
+        }
+    }
+}
+
+
 /// Simulator captures use fictional examples and never read personal typing history.
 struct GuideContent: View {
     let item: Guide
@@ -17,7 +78,8 @@ struct GuideContent: View {
                 .background(.foreground.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
-            Text(item.detail).fixedSize(horizontal: false, vertical: true)
+            if item.isTransfer { TransferSteps() }
+            else { Text(item.detail).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
