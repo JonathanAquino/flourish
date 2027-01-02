@@ -134,15 +134,14 @@ enum SwipeStrategy:String,Codable,CaseIterable {
 }
 
 enum SwipeSetting:String, CaseIterable, Identifiable {
-    case words, recall, keyHeight, landscapeHeight, pause, seconds, drift, lockDelay, swipeCandidates, candidates, context
+    case words, recall, keyHeight, landscapeHeight, pause, seconds, drift, lockDelay, swipeCandidates, context
     static let timing:[Self] = [.pause,.seconds,.drift,.lockDelay]
-    static let aiOptions:[Self] = [.swipeCandidates,.candidates,.context]
+    static let aiOptions:[Self] = [.swipeCandidates,.context]
     var id:String { rawValue }
     var spec:(title:String, range:ClosedRange<Int>, initial:Int) {
         switch self {
         case .seconds: return ("Time per word",1...20,2)
         case .swipeCandidates: return ("Swipe candidates",1...100,100)
-        case .candidates: return ("Next-word candidates",1...100,100)
         case .context: return ("Previous words",0...100,12)
         case .landscapeHeight: return ("Landscape key height",16...80,44)
         case .keyHeight: return ("Portrait key height",16...80,44)
@@ -158,7 +157,7 @@ enum SwipeSetting:String, CaseIterable, Identifiable {
         switch self {
         case .seconds: return String(format:"%.1f s",Double(value)/2)
         case .keyHeight, .landscapeHeight: return "\(value) pt"
-        case .words, .recall, .context, .candidates, .swipeCandidates: return String(value)
+        case .words, .recall, .context, .swipeCandidates: return String(value)
         case .pause: return String(format:"%.1f s",Double(value)/10)
         case .lockDelay: return "\(value * Self.lockStepMS) ms"
         case .drift: return "\(value*10)% of key"
@@ -376,13 +375,12 @@ struct Guide {
         case .landscapeHeight: text = "Set the height of each landscape row from 16 to 80 points. The default is 44. Full and Compact shorten tall rows when needed to leave room for your text."
         case .keyHeight: text = "Adjust the height of each row in portrait from 16 to 80 points. The default is 44. Taller keys leave less room for text. Landscape mode stays the same height."
         case .recall: text = "Backspace to the end of a complete word to see its original choices. Delete a letter to get fresh suggestions. Topbox keeps the rows in memory while you type in this field. Set this to zero to turn it off. Pause learning also turns it off."
-        case .words: text = "This sets the maximum per row. In an empty field, both visible rows show common sentence starters ordered by your saved word counts. These are local, so there is no sparkle. Six slots show the top twelve starters across two rows. Ten show all twenty. With six slots, Topbox asks for twelve words and displays up to six distinct AI alternatives in their own row. The model may return fewer. Your exact spelling counts as a local choice. Higher counts make each word narrower. Swipe candidates and Next-word candidates control how many examples the on-device model sees."
+        case .words: text = "This sets the maximum per row. In an empty field, both visible rows show common sentence starters ordered by your saved word counts. These are local, so there is no sparkle. Six slots show the top twelve starters across two rows. Ten show all twenty. With six slots, Topbox asks for twelve words and displays up to six distinct AI alternatives in their own row. The model may return fewer. Your exact spelling counts as a local choice. Higher counts make each word narrower. Swipe candidates controls how many matches AI sees during a swipe. For next words, AI uses just your preceding text and the requested count."
         case .pause: text = "How long to hold still before the countdown starts. Increase this if you often pause halfway through a word. Local guesses cycle while Apple is working. Swipe lock delay starts with the first countdown. AI alternatives appear as soon as they arrive."
         case .lockDelay: text = "When the first countdown starts, you have this long to resume drawing by moving beyond the movement tolerance. Choose 0 ms to lock immediately, or increase the delay if you sometimes pause mid-word. The default is 150 ms. Adjust it in 25 ms steps up to 500 ms.\n\nOnce locked, you can cross the letters without changing the swipe. Slide into either suggestion row to pause the countdown and AI updates. Return to the letters to resume. Lift to insert the highlighted word. This setting only applies when Cycle on pause is on."
         case .drift: text = "Before cycling begins, this controls how much movement restarts the pause timer. At 40%, a movement under about two fifths of a key is tolerated. Increase it if small wobbles prevent cycling. Once the swipe locks, movement is ignored."
-        case .candidates: text = "This limits scored hints for predicting the next word. While you type a word, Topbox asks Apple’s on-device AI to complete your letters using the sentence. If that adds no choices, it tries once more with just the letters. A new touch cancels pending suggestions."
         case .swipeCandidates: text = "Topbox sends up to this many likely words from its local recognizer to the on-device model. For swipes, each word includes a match score combining finger movement, general and personal frequencies, word pairs and corrections. The strongest match scores 100. A close score gives the sentence more room to decide. More options can help if your word is often far down the list, but they can slow the reply. Only List + swipe path allows Apple to suggest a missing word. If fewer words fit your gesture, Topbox sends the available matches."
-        case .context: text = "Choose 0 to 100 words before the cursor for on-device AI. The default is 12. A new empty field starts with no context. For example, “milk in my” may help it choose coffee over code. Longer passages can help with earlier topics but may slow replies. When swipe logs are on, logs can also contain that longer passage. Topbox uses at most 1,200 preceding characters, depending on what the app makes available. Zero passes no preceding text and skips AI next-word predictions. The current partial word still goes to the on-device model for completion. Topbox still uses local word pairs."
+        case .context: text = "Choose 0 to 100 words before the cursor for on-device AI. The default is 12. A new empty field starts with no context. For example, “milk in my” may help it choose coffee over code. Longer passages can help with earlier topics but may slow replies. When swipe logs are on, logs can also contain that longer passage. Topbox uses at most 1,200 preceding characters, depending on what the app makes available. Zero passes no preceding text and skips AI next-word predictions. The current partial word still goes to the on-device model for completion. Topbox still uses word pairs locally. For next-word predictions, AI gets the preceding text and requested count only. Topbox filters out suggestions already shown."
         }
         let spec = option.spec
         let picture:Picture?
@@ -393,7 +391,7 @@ struct Guide {
         case .seconds: picture = .cycle
         case .pause, .lockDelay: picture = .timing
         case .context: picture = .context
-        case .candidates, .swipeCandidates: picture = .scores
+        case .swipeCandidates: picture = .scores
         case .drift: picture = .drift
         }
         return Guide(spec.title,text+"\n\nDefault "+option.label(spec.initial)+". Range "+option.label(spec.range.lowerBound)+" to "+option.label(spec.range.upperBound)+".", picture:picture)

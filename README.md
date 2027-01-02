@@ -121,7 +121,7 @@ For example, if you swipe *coffee* after “I take milk in my” and the list co
 
 **Late replies.** You can keep typing while the model works. A new touch cancels the pending request. Before showing a tap prediction, Topbox checks that the field, typed prefix and text on both sides of the cursor still match. Revisiting a word uses the saved choices without asking the model again.
 
-**Next words.** AI uses scored local suggestions as hints. Under **Swipe settings → AI candidates and context**, you can set swipe and next-word candidate counts separately (1–100 each, default 100). **Previous words** defaults to 12 and allows 0–100, within the last 1,200 characters the current field provides.
+**Next words.** The local row uses the preceding word, word pairs and your usage. The on-device model gets only the preceding text and requested count. Topbox filters out hidden words and suggestions already shown after the reply arrives. **Swipe candidates** only affects swipe recognition. **Previous words** defaults to 12 and allows 0–100, within the last 1,200 characters the current field provides.
 
 Try **••• → Run AI sample** on a supported iPhone to see how the model handles a simulated swipe for *coffee* after “I take milk in my”. You can compare its reply with the words Topbox kept.
 

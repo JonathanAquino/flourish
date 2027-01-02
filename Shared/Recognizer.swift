@@ -322,7 +322,7 @@ extension Recognizer {
             }
         }
         let ordered = scores.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-            .prefix(max(minimum,history.value(.candidates)))
+            .prefix(max(minimum,100))
         guard let first = ordered.first else { return [] }
         return ordered.map { SwipeMatch(word:$0.key,cost:-$0.value,best:-first.value) }
     }

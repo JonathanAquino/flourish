@@ -24,7 +24,7 @@ import Foundation
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         precondition(k.history.value(.recall) == 10)
         k.modelRunner = { _,matches,_,_,_ in (matches[6].word,"") }
-        k.tapRunner = { _,_,_,_ in ("","") }
+        k.tapRunner = { _,_,_ in ("","") }
         for c in "very " { k.type(String(c)) }
         k.swipe(Recognizer.path("good"))
         try await Task.sleep(for:.milliseconds(140))
@@ -106,7 +106,7 @@ import Foundation
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         precondition(!k.nextWordMode && KeyboardPreferences(nextWordMode:true).predictAfterSwipe)
         var contexts = [String]()
-        k.tapRunner = { context,prefix,_,_ in
+        k.tapRunner = { context,prefix,_ in
             precondition(prefix.isEmpty)
             contexts.append(context)
             return ("sunshine, tomorrow","")
@@ -148,7 +148,7 @@ import Foundation
             swipes += 1
             return (words[6].word,"")
         }
-        k.tapRunner = { context,prefix,_,_ in
+        k.tapRunner = { context,prefix,_ in
             if !prefix.isEmpty { return ("coexample, cexample","") }
             contexts.append(context)
             return ("morning, sunshine, Vancouver","")
@@ -229,7 +229,7 @@ import Foundation
         hidden.setHidden("limits",true)
         precondition(!engine.predictions(prefix:"limots",previous:"those",history:hidden).contains("limits"))
         d.beforeCursor = "No just sync those "
-        k.tapRunner = { _,_,_,_ in ("limits","") }
+        k.tapRunner = { _,_,_ in ("limits","") }
         for c in "limots" { k.type(String(c)) }
         precondition(k.localItems.first?.label == "limots" && k.localItems[1].label == "limits")
         try await Task.sleep(for:.milliseconds(130))
@@ -238,7 +238,7 @@ import Foundation
         precondition(d.beforeCursor == "No just sync those limits " && k.history.counts["limots"] == nil)
         k.close()
         let ai = KeyboardSession(document:d,store:.playground,model:Recognizer("hello 10"))
-        ai.tapRunner = { _,_,_,_ in ("limits","") }
+        ai.tapRunner = { _,_,_ in ("limits","") }
         d.beforeCursor = "those limots"
         ai.refresh()
         try await Task.sleep(for:.milliseconds(120))
@@ -253,7 +253,7 @@ import Foundation
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         var calls = 0
-        k.tapRunner = { _,_,_,_ in calls += 1; return ("today","") }
+        k.tapRunner = { _,_,_ in calls += 1; return ("today","") }
         d.beforeCursor = "Pay "
         k.refresh()
         precondition(!k.barItems.isEmpty)
@@ -296,7 +296,7 @@ import Foundation
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         var contexts = [String]()
-        k.tapRunner = { text,_,_,_ in contexts.append(text); return ("cuttlefish","") }
+        k.tapRunner = { text,_,_ in contexts.append(text); return ("cuttlefish","") }
         k.modelRunner = { text,_,_,_,_ in contexts.append(text); return ("","") }
         let words = (1...110).map { "number"+String($0) }
         let expected = words.suffix(100).joined(separator:" ")
@@ -327,16 +327,16 @@ import Foundation
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
         k.refresh()
         precondition(k.aiProgress == .idle)
-        k.tapRunner = { _,_,_,_ in ("","Model guardrail triggered") }
+        k.tapRunner = { _,_,_ in ("","Model guardrail triggered") }
         k.type("c")
         precondition(k.aiProgress == .waiting)
         try await Task.sleep(for:.milliseconds(75))
         precondition(k.aiProgress.label == "Model guardrail triggered")
-        k.tapRunner = { _,_,_,_ in ("","Empty model reply") }
+        k.tapRunner = { _,_,_ in ("","Empty model reply") }
         k.type("o")
         try await Task.sleep(for:.milliseconds(75))
         precondition(k.aiProgress.label == "AI returned no words")
-        k.tapRunner = { _,_,_,_ in ("cof","") }
+        k.tapRunner = { _,_,_ in ("cof","") }
         k.type("f")
         try await Task.sleep(for:.milliseconds(75))
         precondition(k.aiProgress.label == "AI suggestions already shown above")
@@ -354,7 +354,7 @@ import Foundation
         precondition(k.aiProgress == .idle)
         k.close()
         k.nextWordMode = true
-        k.tapRunner = { _,_,_,_ in ("","Model timed out") }
+        k.tapRunner = { _,_,_ in ("","Model timed out") }
         k.swipe(Recognizer.path("good"))
         try await Task.sleep(for:.milliseconds(75))
         precondition(k.aiProgress.label == "Model timed out")
@@ -680,7 +680,7 @@ import Foundation
     @MainActor static func testLocalPhone(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine,modelSupported:false)
-        k.tapRunner = { _,_,_,_ in fatalError("Tap AI on local phone") }
+        k.tapRunner = { _,_,_ in fatalError("Tap AI on local phone") }
         k.modelRunner = { _,_,_,_,_ in fatalError("Swipe AI on local phone") }
         k.refresh()
         precondition(k.history.useModel != false && !k.showsAIRow && k.showsLocalSecondRow && k.secondItems.count == k.history.slots)
@@ -691,7 +691,6 @@ import Foundation
         precondition(k.showsNumberRow && k.typingRows == 6 && !k.showsAIRow)
         k.toggleSymbols()
         k.adjust(.words,by:99)
-        k.adjust(.candidates,by:-100)
         k.adjust(.swipeCandidates,by:-100)
         d.beforeCursor = "very g"
         k.refresh()
@@ -763,7 +762,7 @@ import Foundation
         for n in 2...10 {
             let request = "Requested word count: \(2*n)"
             precondition(SwipePrompt.make("hello",[],n).contains(request))
-            precondition(TapPrompt.make(context:"hello",prefix:"",hints:TapHints(),count:n).contains(request))
+            precondition(TapPrompt.make(context:"hello",prefix:"",count:n).contains(request))
         }
         let pool = ["one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"]
         let raw = pool.joined(separator:", ")
@@ -810,7 +809,7 @@ import Foundation
         k.numberRowEnabled = true
         precondition(k.showsNumberRow && k.showsAIRow)
         k.eraseWord()
-        k.tapRunner = { _,_,_,_ in ("co, coffee, coexample, comore, colast","") }
+        k.tapRunner = { _,_,_ in ("co, coffee, coexample, comore, colast","") }
         k.type("c")
         k.type("o")
         let tapped = k.localItems.prefix(6)
@@ -1103,7 +1102,7 @@ import Foundation
         precondition(!engine.predictions(prefix:"coff",previous:"",history:hidden).contains("coffee"))
         let picks = SwipePicks.check("coffee",candidates:["code"],trace:Recognizer.path("coffee"),history:hidden)
         precondition(picks.accepted.isEmpty && picks.rejected == ["coffee (hidden)"])
-        k.tapRunner = { _,_,_,_ in ("coffee, coffin, coffeemaker","") }
+        k.tapRunner = { _,_,_ in ("coffee, coffin, coffeemaker","") }
         for c in "coff" { k.type(String(c)) }
         try await Task.sleep(for:.milliseconds(320))
         precondition(!k.choices.contains("coffee") && k.modelPick == "coffin" && k.choices.contains("coffeemaker"))
@@ -1387,8 +1386,8 @@ import Foundation
         next.eraseLearning()
         next.toggleModel()
         var requested = 0
-        next.tapRunner = { _,prefix,hints,count in
-            guard prefix == "configurab", hints.scored.isEmpty else { return ("","") }
+        next.tapRunner = { _,prefix,count in
+            guard prefix == "configurab" else { return ("","") }
             requested = count
             return ("configurable","")
         }
@@ -1404,7 +1403,7 @@ import Foundation
     @MainActor static func testLiteral(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
-        k.tapRunner = { _,_,_,_ in ("MD","") }
+        k.tapRunner = { _,_,_ in ("MD","") }
         for typed in ["md","mD","MD","zZqXx","abcdefghijklmnopqrstuvwxyz"] {
             k.close()
             d.beforeCursor = "Add to "
@@ -1496,7 +1495,7 @@ import Foundation
         k.choose("thursday")
         precondition(k.history.counts["thursday"] == priorThursday + 1 && k.history.counts["Thursday"] == nil)
         k.close()
-        k.tapRunner = { _,_,_,_ in ("OpenAI, ocean","") }
+        k.tapRunner = { _,_,_ in ("OpenAI, ocean","") }
         field.beforeCursor = "ask "
         for c in "open" { k.type(String(c)) }
         try await Task.sleep(for:.milliseconds(280))
@@ -1532,7 +1531,7 @@ import Foundation
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:Recognizer("misspoke 2\nmisspelled 1\nmisspent 1"))
         let sentence = "We need to rename topbox it is too easy to"
-        let prompt = TapPrompt.make(context:sentence,prefix:"missp",hints:TapHints(),count:6)
+        let prompt = TapPrompt.make(context:sentence,prefix:"missp",count:6)
         precondition(prompt == """
         Complete the word beginning with “missp” in the following sentence.
 
@@ -1540,12 +1539,12 @@ import Foundation
 
         Return up to 12 complete words beginning with “missp”, separated by commas.
         """)
-        let retry = TapPrompt.make(context:"",prefix:"missp",hints:TapHints(),count:6)
+        let retry = TapPrompt.make(context:"",prefix:"missp",count:6)
         precondition(retry == "Return up to 12 complete English words beginning with “missp”, separated by commas.")
         var calls = [String]()
         k.setRecording(UUID())
-        k.tapRunner = { text,prefix,hints,n in
-            precondition(prefix == "missp" && hints.scored.isEmpty && hints.shown.isEmpty && n == 6)
+        k.tapRunner = { text,prefix,n in
+            precondition(prefix == "missp" && n == 6)
             calls.append(text)
             return (text.isEmpty ? "misspell, misspelled" : "topbox, topbix","")
         }
@@ -1563,7 +1562,7 @@ import Foundation
             k.close()
             calls = []
             d.beforeCursor = scenario == "noContext" ? "missp" : sentence+" missp"
-            k.tapRunner = { text,_,_,_ in
+            k.tapRunner = { text,_,_ in
                 calls.append(text)
                 if scenario == "guardrail" { return ("","Model guardrail triggered") }
                 if scenario == "match" { return ("misspell","") }
@@ -1589,18 +1588,15 @@ import Foundation
     @MainActor static func testTapAI(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
-        var calls = [(String,String,[String],Int)]()
-        k.tapRunner = { context,prefix,hints,count in
-            calls.append((context,prefix,hints.scored,count))
+        var calls = [(String,String,Int)]()
+        k.tapRunner = { context,prefix,count in
+            calls.append((context,prefix,count))
             return ("coffee, Coffee, tea, coffee beans, 123, coffin","")
         }
         k.setRecording(UUID())
-        let visible = ["the","there","to","and","in","what"]
-        let hints = TapHints(visible:visible,ranked:scored(visible + ["for","no","words","so"]),limit:10)
-        let prompt = TapPrompt.make(context:"This be",prefix:"",hints:hints,count:6)
-        precondition(prompt.contains("Already visible: the, there, to, and, in, what."))
-        precondition(hints.scored.count == 4 && hints.scored.first?.hasPrefix("for ") == true)
-        precondition(!prompt.contains("there ") && prompt.contains("Requested word count: 12"))
+        let prompt = TapPrompt.make(context:"i will give her a",prefix:"",count:6)
+        precondition(prompt == "Requested word count: 12\nSentence: i will give her a ___")
+        precondition(!TapPrompt.nextInstructions.contains("local") && !TapPrompt.nextInstructions.contains("typo"))
         let phrase = "i take milk in my "
         for c in phrase { k.type(String(c)) }
         precondition(!k.choices.isEmpty && calls.isEmpty && k.modelPick == nil)
@@ -1612,14 +1608,13 @@ import Foundation
         k.close()
         d.beforeCursor = phrase
         k.adjust(.context,by:-9)
-        k.adjust(.candidates,by:-99)
         k.adjust(.words,by:-4)
         for c in "cof" { k.type(String(c)) }
         let local = k.choices
         precondition(!local.isEmpty && k.modelPick == nil)
         try await Task.sleep(for:.milliseconds(290))
         precondition(calls.count == 2 && calls[1].0 == "milk in my" && calls[1].1 == "cof")
-        precondition(calls[1].2.isEmpty && calls[1].3 == 2)
+        precondition(calls[1].2 == 2)
         precondition(k.barItems.prefix(2).map(\.label) == ["cof","coffee"] && !k.barItems[1].isAI && k.modelPick == "coffin" && k.choices.contains("coffin") && Set(k.choices).count == k.choices.count)
         precondition(k.choices.allSatisfy { $0.hasPrefix("cof") } && d.beforeCursor == phrase+"cof")
         k.choose("coffee")
@@ -1629,7 +1624,8 @@ import Foundation
         precondition(tap.text.contains("already visible") && tap.text.contains("prefix or typo mismatch"))
         precondition(!tap.text.contains("swipe path") && tap.prompt.contains("beginning with “cof”"))
         precondition(next.kind == "Next word" && next.text.contains("duplicate") && next.text.contains("invalid single word"))
-        precondition(next.prompt.contains("Requested word count: 12") && next.elapsed != nil)
+        precondition(next.sent == [] && !next.local.isEmpty && next.elapsed != nil)
+        precondition(next.prompt == "Requested word count: 12\nSentence: i take milk in my ___")
         let archive = try PropertyListEncoder().encode(tap)
         let saved = try PropertyListDecoder().decode(SwipeReport.self,from:archive)
         precondition(saved.text == tap.text)
@@ -1655,7 +1651,7 @@ import Foundation
         precondition(calls.count == 3 && k.modelPick == nil)
         k.toggleLearning()
         k.resetSwipeSettings()
-        k.tapRunner = { _,_,_,_ in
+        k.tapRunner = { _,_,_ in
             try? await Task.sleep(for:.milliseconds(190))
             return ("coffeecake","")
         }
@@ -1922,7 +1918,7 @@ import Foundation
         do {
             let d = Mock()
             let k = KeyboardSession(document:d,store:.playground,model:engine)
-            k.tapRunner = { _,_,_,_ in preconditionFailure("Unexpected prediction in landscape") }
+            k.tapRunner = { _,_,_ in preconditionFailure("Unexpected prediction in landscape") }
             k.refresh()
             precondition(k.boardHeight(wide:false) == 7 * 44)
             k.adjust(.keyHeight,by:-100)
@@ -1993,7 +1989,7 @@ import Foundation
             k.type("\n")
             k.swipe(Recognizer.path("good"))
             precondition(d.beforeCursor == "Abc 123\n" && k.barItems.isEmpty && k.history.counts.isEmpty)
-            k.tapRunner = { _,_,_,_ in ("","") }
+            k.tapRunner = { _,_,_ in ("","") }
             d.beforeCursor = ""
             k.setLandscape(false)
             precondition(k.boardHeight(wide:false) == 7 * 48)
@@ -2014,11 +2010,11 @@ import Foundation
                 try store.save(history)
                 let d = Mock()
                 let k = KeyboardSession(document:d,store:store,model:engine,modelSupported:supported)
-                k.tapRunner = { _,_,_,_ in ("","") }
+                k.tapRunner = { _,_,_ in ("","") }
                 k.setLandscape(true)
                 precondition(k.landscape == layout)
                 if layout == .compact {
-                    k.tapRunner = { _,_,_,_ in preconditionFailure("AI in compact keyboard") }
+                    k.tapRunner = { _,_,_ in preconditionFailure("AI in compact keyboard") }
                     precondition(!k.showsNumberRow && !k.showsSecondRow && k.typingRows == 4)
                     precondition(k.boardHeight(wide:true) == 4 * 44)
                     k.shortcutKey(held:false)
@@ -2037,7 +2033,7 @@ import Foundation
                     k.swipe(Recognizer.path("hello"))
                     precondition(d.beforeCursor.lowercased().contains("hello"))
                     precondition(k.secondItems.isEmpty && k.topItems.count <= k.history.slots)
-                    k.tapRunner = { _,_,_,_ in ("","") }
+                    k.tapRunner = { _,_,_ in ("","") }
                 } else if layout == .full {
                     precondition(k.showsNumberRow && k.showsSecondRow && k.typingRows == 7)
                     precondition(k.boardHeight(wide:true,screenHeight:360) == floor(360 * CGFloat(0.7)))
@@ -2382,9 +2378,7 @@ import Foundation
         let strictDoc = Mock()
         let strict = KeyboardSession(document:strictDoc,store:LocalStore(file:folder.appendingPathComponent("strict")),model:engine)
         strict.nextWordMode = false
-        strict.adjust(.candidates,by:-99)
-        strict.tapRunner = { _,_,hints,_ in
-            precondition(hints.scored.isEmpty && hints.shown.isEmpty)
+        strict.tapRunner = { _,_,_ in
             return ("tea, coexample, co","")
         }
         strict.setStrategy(.list)
