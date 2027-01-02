@@ -77,7 +77,7 @@ For *spinner*, imagine drawing a line through the centres of **S → P → I →
 Topbox measures the straight-line (Euclidean) distance $d_i$ between each pair of corresponding points. It averages those distances and gives the start and end extra weight.
 
 $$
-\text{Shape error} = \frac{1}{24}\sum_{i=1}^{24} d_i + 0.22\,(d_{\text{start}} + d_{\text{end}})
+\text{Shape error} = \frac{1}{24}\sum_{i=1}^{24} d_i + 0.22(d_{\text{start}} + d_{\text{end}})
 $$
 
 Lower is better. If you tend to swipe slightly off-centre, Topbox shifts the ideal path by your usual offset for the 24 comparisons. The two extra distances measure how far you started and ended from the actual centres of the first and last keys.
