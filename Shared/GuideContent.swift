@@ -73,6 +73,15 @@ struct GuideContent: View {
         switch item.picture {
         case .capture(let name):
             capture(name)
+        case .layouts:
+            VStack(alignment:.leading,spacing:6) {
+                Text("Single row").font(.caption.bold())
+                capture("LandscapeStrip")
+                Text("Full").font(.caption.bold())
+                capture("LandscapeFull")
+                Text("Compact").font(.caption.bold())
+                capture("LandscapeCompact")
+            }
         case .landscape:
             Image("topbox-landscape.jpg").resizable().scaledToFit()
                 .clipShape(RoundedRectangle(cornerRadius:8))

@@ -86,10 +86,12 @@ final class KeyboardViewController: UIInputViewController, Document {
         // Use the phone width, not the keyboard view’s own aspect ratio.
         let phone = traitCollection.userInterfaceIdiom == .phone
         let width = view.bounds.width
-        session.setLandscapeStrip(phone && (width > 0 ? width >= 550 : traitCollection.verticalSizeClass == .compact))
+        session.setLandscape(phone && (width > 0 ? width >= 550 : traitCollection.verticalSizeClass == .compact))
     }
     private var preferredHeight:CGFloat {
-        session.boardHeight(wide:view.bounds.width > 600)
+        let bounds = view.window?.windowScene?.screen.bounds
+        return session.boardHeight(wide:view.bounds.width > 600,
+                                   screenHeight:bounds.map { min($0.width,$0.height) })
     }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()

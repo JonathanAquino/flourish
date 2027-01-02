@@ -39,7 +39,11 @@ Try swiping *coffee*. Lift on the last letter to accept the first suggestion, or
 
 Topbox keeps the visible choices in memory for this field. It matches the word and fingerprints of the text on both sides of the cursor, so the two occurrences of *very* in *very very good* can have different choices. If the surrounding text changes, Topbox falls back to ordinary suggestions. It leaves out predictions for the following word. Closing the keyboard clears the rows. Pause learning disables this feature.
 
-**Landscape mode.** Turn your iPhone sideways to get one row of letters in alphabetical order. Tap **123** for all ten digits and 17 punctuation marks. Each key has the same width on both panels. Tap **ABC** to return to letters. Shift, space, backspace and return are on the same row. Tap a key or slide along the row and lift when the preview shows the key you want. Lift outside the row to cancel. Choose **Left** or **Right** under **Theme and keys → Landscape preview**. Turn off **Landscape tap bubbles** to see previews only while sliding. Landscape has no word swiping, suggestions, AI or learning.
+**Landscape mode.** Choose **Theme and keys → Landscape keyboard**.
+
+- **Full** keeps the regular swipe keyboard and your usual suggestion and number rows.
+- **Compact** keeps swipe typing with one row of local suggestions. Tap **123** to replace that row with digits and show symbols. Tap **abc** to go back.
+- **Single row** (default) puts the letters in alphabetical order. Tap **123** for all ten digits and 17 punctuation marks. Each key has the same width on both panels. Tap **ABC** to return to letters. Shift, space, backspace and return are on the same row. Tap a key or slide along the row and lift when the preview shows the key you want. Lift outside the row to cancel. Choose **Left** or **Right** under **Theme and keys → Landscape preview**. Turn off **Landscape tap bubbles** to see previews only while sliding. Single row has no word swiping, suggestions, AI or learning.
 
 ![Topbox in landscape with an alphabetical keyboard in one row below the search results](docs/topbox-landscape.jpg)
 

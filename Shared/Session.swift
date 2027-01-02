@@ -895,7 +895,7 @@ struct SwipeReport:Identifiable,Codable {
     @Published private(set) var symbolPage:SymbolPage? { didSet { layoutChanged?() } }
     var symbols:Bool { symbolPage != nil }
     @Published var numberRowEnabled = true
-    var showsNumberRow:Bool { mode == .typing && (numberRowEnabled || symbols) }
+    var showsNumberRow:Bool { mode == .typing && !compactLandscape && (numberRowEnabled || symbols) }
     // A temporary download or disabled Apple Intelligence can recover on this phone.
     // Keep the synced preference intact when this device cannot run the model.
     nonisolated static let supportsAI:Bool = {
@@ -912,8 +912,8 @@ struct SwipeReport:Identifiable,Codable {
         #endif
     }()
     let modelSupported:Bool
-    private var liveAIEnabled:Bool { modelSupported && history.useModel != false }
-    var showsLocalSecondRow:Bool { mode == .typing && !liveAIEnabled && (!symbols || numberRowEnabled) }
+    private var liveAIEnabled:Bool { !compactLandscape && modelSupported && history.useModel != false }
+    var showsLocalSecondRow:Bool { mode == .typing && !compactLandscape && !liveAIEnabled && (!symbols || numberRowEnabled) }
     var showsSecondRow:Bool { showsLocalSecondRow || showsAIRow }
     private var localCapacity:Int { history.slots * (showsLocalSecondRow ? 2 : 1) }
     var liveTopCount:Int { min(history.slots,liveLocalCount) }
@@ -923,19 +923,27 @@ struct SwipeReport:Identifiable,Codable {
     }
     // Never resize for an asynchronous model reply or a changing swipe path.
     var typingRows:Int { 5 + (showsNumberRow ? 1 : 0) + (showsSecondRow || emojiQuery != nil ? 1 : 0) }
-    @Published private(set) var landscapeStrip = false
-    func setLandscapeStrip(_ enabled:Bool) {
-        guard enabled != landscapeStrip else { return }
+    @Published private(set) var landscape:LandscapeLayout?
+    var landscapeStrip:Bool { landscape == .strip }
+    var compactLandscape:Bool { landscape == .compact }
+    var rowPoints:Int { history.value(landscape == nil ? .keyHeight : .landscapeHeight) }
+    func setLandscape(_ enabled:Bool) {
+        let next = enabled ? LandscapeLayout.read(history.tuning) : nil
+        guard next != landscape else { return }
         close()
-        landscapeStrip = enabled
-        if !enabled { refresh(); warmModel() }
+        landscape = next
+        if !landscapeStrip { refresh(); warmModel() }
     }
 
-    func boardHeight(wide:Bool) -> CGFloat {
+    func boardHeight(wide:Bool, screenHeight:CGFloat? = nil) -> CGFloat {
         if landscapeStrip { return CGFloat(history.value(.landscapeHeight)) }
         if mode == .minimized { return 44 }
         guard mode == .typing else { return wide ? 222 : 300 }
-        return CGFloat(typingRows) * (wide ? 37 : CGFloat(history.value(.keyHeight)))
+        let height = CGFloat(typingRows) * (wide && landscape == nil ? 37 : CGFloat(rowPoints))
+        if landscape != nil, let screenHeight, screenHeight > 0 {
+            return min(height, floor(screenHeight * 0.7))
+        }
+        return height
     }
     func toggleSymbols() {
         endPreview()

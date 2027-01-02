@@ -209,8 +209,8 @@ struct Setup: View {
             }
             Divider()
             feature("Landscape mode","iphone.landscape",
-                    "Turn your iPhone sideways and the keyboard shrinks to one row, leaving more room for your text.",
-                    "Tap a key or slide until the preview shows the key you want, then lift. Tap 123 for numbers and punctuation. Your chosen symbols come right after the digits. Tap ABC to return to letters.\n\nTurn your phone upright again to swipe and see suggestions.", picture:.landscape)
+                    "Choose a single row of letters, the full keyboard or a compact swipe keyboard.",
+                    "Choose Landscape keyboard under Theme and keys.\n\nSingle row is the default. Tap a letter or slide to it and lift. Tap 123 for numbers and punctuation and ABC to return to letters.\n\nFull keeps your usual keyboard. Compact keeps swipe typing with one row of suggestions. Tap 123 to see digits in place of suggestions.", picture:.layouts)
             Divider()
             feature("No Full Access needed","hand.raised",
                     "Topbox learns on your phone. You don’t need an account.",
@@ -760,8 +760,8 @@ private struct DailyTip:View {
         ("Celebrate a name","Add a name to Confetti words under Typing. Type or swipe it for a burst of colour.", .confetti),
         ("Adjust key height","In Theme and keys, set portrait and landscape key heights separately. Try 48 points for taller keys or 40 to see more of your text.", .height),
         ("Move the tap bubble","In Theme and keys, choose Top, Left, Bottom or Right for the portrait preview. Turn off Portrait tap bubbles if you prefer to type without them.", .bubble),
-        ("Slide to a key in landscape","Keep your finger down and slide until the bubble shows the key you want. Lift to type it. Choose Left or Right under Theme and keys → Landscape preview. Turn off Landscape tap bubbles to see them only as you slide.", .bubble),
-        (landscapeTitle,"Turn your iPhone sideways for a single row of keys. Tap 123 for numbers and punctuation. Tap ABC to return to letters.", .landscape),
+        ("Slide to a key in landscape","In Single row, keep your finger down and slide until the bubble shows the key you want. Lift to type it. Choose Left or Right under Theme and keys → Landscape preview. Turn off Landscape tap bubbles to see them only as you slide.", .bubble),
+        (landscapeTitle,"In Theme and keys → Landscape keyboard, choose Single row, Full or Compact. Compact gives you swipe typing and one suggestion row. Tap 123 for numbers.", .landscape),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.", .punctuation)
     ]
     private static let tips = allTips.compactMap { $0 }
@@ -1063,6 +1063,12 @@ private struct SettingsView: View {
                 Picker("Portrait preview",selection:$prefs.portraitDirection) {
                     ForEach(PortraitPreview.allCases,id:\.self) { Text($0.title).tag($0) }
                 }
+            }
+            HStack {
+                Picker("Landscape keyboard",selection:$prefs.landscapeLayout) {
+                    ForEach(LandscapeLayout.allCases,id:\.self) { Text($0.title).tag($0) }
+                }
+                info(.landscapeLayout)
             }
             number(.landscapeHeight)
             HStack {

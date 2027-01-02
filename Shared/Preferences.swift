@@ -47,6 +47,21 @@ enum PortraitPreview:Int, CaseIterable {
     }
 }
 
+enum LandscapeLayout:Int, CaseIterable {
+    case strip, full, compact
+    static let key = "landscapeLayout"
+    var title:String {
+        switch self {
+        case .strip: return "Single row"
+        case .full: return "Full"
+        case .compact: return "Compact"
+        }
+    }
+    static func read(_ numbers:[String:Int]?) -> Self {
+        Self(rawValue:numbers?[key] ?? 0) ?? .strip
+    }
+}
+
 enum LandscapePreview {
     static let tapKey = "landscapeTapBubbles"
     static let sideKey = "landscapePreviewRight"
@@ -227,6 +242,10 @@ struct KeyboardPreferences: Codable, Equatable {
         get { PortraitPreview(rawValue:numbers[PortraitPreview.directionKey] ?? 0) ?? .top }
         set { numbers[PortraitPreview.directionKey] = newValue.rawValue }
     }
+    var landscapeLayout:LandscapeLayout {
+        get { LandscapeLayout.read(numbers) }
+        set { numbers[LandscapeLayout.key] = newValue.rawValue }
+    }
     var tapBubbles:Bool {
         get { numbers[LandscapePreview.tapKey] != 0 }
         set { numbers[LandscapePreview.tapKey] = newValue ? 1 : 0 }
@@ -249,7 +268,7 @@ struct KeyboardPreferences: Codable, Equatable {
         if includeAI {
             strategy = .path
             let appearance = [SwipeSetting.keyHeight.rawValue, SwipeSetting.landscapeHeight.rawValue,
-                              LandscapePreview.sideKey, LandscapePreview.tapKey,
+                              LandscapeLayout.key, LandscapePreview.sideKey, LandscapePreview.tapKey,
                               PortraitPreview.directionKey, PortraitPreview.tapKey]
             numbers = numbers.filter { appearance.contains($0.key) }
         } else {
@@ -318,7 +337,7 @@ struct KeyboardPreferences: Codable, Equatable {
 struct Guide {
     let title:String
     let detail:String
-    enum Picture { case rows, cycle, picks, delete, punctuation, shortcut, path, timing, next, tolerance, tapUndo, digits, palette, add, learning, context, scores, drift, reports, capture(String), landscape, privacy, transfer, defaults, revisit, confetti, reset, browse, prefix, height, bubble }
+    enum Picture { case rows, cycle, picks, delete, punctuation, shortcut, path, timing, next, tolerance, tapUndo, digits, palette, add, learning, context, scores, drift, reports, capture(String), landscape, layouts, privacy, transfer, defaults, revisit, confetti, reset, browse, prefix, height, bubble }
     let picture:Picture?
     init(_ title:String,_ detail:String, picture:Picture? = nil) {
         self.title = title
@@ -328,6 +347,7 @@ struct Guide {
     static let aiRow = Guide("AI suggestions","The sparkles mark extra word suggestions from Apple’s on-device AI. It uses nearby text to offer choices alongside the words in the first row. Tap a word to use it.\n\nThe AI row can have fewer choices when the model repeats words already shown or returns only a few matches. Your typing stays on this device.", picture:.rows)
     static let punctuation = Guide("Punctuation key","Touch the key next to Return to see your symbols. Lift without moving to insert a period. Slide to another symbol and lift, or move outside the picker to cancel. By default, slide right for a question mark or left for a comma. Slide five places left for an apostrophe, six for $ or seven for a hyphen.\n\nSelect a position in the preview and then choose a symbol below. Choosing a symbol already in the row swaps the two positions. The period stays aligned with the key so a tap always types a period. All surrounding symbols are editable. Add puts a new symbol on the far left. Remove deletes the selected position. You can keep two to nine symbols. Restore defaults affects only this key.", picture:.punctuation)
     static let portraitPreview = Guide("Portrait tap bubbles","Tap a key to briefly see it enlarged. Choose Top, Left, Bottom or Right. Near an edge, the bubble moves to the opposite side so it stays visible. Swiping a word won’t show a bubble.", picture:.bubble)
+    static let landscapeLayout = Guide("Landscape keyboard","Single row puts A to Z on one line. Tap a key or slide to it and lift.\n\nFull uses your regular swipe keyboard, including your usual suggestion and number rows.\n\nCompact keeps the swipe keyboard and one row of local suggestions. Tap 123 to replace suggestions with digits and show symbols. Tap abc to switch back.", picture:.layouts)
     static let tapPreview = Guide("Show bubbles on tap","In landscape, a quick tap briefly shows a larger copy of the key. Turn this off to see the bubble only when you slide.", picture:.bubble)
     static let preview = Guide("Landscape preview","Slide across the keys to see a larger copy of the key under your finger. Lift to type it. Move outside the row and lift to cancel. The preview switches sides near the edge of the screen.", picture:.bubble)
     static let minimize = Guide("Minimize keyboard","Hide the keys to see more of the screen. Tap Maximize keyboard on the remaining bar to bring them back.", picture:.capture("Menu"))
@@ -353,7 +373,7 @@ struct Guide {
         let text:String
         switch option {
         case .seconds: text = "This is how long one word stays highlighted during cycling. If you often lift just after the word you want, increase it. If waiting for another pass feels slow, decrease it. The countdown line follows this time."
-        case .landscapeHeight: text = "Adjust the single row in Landscape mode from 16 to 80 points. The default is 44. This leaves your portrait keyboard unchanged."
+        case .landscapeHeight: text = "Set the height of each landscape row from 16 to 80 points. The default is 44. Full and Compact shorten tall rows when needed to leave room for your text."
         case .keyHeight: text = "Adjust the height of each row in portrait from 16 to 80 points. The default is 44. Taller keys leave less room for text. Landscape mode stays the same height."
         case .recall: text = "Backspace to the end of a complete word to see its original choices. Delete a letter to get fresh suggestions. Topbox keeps the rows in memory while you type in this field. Set this to zero to turn it off. Pause learning also turns it off."
         case .words: text = "This sets the maximum per row. In an empty field, both visible rows show common sentence starters ordered by your saved word counts. These are local, so there is no sparkle. Six slots show the top twelve starters across two rows. Ten show all twenty. With six slots, Topbox asks for twelve words and displays up to six distinct AI alternatives in their own row. The model may return fewer. Your exact spelling counts as a local choice. Higher counts make each word narrower. Swipe candidates and Next-word candidates control how many examples the on-device model sees."

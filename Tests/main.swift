@@ -1973,7 +1973,7 @@ import Foundation
             let customMarks = PunctuationPicker("€.?")
             precondition(customMarks.landscapeOptions.starts(with:customMarks.options))
             precondition(customMarks.landscapeOptions.contains("€"))
-            k.setLandscapeStrip(true)
+            k.setLandscape(true)
             precondition(k.boardHeight(wide:true) == 44 && k.barItems.isEmpty)
             k.adjust(.landscapeHeight,by:-100)
             precondition(k.boardHeight(wide:true) == 16)
@@ -1988,10 +1988,54 @@ import Foundation
             precondition(d.beforeCursor == "Abc 123\n" && k.barItems.isEmpty && k.history.counts.isEmpty)
             k.tapRunner = { _,_,_,_ in ("","") }
             d.beforeCursor = ""
-            k.setLandscapeStrip(false)
+            k.setLandscape(false)
             precondition(k.boardHeight(wide:false) == 7 * 48)
             k.adjust(.keyHeight,by:-4)
             precondition(!k.topItems.isEmpty && k.boardHeight(wide:false) == 308)
+        }
+        for layout in LandscapeLayout.allCases {
+            var prefs = KeyboardPreferences()
+            precondition(prefs.landscapeLayout == .strip)
+            prefs.landscapeLayout = layout
+            prefs.resetSwipes()
+            let saved = try PropertyListDecoder().decode(KeyboardPreferences.self,from:PropertyListEncoder().encode(prefs))
+            precondition(saved.landscapeLayout == layout)
+            for supported in [true,false] {
+                let store = LocalStore(file:folder.appendingPathComponent(UUID().uuidString))
+                var history = History()
+                history.use(saved)
+                try store.save(history)
+                let d = Mock()
+                let k = KeyboardSession(document:d,store:store,model:engine,modelSupported:supported)
+                k.tapRunner = { _,_,_,_ in ("","") }
+                k.setLandscape(true)
+                precondition(k.landscape == layout)
+                if layout == .compact {
+                    k.tapRunner = { _,_,_,_ in preconditionFailure("AI in compact keyboard") }
+                    precondition(!k.showsNumberRow && !k.showsSecondRow && k.typingRows == 5)
+                    precondition(!k.topItems.isEmpty && k.secondItems.isEmpty)
+                    k.type("h")
+                    precondition(d.beforeCursor == "h")
+                    k.toggleSymbols()
+                    precondition(k.symbols && !k.showsNumberRow && k.typingRows == 5)
+                    k.type("5")
+                    precondition(d.beforeCursor == "h5")
+                    k.toggleSymbols()
+                    k.erase()
+                    k.erase()
+                    k.swipe(Recognizer.path("hello"))
+                    precondition(d.beforeCursor.lowercased().contains("hello"))
+                    precondition(k.secondItems.isEmpty && k.topItems.count <= k.history.slots)
+                    k.tapRunner = { _,_,_,_ in ("","") }
+                } else if layout == .full {
+                    precondition(k.showsNumberRow && k.showsSecondRow && k.typingRows == 7)
+                    precondition(k.boardHeight(wide:true,screenHeight:360) == floor(360 * CGFloat(0.7)))
+                    k.numberRowEnabled = false
+                    precondition(!k.showsNumberRow && k.typingRows == 6)
+                } else { precondition(k.landscapeStrip) }
+                k.setLandscape(false)
+                precondition(k.showsSecondRow && k.showsNumberRow == (layout != .full))
+            }
         }
         try await testRevisit(engine,folder.appendingPathComponent("revisit"))
         try await testSwipeBoundary(engine,folder.appendingPathComponent("boundary"))

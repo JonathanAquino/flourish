@@ -69,7 +69,8 @@ struct Board: View {
     }
     @State private var bubble:TapBubble?
     private func preview(_ text:String, at point:CGPoint) {
-        guard controller.mode == .typing, controller.history.tuning?[PortraitPreview.tapKey] != 0 else { return }
+        let key = controller.landscape == nil ? PortraitPreview.tapKey : LandscapePreview.tapKey
+        guard controller.mode == .typing, controller.history.tuning?[key] != 0 else { return }
         bubble = TapBubble(text:text,point:point)
     }
     private func tapPreview(_ text:String) -> some Gesture {
@@ -80,7 +81,9 @@ struct Board: View {
     @ViewBuilder private var portraitBubble:some View {
         if let bubble, controller.mode == .typing, !tracing {
             GeometryReader { g in
-                let direction = PortraitPreview(rawValue:controller.history.tuning?[PortraitPreview.directionKey] ?? 0) ?? .top
+                let direction:PortraitPreview = controller.landscape == nil
+                    ? (PortraitPreview(rawValue:controller.history.tuning?[PortraitPreview.directionKey] ?? 0) ?? .top)
+                    : (controller.history.tuning?[LandscapePreview.sideKey] == 1 ? .right : .left)
                 let centre = direction.centre(at:bubble.point,in:g.size,row:g.size.height/CGFloat(controller.typingRows))
                 Text(verbatim:bubble.text)
                     .font(.system(size:34,weight:.semibold,design:.rounded))
@@ -108,7 +111,7 @@ struct Board: View {
     private var letters: Color { controller.palette.letters }
     private var accents: Color { controller.palette.accents }
     private var compactFont:CGFloat {
-        controller.mode == .typing ? min(22,CGFloat(controller.history.value(.keyHeight)-4)*0.8) : 22
+        controller.mode == .typing ? min(22,CGFloat(controller.rowPoints-4)*0.8) : 22
     }
     private func tile(_ label:String,_ special:Bool = false) -> some View {
         Text(label).font(.system(size:label.count > 2 ? min(15,compactFont) : compactFont,weight:.medium,design:.rounded))
@@ -262,7 +265,7 @@ struct Board: View {
         let empty = controller.pendingForget != nil || (live ? controller.liveSecondWords.isEmpty : items.isEmpty)
         return HStack(spacing:0) {
             if controller.showsAIRow && (live || !controller.showingStarters) {
-                AIHelpButton(empty:empty,height:CGFloat(controller.history.value(.keyHeight)),base:controller.palette.base) { help = .aiRow }
+                AIHelpButton(empty:empty,height:CGFloat(controller.rowPoints),base:controller.palette.base) { help = .aiRow }
             }
             if empty {
                 Text(verbatim:controller.aiProgress.label)
@@ -718,6 +721,8 @@ struct Board: View {
             VStack(spacing:0) {
                 if let query = controller.emojiQuery {
                     EmojiResults(query:query) { controller.endEmoji($0) }.frame(height:bar)
+                } else if typing && controller.compactLandscape && controller.symbols {
+                    digits.frame(height:bar)
                 } else { header.frame(height:bar).swipeFrame(.localRow) }
                 switch controller.mode {
                 #if os(iOS)
@@ -1224,7 +1229,7 @@ private struct ScanProgress:View {
         let armed = controller.wordDrag(delta)
         HStack(spacing:2) {
             if enabled { Image(systemName:"arrow.left").font(.system(size:11,weight:.bold)) }
-            Image(systemName:"delete.left").font(.system(size:min(19,CGFloat(controller.history.value(.keyHeight)-4)*0.8),weight:.medium))
+            Image(systemName:"delete.left").font(.system(size:min(19,CGFloat(controller.rowPoints-4)*0.8),weight:.medium))
         }.foregroundStyle(armed ? controller.palette.base : controller.palette.ink)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(armed ? controller.palette.ink : controller.palette.accents,in:RoundedRectangle(cornerRadius:9))
