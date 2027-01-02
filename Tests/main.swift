@@ -19,6 +19,88 @@ import Foundation
 }
 
 @main struct Suite {
+    @MainActor static func testRevisit(_ engine:Recognizer,_ file:URL) async throws {
+        let d = Mock()
+        let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
+        precondition(k.history.value(.recall) == 10)
+        k.modelRunner = { _,matches,_,_,_ in (matches[6].word,"") }
+        k.tapRunner = { _,_,_,_ in ("","") }
+        for c in "very " { k.type(String(c)) }
+        k.swipe(Recognizer.path("good"))
+        try await Task.sleep(for:.milliseconds(140))
+        let top = k.topItems, second = k.secondItems
+        precondition(!second.isEmpty && top.first?.candidate == "good")
+        k.swipe(Recognizer.path("day"))
+        k.type("x")
+        while d.beforeCursor.count > "very good".count { k.erase() }
+        k.refresh()
+        precondition(k.topItems == top && k.secondItems == second && k.history.counts["good"] == 1)
+        let other = second[0]
+        k.selectBarItem(other)
+        precondition(d.beforeCursor == "very "+other.label+" ")
+        precondition(k.history.counts["good"] == nil && k.history.counts[other.candidate!] == 1)
+        precondition(k.history.pairs["very good"] == nil && k.history.pairs["very "+other.candidate!] == 1)
+        k.erase()
+        precondition(k.topItems == top && k.secondItems == second)
+        k.erase()
+        precondition(k.topItems != top)
+        k.close()
+        k.toggleModel()
+        func pick() -> [KeyboardSession.BarItem] {
+            k.type("g")
+            let rows = k.topItems + k.secondItems
+            precondition(!k.secondItems.isEmpty)
+            k.selectBarItem(rows.first { $0.candidate == "good" }!)
+            return rows
+        }
+        d.beforeCursor = "very "
+        let original = pick()
+        k.type("g")
+        k.type("o")
+        let later = k.topItems + k.secondItems
+        k.selectBarItem(later.first { $0.candidate == "good" }!)
+        k.erase()
+        precondition(k.topItems + k.secondItems == later)
+        k.eraseWord()
+        k.erase()
+        precondition(k.topItems + k.secondItems == original)
+        k.close()
+        d.beforeCursor = "very "
+        k.adjust(.recall,by:-9)
+        let oldest = pick()
+        _ = pick()
+        k.eraseWord()
+        k.erase()
+        precondition(k.topItems + k.secondItems != oldest && k.topItems.first?.label == "good")
+        k.adjust(.recall,by:-1)
+        d.beforeCursor = "very "
+        _ = pick()
+        k.erase()
+        precondition(k.topItems.first?.label == "good")
+        k.adjust(.recall,by:100)
+        precondition(k.history.value(.recall) == 50)
+        d.beforeCursor = "very "
+        _ = pick()
+        d.documentID = UUID()
+        k.refresh()
+        k.erase()
+        precondition(k.topItems.first?.label == "good")
+
+        var prefs = KeyboardPreferences()
+        prefs.theme = Palette.customID
+        prefs.customColours = Palette.all[9].colours
+        prefs.numbers["recall"] = 17
+        let restored = try JSONDecoder().decode(KeyboardPreferences.self,from:JSONEncoder().encode(prefs))
+        var h = History()
+        h.use(restored)
+        let exported = h.preferences(digits:true,next:false,undo:false)
+        precondition(exported.palette.name == "Custom" && exported.palette.colours == Palette.all[9].colours)
+        precondition(exported.value(.recall) == 17)
+        precondition(prefs.immediateSettings(includeTheme:true).palette.colours == prefs.customColours)
+        prefs.theme = 3
+        precondition(prefs.palette.id == 3 && prefs.customColours == Palette.all[9].colours)
+    }
+
     @MainActor static func testSwipeBoundary(_ engine:Recognizer,_ file:URL) async throws {
         let d = Mock()
         let k = KeyboardSession(document:d,store:LocalStore(file:file),model:engine)
@@ -1730,7 +1812,7 @@ import Foundation
         prefs.numberRow = false
         prefs.shortcut = "👨‍👦"
         prefs.punctuation = custom
-        let groupedSettings = [SwipeSetting.words] + SwipeSetting.timing + SwipeSetting.aiOptions
+        let groupedSettings = [SwipeSetting.words,.recall] + SwipeSetting.timing + SwipeSetting.aiOptions
         precondition(groupedSettings == SwipeSetting.allCases && Set(groupedSettings).count == groupedSettings.count)
         for setting in SwipeSetting.allCases { prefs.numbers[setting.rawValue] = setting.spec.range.upperBound }
         try prefs.save(to:file)
@@ -1838,6 +1920,7 @@ import Foundation
         precondition(engine.rank(offset,history:h,previous:"").first == "zelvio")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
+        try await testRevisit(engine,folder.appendingPathComponent("revisit"))
         try await testSwipeBoundary(engine,folder.appendingPathComponent("boundary"))
         try await testNextWordMode(engine,folder.appendingPathComponent("next-mode"))
         try await testTypos(engine,folder.appendingPathComponent("typos"))

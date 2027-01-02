@@ -70,7 +70,7 @@ enum SwipeStrategy:String,Codable,CaseIterable {
 }
 
 enum SwipeSetting:String, CaseIterable, Identifiable {
-    case words, pause, seconds, drift, lockDelay, swipeCandidates, candidates, context
+    case words, recall, pause, seconds, drift, lockDelay, swipeCandidates, candidates, context
     static let timing:[Self] = [.pause,.seconds,.drift,.lockDelay]
     static let aiOptions:[Self] = [.swipeCandidates,.candidates,.context]
     var id:String { rawValue }
@@ -80,6 +80,7 @@ enum SwipeSetting:String, CaseIterable, Identifiable {
         case .swipeCandidates: return ("Swipe candidates",1...100,100)
         case .candidates: return ("Next-word candidates",1...100,100)
         case .context: return ("Previous words",0...100,12)
+        case .recall: return ("Words to revisit",0...50,10)
         case .words: return ("Suggestions",2...10,6)
         case .pause: return ("Pause to start",3...20,6)
         case .lockDelay: return ("Swipe lock delay",0...20,6)
@@ -90,7 +91,7 @@ enum SwipeSetting:String, CaseIterable, Identifiable {
     func label(_ value:Int) -> String {
         switch self {
         case .seconds: return String(format:"%.1f s",Double(value)/2)
-        case .words, .context, .candidates, .swipeCandidates: return String(value)
+        case .words, .recall, .context, .candidates, .swipeCandidates: return String(value)
         case .pause: return String(format:"%.1f s",Double(value)/10)
         case .lockDelay: return "\(value * Self.lockStepMS) ms"
         case .drift: return "\(value*10)% of key"
@@ -137,6 +138,8 @@ struct KeyboardPreferences: Codable, Equatable {
     var popupVersion:Int? = 5
     var themeOnly:Bool?
     var theme = 0
+    var customColours:KeyboardColours?
+    var palette:Palette { Palette.lookup(theme, customColours) }
     var paused = false
     var live = true
     var numberRow:Bool?
@@ -188,7 +191,7 @@ struct KeyboardPreferences: Codable, Equatable {
     // First-run edits must not replace older keyboard-only preferences.
     func immediateSettings(includeTheme:Bool) -> Self {
         Self(emojiKey:emojiKey,shortcut:shortcut,punctuationOnly:includeTheme ? nil : true,
-             punctuation:punctuation,themeOnly:includeTheme ? true : nil,theme:theme,strategy:strategy)
+             punctuation:punctuation,themeOnly:includeTheme ? true : nil,theme:theme,customColours:customColours,strategy:strategy)
     }
     var effectiveStrategy:SwipeStrategy? {
         if themeOnly == true || punctuationOnly == true { return strategy }
@@ -269,13 +272,14 @@ struct Guide {
     static let sample = Guide("Run sample","This asks Apple’s on-device model to complete “I take milk in my ___” using your Suggestions count. List uses the normal ranking for a simulated coffee swipe. List + swipe path uses the same ranking and adds a condensed path. Topbox checks the reply against a simulated coffee swipe. The top pick is the first accepted word. Scroll to compare the raw AI reply with accepted words and see why each rejected suggestion was excluded. You can also check the elapsed time, text and candidates sent. Run again replaces this result. Closing the keyboard tools clears the details.\n\nThe sample uses your candidate and context limits, with up to five preceding words. It never reads your document or trains Topbox. It can run with AI off and waits up to ten seconds, so you can measure slow starts.", picture:.path)
     static let reset = Guide("Erase learning","Tap twice to erase this keyboard’s learned words, corrections, custom names, hidden words and movement patterns. Your preferences and theme stay in place. This affects Topbox in every app on this device. You cannot undo it.\n\nTo keep your vocabulary and theme while resetting only swipe controls, use Restore swipe defaults instead.")
     static let defaults = Guide("Restore swipe defaults","Resets Suggestions to six, restores the timing and AI settings to their defaults, selects List + swipe path and turns cycling and swipe deletion back on. Tapping ⌫ returns to deleting one character. Your theme, learning history, AI switch and tap tolerance stay as they are. This takes effect immediately.")
-    static let theme = Guide("Themes","Choose any of 20 colour palettes. A checkmark shows the current one. Apricot Moon is the default. The same palette follows the keyboard across apps, without Full Access.\n\nOn iPhone, tapping a palette in the Topbox app saves it immediately. Reopen the keyboard to see it.", picture:.palette)
+    static let theme = Guide("Themes","Choose one of 20 palettes or open Custom to pick your own colours and tap Save. A checkmark shows the current one. Apricot Moon is the default. The same palette follows the keyboard across apps, without Full Access.\n\nOn iPhone, tapping a palette in the Topbox app saves it immediately. Reopen the keyboard to see it.", picture:.palette)
     static let practice = Guide("Practice","Follow the dotted path from the ring and lift. If you meant the displayed target, tap Save swipe even if the guess was wrong. This updates your personal swipe pattern and counts one use of the target, even when the first guess was correct. Redo skips that attempt without learning. The score counts first guesses that matched.\n\nPractice stays inside the keyboard and uses no language model. Resume learning first if practice is disabled.")
     static let add = Guide("Add a word","Tap 2 to 24 characters. Include an English letter. Tap the period key for a dot or hold it for your configured punctuation. Put apostrophes between letters, as in Nathan’s. Use Shift for capitals. Tap Save to return to typing. Topbox keeps up to 500 custom spellings.\n\nSaving also brings back a forgotten word. It still works when automatic learning is paused.", picture:.add)
     static func setting(_ option:SwipeSetting) -> Guide {
         let text:String
         switch option {
         case .seconds: text = "This is how long one word stays highlighted during cycling. If you often lift just after the word you want, increase it. If waiting for another pass feels slow, decrease it. The countdown line follows this time."
+        case .recall: text = "Backspace to the end of a complete word to see its original choices. Delete a letter to get fresh suggestions. Topbox keeps the rows in memory while you type in this field. Set this to zero to turn it off. Pause learning also turns it off."
         case .words: text = "This sets the maximum per row. In an empty field, both visible rows show common sentence starters ordered by your saved word counts. These are local, so there is no sparkle. Six slots show the top twelve starters across two rows. Ten show all twenty. With six slots, Topbox asks for twelve words and displays up to six distinct AI alternatives in their own row. The model may return fewer. Your exact spelling counts as a local choice. Higher counts make each word narrower. Swipe candidates and Next-word candidates control how many examples the on-device model sees."
         case .pause: text = "How long to hold still before the countdown starts. Increase this if you often pause halfway through a word. Local guesses cycle while Apple is working. Swipe lock delay starts with the first countdown. AI alternatives appear as soon as they arrive."
         case .lockDelay: text = "When the first countdown starts, you have this long to resume drawing by moving beyond the movement tolerance. Choose 0 ms to lock immediately, or increase the delay if you sometimes pause mid-word. The default is 150 ms. Adjust it in 25 ms steps up to 500 ms.\n\nOnce locked, you can cross the letters without changing the swipe. Slide into either suggestion row to pause the countdown and AI updates. Return to the letters to resume. Lift to insert the highlighted word. This setting only applies when Cycle on pause is on."
@@ -287,7 +291,7 @@ struct Guide {
         let spec = option.spec
         let picture:Picture?
         switch option {
-        case .words: picture = .rows
+        case .words, .recall: picture = .rows
         case .seconds: picture = .cycle
         case .pause, .lockDelay: picture = .timing
         case .context: picture = .context

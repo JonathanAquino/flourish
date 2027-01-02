@@ -156,7 +156,7 @@ struct Setup: View {
                 HStack {
                     Label("Keyboard settings",systemImage:"slider.horizontal.3").font(.headline)
                     Spacer()
-                    Text("20 themes").font(.caption)
+                    Text("20 themes + custom").font(.caption)
                     Image(systemName:"chevron.right").font(.caption.bold())
                 }.frame(minHeight:48).contentShape(Rectangle())
             }
@@ -222,7 +222,7 @@ struct Setup: View {
             Divider()
             feature("Fine-tune taps and swipes","slider.horizontal.3",
                     "Adjust how far your finger can drift, when the countdown starts and how long each choice stays highlighted.",
-                    "Pause at the end of a swipe to cycle through suggestions. The outline moves through the suggestions one row at a time. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown pauses while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
+                    "Pause at the end of a swipe to cycle through suggestions. The outline moves through the suggestions one row at a time. Lift on the word you want, or lift on the red × to cancel.\n\nIn Keyboard settings → Swipe settings → Timing and movement, change how soon cycling starts and how long each word stays highlighted. Swipe lock delay sets how long you can resume drawing. Once locked, slide up to a suggestion and lift to choose it. The countdown pauses while you choose. Slide back to the letters to resume.\n\nIf a tap often turns into a swipe, try Higher tap tolerance under Typing. If a small wobble interrupts your pause, increase Movement tolerance. You can also choose from 20 themes or make your own, hide the number row or change how ⌫ works. Tap the question mark beside a setting for an example or explanation.", picture:.cycle)
         }
     }
 
@@ -722,6 +722,10 @@ private struct DailyTip:View {
         KeyboardSession.supportsAI ? ("Try the AI sample","Tap ••• → Run AI sample to see how Apple’s model handles a sample swipe for “coffee”. It uses a sample sentence instead of your text.") : nil,
         ("Forget a word pair","Swipe left on a pair in Word lists → Pairs and tap Delete. Both words stay available on their own."),
         ("Moving to a new device?","Open Import / Export in Topbox. On the keyboard, tap ••• → Import / Export → Export and confirm, then tap Export to Files. On your new phone, select the file in Import from Files to restore settings. On the keyboard, tap ••• → Import / Export → Import to restore learning."),
+        ("Make your own theme","In Theme and keys → Theme, tap Custom. Start from a theme you like, pick your colours and tap Save. Reopen the keyboard to try it."),
+        ("Go back a few words","Accepted the wrong word? Backspace until the cursor is right after its last letter. Tap one of the original suggestions to replace it."),
+        ("How far back can I go?","Topbox remembers the choices for your last 10 words in this field. Change Words to revisit under Typing, or set it to zero to turn it off."),
+        ("Celebrate a name","Add a name to Confetti words under Typing. Type or swipe it for a burst of colour."),
         ("Set your own punctuation","Open Theme and keys → Punctuation popup. Select a position, then choose the symbol you’d like there.")
     ].compactMap { $0 }
 
@@ -965,6 +969,7 @@ private struct SettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             number(.words)
+            number(.recall)
             option(.steady,$prefs.steady,"Higher tap tolerance")
             VStack(alignment:.leading,spacing:6) {
                 HStack {
@@ -997,8 +1002,11 @@ private struct SettingsView: View {
     private var appearance:some View {
         Section("Theme and keys") {
             HStack(spacing:4) {
-                NavigationLink { ThemeGallery(selection:prefs.theme,choose:chooseTheme) } label: {
-                    let theme = Palette.lookup(prefs.theme)
+                NavigationLink { ThemeGallery(selection:prefs.theme,custom:prefs.customColours,choose:chooseTheme) { colours in
+                    prefs.customColours = colours
+                    chooseTheme(Palette.customID)
+                } } label: {
+                    let theme = prefs.palette
                     HStack {
                         Text("Theme")
                         Spacer()
@@ -1037,7 +1045,7 @@ private struct SettingsView: View {
                 info(.punctuation)
             }
             if editingPopup {
-                PopupEditor(picker:PunctuationPicker(prefs.punctuation),theme:Palette.lookup(prefs.theme),save:choosePopup)
+                PopupEditor(picker:PunctuationPicker(prefs.punctuation),theme:prefs.palette,save:choosePopup)
             }
         }
     }
@@ -1097,7 +1105,7 @@ private struct SettingsView: View {
                         Button("Try again",action:load)
                     } else if saved == nil || !error.isEmpty {
                         if themeSaved && saved == nil {
-                            Text(Palette.lookup(prefs.theme).name+" saved · Reopen the keyboard").font(.callout)
+                            Text(prefs.palette.name+" saved · Reopen the keyboard").font(.callout)
                         }
                         Button("Apply to keyboard",action:save).buttonStyle(.borderedProminent)
                     } else {
@@ -1129,12 +1137,77 @@ private struct SettingsView: View {
     }
 }
 
+private struct CustomThemeEditor:View {
+    @State var colours:KeyboardColours
+    let save:(KeyboardColours)->Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var preview:Palette { Palette.lookup(Palette.customID,colours) }
+
+    private func picker(_ label:String, _ key:WritableKeyPath<KeyboardColours,Int>, _ colour:Color) -> some View {
+        ColorPicker(label,selection:Binding(get:{ colour },set:{ value in
+            let rgb = value.resolve(in:EnvironmentValues())
+            func channel(_ v:Float) -> Int { Int((min(1,max(0,v))*255).rounded()) }
+            colours[keyPath:key] = channel(rgb.red)<<16 | channel(rgb.green)<<8 | channel(rgb.blue)
+        }),supportsOpacity:false)
+    }
+
+    var body:some View {
+        NavigationStack {
+            Form {
+                Section {
+                    PalettePreview(palette:preview).frame(height:154)
+                        .overlay {
+                            Path { path in
+                                path.move(to:CGPoint(x:42,y:26))
+                                path.addCurve(to:CGPoint(x:200,y:88),
+                                    control1:CGPoint(x:240,y:20),control2:CGPoint(x:60,y:78))
+                            }.stroke(preview.trail,style:StrokeStyle(lineWidth:4,lineCap:.round))
+                        }
+                    Menu("Start from a theme") {
+                        ForEach(Palette.all) { theme in
+                            Button(theme.name) { colours = theme.colours }
+                        }
+                    }
+                }
+                Section {
+                    picker("Background",\.base,preview.base)
+                    picker("Letter keys",\.letters,preview.letters)
+                    picker("Other keys",\.accents,preview.accents)
+                    picker("Text",\.ink,preview.ink)
+                    picker("Swipe trail",\.trail,preview.trail)
+                }
+            }
+            .navigationTitle("Custom theme")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement:.confirmationAction) { Button("Save") { save(colours); dismiss() } }
+            }
+        }
+    }
+}
+
 private struct ThemeGallery:View {
     let selection:Int
+    let custom:KeyboardColours?
     let choose:(Int)->Void
+    let saveCustom:(KeyboardColours)->Void
+    @State private var editing = false
     @Environment(\.dismiss) private var dismiss
     var body:some View {
         ScrollView {
+            Button { editing = true } label: {
+                HStack {
+                    Label("Custom",systemImage:"paintpalette")
+                    Spacer()
+                    if selection == Palette.customID { Image(systemName:"checkmark.circle.fill") }
+                    Text(custom == nil ? "Choose colours" : "Edit colours")
+                }.padding()
+            }
+            .sheet(isPresented:$editing) {
+                CustomThemeEditor(colours:custom ?? Palette.lookup(selection).colours,save:saveCustom)
+            }
             LazyVGrid(columns:[GridItem(.adaptive(minimum:154),spacing:12)],spacing:18) {
                 ForEach(Palette.all) { theme in
                     Button { choose(theme.id); dismiss() } label: {

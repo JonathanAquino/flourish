@@ -1,14 +1,21 @@
 import SwiftUI
 
+struct KeyboardColours:Codable,Equatable {
+    var base, letters, accents, ink, trail:Int
+}
+
 struct Palette: Identifiable {
+    static let customID = 20
+    let colours:KeyboardColours
     let id: Int
     let name: String
     let base, letters, accents, ink, trail: Color
 
     init(_ id:Int,_ name:String,_ b:Int,_ l:Int,_ a:Int,_ i:Int,_ t:Int) {
         func rgb(_ value:Int) -> Color {
-            Color(red:Double(value>>16)/255,green:Double(value>>8 & 255)/255,blue:Double(value & 255)/255)
+            Color(red:Double(value>>16 & 255)/255,green:Double(value>>8 & 255)/255,blue:Double(value & 255)/255)
         }
+        colours = KeyboardColours(base:b,letters:l,accents:a,ink:i,trail:t)
         self.id = id
         self.name = name
         base = rgb(b)
@@ -18,8 +25,11 @@ struct Palette: Identifiable {
         trail = rgb(t)
     }
     var invitation:String { "Topbox theme · " + name }
-    static func lookup(_ id:Int?) -> Palette {
-        all.first { $0.id == id } ?? all[0]
+    static func lookup(_ id:Int?, _ custom:KeyboardColours? = nil) -> Palette {
+        if id == customID, let c = custom {
+            return Palette(customID,"Custom",c.base,c.letters,c.accents,c.ink,c.trail)
+        }
+        return all.first { $0.id == id } ?? all[0]
     }
     static let all = [
         Palette(0,"Apricot Moon",0xFFF9F1,0xE1D7FF,0xFFCA81,0x332249,0x8C38CA),

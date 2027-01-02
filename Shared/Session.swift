@@ -603,6 +603,7 @@ struct SwipeReport:Identifiable,Codable {
         var settings = history.tuning ?? [:]
         settings[setting.rawValue] = value
         history.tuning = settings
+        trimRows()
         persist()
     }
     func setStrategy(_ value:SwipeStrategy) {
@@ -653,6 +654,7 @@ struct SwipeReport:Identifiable,Codable {
         } catch { preferenceWarning = "Can’t read app preferences" }
     }
     func reloadSettings() {
+        recentRows.removeAll()
         if !store.transient && readable && !storageWarning {
             do { history = try store.load() } catch { storageWarning = true }
         }
@@ -1060,7 +1062,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     private var spaceAnchor:(UUID,String,String)?
     private var undoTrace:([CGPoint],String,UUID,String,String)?
-    var palette:Palette { Palette.lookup(history.themeID) }
+    var palette:Palette { Palette.lookup(history.themeID,history.customColours) }
 
     func apply(_ theme:Palette) {
         history.themeID = theme.id
@@ -1075,6 +1077,7 @@ struct SwipeReport:Identifiable,Codable {
             close()
         }
         guard mode == .typing, let d = document else { return }
+        if d.selected || recentRows.last.map({ $0.doc != d.documentID }) == true { recentRows.removeAll() }
         reconcileTap(d)
         #if os(macOS)
         let invitation = d.beforeCursor + d.afterCursor
@@ -1271,7 +1274,70 @@ struct SwipeReport:Identifiable,Codable {
     // Early replies can freeze a preview before the user starts cycling.
     private var pickedDuringCountdown = false
     private var swipeWord:String? { heldChoice ?? choices.first }
+    // These are session-only fingerprints, never part of History, logs or backups.
+    private struct RecentRows {
+        let doc:UUID
+        let left:Int
+        let right:Int
+        let word:String
+        let prior:String
+        let first, second:[BarItem]
+        let counted:Bool
+    }
+    private var recentRows:[RecentRows] = []
+    private var recalled:RecentRows?
+
+    private func rememberRows(_ word:String, in d:Document, space:Bool = true, counted:Bool = true) {
+        let limit = history.value(.recall)
+        guard limit > 0, !history.paused, !d.selected, d.allowsWordSpacing, d.allowsCaseEdits,
+              d.documentID == id, !history.isHidden(word), !word.isEmpty else { return }
+        let end = String(d.beforeCursor.dropLast(space ? 1 : 0))
+        guard String(end.suffix(word.count)).wordKey == word else { return }
+        let left = end.hashValue, right = d.afterCursor.hashValue
+        recentRows.removeAll { $0.doc != d.documentID || ($0.left == left && $0.right == right) }
+        // A next-word prediction cannot replace the word that precedes it.
+        let second = showingSwipeCorrections && !showsLocalSecondRow ? [] : secondItems
+        recentRows.append(RecentRows(doc:d.documentID,left:left,right:right,word:word,
+            prior:previous,first:topItems,second:second,counted:counted))
+        trimRows()
+    }
+
+    private func trimRows() {
+        recentRows.removeFirst(max(0,recentRows.count-history.value(.recall)))
+    }
+
+    private func visible(_ items:[BarItem]) -> [BarItem] {
+        items.filter {
+            let key = $0.candidate ?? $0.label.wordKey
+            return !dismissedWords.contains(key) && !history.isHidden(key)
+        }
+    }
+
+    private func recallRows(_ prefix:String, in d:Document) -> Bool {
+        guard !prefix.isEmpty, !history.paused, d.allowsWordSpacing, d.allowsCaseEdits,
+              history.value(.recall) > 0, !recentRows.isEmpty else { return false }
+        let left = before.hashValue, right = after.hashValue
+        guard let index = recentRows.lastIndex(where:{
+            $0.doc == d.documentID && $0.left == left && $0.right == right && $0.word == prefix.wordKey
+        }) else { return false }
+        let saved = recentRows[index]
+        recentRows.removeSubrange(index...)
+        let items = visible(saved.first + saved.second)
+        guard !items.isEmpty, !history.isHidden(saved.word) else { return false }
+        recalled = saved
+        previous = saved.prior
+        undoTrace = nil
+        choices = items.compactMap(\.candidate)
+        alternatives = items.filter(\.isAI).compactMap(\.candidate)
+        for item in items {
+            if let key = item.candidate { choiceForms[key] = item.label }
+        }
+        if saved.counted { rememberUse(saved.word,in:d,separator:"",prior:saved.prior) }
+        return true
+    }
+
     var barItems:[BarItem] {
+        if let saved = recalled { return visible(saved.first + saved.second) }
         let literal = predictionPrefix ?? ""
         var items = [BarItem]()
         if !literal.isEmpty && !dismissedWords.contains(literal.wordKey) {
@@ -1290,9 +1356,10 @@ struct SwipeReport:Identifiable,Codable {
         predictionPrefix == "" && before.allSatisfy(\.isWhitespace) && after.allSatisfy(\.isWhitespace)
     }
     // Keep second-row starters local for selection, learning and diagnostics.
-    var topItems:[BarItem] { Array(localItems.prefix(history.slots)) }
+    var topItems:[BarItem] { recalled.map { visible($0.first) } ?? Array(localItems.prefix(history.slots)) }
     var secondItems:[BarItem] {
         guard showsSecondRow else { return [] }
+        if let saved = recalled { return visible(saved.second) }
         let n = history.slots
         if showingStarters || showsLocalSecondRow { return Array(localItems.dropFirst(n).prefix(n)) }
         return Array(aiItems.prefix(n))
@@ -1320,11 +1387,21 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         if let word = item.candidate { choose(word); return }
-        guard let prefix = predictionPrefix, !prefix.isEmpty, prefix == item.label else { return }
+        guard let prefix = predictionPrefix, !prefix.isEmpty else { return }
+        if let saved = recalled, saved.first.contains(item), item.label != prefix {
+            // The literal prefix was a separate choice before completion.
+            touchBegan()
+            let key = item.label.wordKey
+            choices.append(key)
+            choiceForms[key] = item.label
+            complete(key,prefix:prefix)
+            return
+        }
+        guard prefix == item.label else { return }
         touchBegan()
         complete(prefix.wordKey,prefix:prefix,literal:true)
     }
-    private func predict() {
+    private func predict(revisit:Bool = false) {
         guard mode == .typing, let d = document, !d.selected else { return }
         let value = d.beforeCursor
         // Don't start a next-word request or log when a JSON backup is inserted or pasted.
@@ -1345,6 +1422,7 @@ struct SwipeReport:Identifiable,Codable {
         after = d.afterCursor
         id = d.documentID
         predictionPrefix = prefix
+        if revisit && recallRows(prefix,in:d) { return }
         if showingStarters {
             choices = Recognizer.rankedStarters(history)
             return
@@ -1372,7 +1450,7 @@ struct SwipeReport:Identifiable,Codable {
             return
         }
         let leading = String(before.dropLast(prefix.count))
-        let gap = leading.last.map { !$0.isWhitespace && ".,!?:;".contains($0) } ?? false
+        let gap = recalled == nil && leading.last.map { !$0.isWhitespace && ".,!?:;".contains($0) } ?? false
         let learn = literal ? typedWord(in:d) == word : choices.contains(word)
         let correcting = learnedEdit.map { $0.matches(d) && d.beforeCursor == $0.end } ?? false
         let replacement = literal ? prefix+" " : (gap ? " " : "") + suggestion(word)+" "
@@ -1395,7 +1473,7 @@ struct SwipeReport:Identifiable,Codable {
                 if !literal { history.recordPick(word,ai:alternatives.contains(word)) }
                 persist()
             }
-            if learn { rememberEnd(word,in:d); rememberUse(word,in:d) }
+            if learn { rememberRows(word,in:d); rememberEnd(word,in:d); rememberUse(word,in:d) }
             spaceAnchor = (d.documentID,d.beforeCursor,d.afterCursor)
         }
         undoTrace = nil
@@ -1583,6 +1661,7 @@ struct SwipeReport:Identifiable,Codable {
         cancelReport("Cancelled by edit or keyboard change")
         currentReport = nil
         if learn && intact && !history.paused, let word = swipeWord, !dismissedWords.contains(word) {
+            if let d = document { rememberRows(word,in:d) }
             acceptSwipe(word)
             if pickedDuringCountdown { history.recordPick(word,ai:alternatives.contains(word)) }
             persist()
@@ -1590,6 +1669,7 @@ struct SwipeReport:Identifiable,Codable {
         stopModel()
         cancelForget()
         dismissedWords.removeAll()
+        recalled = nil
         predictionPrefix = nil
         swipeReplacement = nil
         pendingTap = nil
@@ -1616,6 +1696,7 @@ struct SwipeReport:Identifiable,Codable {
         undoTrace = nil
         spaceAnchor = nil
         finish(pickedDuringCountdown)
+        recentRows.removeAll()
         mode = .typing
         editingCustomKey = nil
         listGroup = .words
@@ -1644,6 +1725,7 @@ struct SwipeReport:Identifiable,Codable {
     }
     func nextKeyboard() { close(); document?.nextKeyboard() }
     func toggleLearning() {
+        recentRows.removeAll()
         learnedEdit = nil
         swipeReplacement = nil
         history.paused.toggle()
@@ -1769,6 +1851,7 @@ struct SwipeReport:Identifiable,Codable {
         let anchored = spaceAnchor.map { $0.0 == d.documentID && $0.1 == d.beforeCursor && $0.2 == d.afterCursor && !d.selected } ?? false
         let trim = (intact || anchored) && [".",",","!","?",";",":","'","’","…",")","]","}","%","°"," ","\n"].contains(key)
         if let typed {
+            rememberRows(typed,in:d,space:false)
             history.setHidden(typed,false)
             if let (points,wrong,doc,left,right) = undoTrace, doc == d.documentID,
                before == left + (predictionPrefix ?? ""), after == right {
@@ -1863,7 +1946,7 @@ struct SwipeReport:Identifiable,Codable {
         trackEdit(d,removing:n)
         for _ in 0..<n { d.delete() }
         note = ""
-        predict()
+        predict(revisit:true)
     }
     func erase() { eraseBackward(undoSwipe:tapUndoesSwipe) }
     private func eraseBackward(undoSwipe:Bool) {
@@ -1874,6 +1957,7 @@ struct SwipeReport:Identifiable,Codable {
         let remaining = !intact && tappedLetters > 0 && id == d.documentID && !d.selected &&
             before == d.beforeCursor && after == d.afterCursor ? tappedLetters - 1 : 0
         let undo = undoSwipe && intact
+        if !undo, intact, let word = swipeWord { rememberRows(word,in:d,counted:false) }
         let count = undo ? inserted.count : 1
         if undo { updateReport { $0.selection = "Undone" } }
         if undo, let wrong = swipeWord, let id, !history.paused, !dismissedWords.contains(wrong) {
@@ -1885,7 +1969,7 @@ struct SwipeReport:Identifiable,Codable {
         for _ in 0..<count { document?.delete() }
         tappedLetters = remaining
         note = ""
-        predict()
+        predict(revisit:true)
         reopenEnd(in:d)
         resumeEdit(d)
     }
@@ -1932,6 +2016,7 @@ struct SwipeReport:Identifiable,Codable {
         reconcileTap(d)
         let replacement = learnedEdit.flatMap { $0.spelling.isEmpty && $0.matches(d) ? $0 : nil }
         let preceding = typedWord(in:d)
+        if let preceding { rememberRows(preceding,in:d,space:false) }
         let recordPreceding = preceding.map { needsRecord($0,in:d) } ?? false
         finish(true)
         undoTrace = nil
@@ -2030,6 +2115,7 @@ struct SwipeReport:Identifiable,Codable {
         rememberEnd(word,in:d)
         updateReport { $0.selection = "Tapped · "+word }
         if !history.paused {
+            rememberRows(word,in:d)
             acceptSwipe(word,rejected:dismissedWords.contains(original) ? nil : original)
             rememberUse(word,in:d)
             history.recordPick(word,ai:alternatives.contains(word))

@@ -35,6 +35,10 @@ Try swiping *coffee*. Lift on the last letter to accept the first suggestion, or
 
 **Delete a word.** Swipe left from ⌫ until the key expands and says **Release to delete word**. Lift to delete the word and trailing spaces. Slide back to cancel. A tap normally deletes one character. In **Swipe settings**, you can turn off swipe deletion or enable **Tap ⌫ to undo a swipe**.
 
+**Revisit a choice.** Backspace until the cursor is just after the last letter of the word you want to change. Tap another suggestion to replace it. Delete one more letter and you’ll get fresh completions for the shorter word. **Typing → Words to revisit** defaults to 10. Choose 0–50, with 0 turning it off.
+
+Topbox keeps the visible choices in memory for this field. It matches the word and fingerprints of the text on both sides of the cursor, so the two occurrences of *very* in *very very good* can have different choices. If the surrounding text changes, Topbox falls back to ordinary suggestions. It leaves out predictions for the following word. Closing the keyboard clears the rows. Pause learning disables this feature.
+
 **Minimize the keyboard.** Tap **••• → Minimize keyboard**. Tap **Maximize keyboard** on the compact bar to bring it back.
 
 ## Customize the keyboard
@@ -47,7 +51,7 @@ Open **Topbox → Keyboard settings**. If you see **Apply to keyboard**, tap it 
 - **Theme and keys → Punctuation popup.** Select a position, then choose a symbol. Choosing one already on the row swaps the two. Use **Add** or **Remove** for 2 to 9 positions. The period stays aligned with the key.
 - **Emoji.** Tap the smiley, type or swipe a search term, then tap a result. The checkmark inserts the first match. Searches stay out of your learning and swipe logs.
 - **Theme and keys → Key beside space.** Holding the smiley types a comma by default. Change that shortcut or swap the tap and hold actions.
-- **Theme and keys.** Choose from 20 themes or hide the number row. Tap **123** for numbers and punctuation, **#+=** for more symbols and **abc** to return to letters.
+- **Theme and keys.** Choose a preset or open **Theme → Custom**. Pick a starting theme, then change the background, letter keys, other keys, text and swipe trail. Tap **Save** and reopen the keyboard. Switching to a preset keeps your custom colours. You can also hide the number row. Tap **123** for numbers and punctuation, **#+=** for more symbols and **abc** to return to letters.
 
 ### Swipe timing
 
@@ -74,6 +78,8 @@ Before the swipe locks, moving beyond the tolerance resumes tracing. The lock de
 
 ### How does Topbox compare two swipe shapes?
 
+Topbox first looks up words by their starting key. Normally the first and last keys must each be within 1.65 key widths of the corresponding end of the swipe. Topbox also checks words you’ve taught it. A word with a learned swipe shape can pass even when its endpoints fall outside that range.
+
 For *spinner*, imagine drawing a line through the centres of **S → P → I → N → E → R**. The two Ns share a point. Topbox smooths your swipe, then marks 24 evenly spaced points along each path, including both ends. Spacing the points by distance travelled means a pause won’t give one letter extra weight.
 
 Topbox measures the straight-line distance between each pair of corresponding points. It averages those 24 distances and gives the start and end extra weight.
@@ -83,6 +89,12 @@ Topbox measures the straight-line distance between each pair of corresponding po
 Lower is better. If you tend to swipe slightly off-centre, Topbox shifts the ideal path by your usual offset for the 24 comparisons. The two extra distances measure how far you started and ended from the actual centres of the first and last keys.
 
 If Topbox has learned your swipe for this word, it also scores that path. It uses a blend of 80% personal error and 20% ideal error when that improves the match. Word frequency, word pairs and past corrections then affect the [final ranking](Shared/Recognizer.swift).
+
+### How does a match get a score of 100?
+
+Topbox starts with shape error. A close match to a swipe you previously corrected adds a penalty of up to 0.4. Common words and likely followers of the previous word each reduce the cost by up to 0.32. Your own word and word-pair counts together can reduce it by another 0.64. These bonuses grow logarithmically, so the first few uses make the biggest difference.
+
+Topbox sorts by the resulting cost, lowest first. To get the score in a swipe log, subtract the best cost from the word’s cost and call the difference `gap`. The score is `round(100 × exp(−gap))`. For example, if *pat* costs 0.3 and *path* costs 0.5, and *pat* is the best match, their scores are 100 and 82. Asking for more candidates doesn’t change those scores.
 
 ### What goes into the AI prompt?
 
@@ -96,6 +108,8 @@ Both swipe strategies use preceding text and scored candidates. Choose one under
 For example, if you swipe *coffee* after “I take milk in my” and the list contains *code* but omits *coffee*, **List + swipe path** can still suggest *coffee*. The full path stays local. [Swipe logs](#swipe-logs) show both paths for comparison. A slash in the condensed path means two keys were plausible, closest first.
 
 **Typing and backspacing.** Both rows offer completions for the current word. The AI prompt uses the prefix and nearby sentence. If no new completion qualifies, Topbox can retry once with just the prefix. At four or more letters it also checks for one missing, extra or changed letter, or a swap of adjacent letters. Numeric input skips word completion.
+
+**Late replies.** You can keep typing while the model works. A new touch cancels the pending request. Before showing a tap prediction, Topbox checks that the field, typed prefix and text on both sides of the cursor still match. Revisiting a word uses the saved choices without asking the model again.
 
 **Next words.** AI uses scored local suggestions as hints. Under **Swipe settings → AI candidates and context**, you can set swipe and next-word candidate counts separately (1–100 each, default 100). **Previous words** defaults to 12 and allows 0–100, within the last 1,200 characters the current field provides.
 

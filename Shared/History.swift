@@ -63,6 +63,7 @@ struct History: Codable {
     var shortcutLabel:String { KeyboardPreferences.keyLabel(shortcut) }
     var punctuation:String?
     var themeID:Int?
+    var customColours:KeyboardColours?
     var strategy:SwipeStrategy?
     var swipeStrategy:SwipeStrategy { strategy ?? .path }
     var tuning:[String:Int]?
@@ -258,6 +259,7 @@ extension History {
         if let value = prefs.strategy { strategy = value }
         guard prefs.punctuationOnly != true else { return }
         themeID = prefs.theme
+        customColours = prefs.customColours
         guard prefs.themeOnly != true else { return }
         learningLimits = prefs.learningLimits
         if counts.count > wordLimit {
@@ -360,7 +362,7 @@ struct TopboxBackup: Codable {
     let learning: History
 
     var summary: String {
-        "\(learning.counts.count) words · \(learning.pairs.count) pairs · \(learning.names.count) saved spellings · \(learning.hidden?.count ?? 0) hidden · \(learning.picks?.count ?? 0) words with picks · \(learning.shapes.count) swipe patterns · \(learning.rejections.count) corrections\n\(Palette.lookup(settings.theme).name) · \(settings.showDigits ? "Numbers on" : "Numbers off") · \(settings.paused ? "Learning paused" : "Learning on")\nLimits of \(learning.wordLimit) words and \(learning.pairLimit) pairs"
+        "\(learning.counts.count) words · \(learning.pairs.count) pairs · \(learning.names.count) saved spellings · \(learning.hidden?.count ?? 0) hidden · \(learning.picks?.count ?? 0) words with picks · \(learning.shapes.count) swipe patterns · \(learning.rejections.count) corrections\n\(settings.palette.name) · \(settings.showDigits ? "Numbers on" : "Numbers off") · \(settings.paused ? "Learning paused" : "Learning on")\nLimits of \(learning.wordLimit) words and \(learning.pairLimit) pairs"
     }
     static let limit = 8_000_000
     static func file() throws -> URL {
@@ -493,7 +495,7 @@ struct TopboxBackup: Codable {
 extension History {
     func preferences(digits:Bool,next:Bool,undo:Bool) -> KeyboardPreferences {
         KeyboardPreferences(emojiKey:opensEmoji,shortcut:shortcutLabel,punctuation:PunctuationPicker(punctuation).text,
-            theme:themeID ?? 0,paused:paused,live:useModel != false,numberRow:digits,nextWordMode:next,
+            theme:themeID ?? 0,customColours:customColours,paused:paused,live:useModel != false,numberRow:digits,nextWordMode:next,
             learningLimits:learningLimits,steady:steadier,delete:swipeDeleteEnabled,tapUndo:undo,
             cycle:cycleEnabled != false,strategy:swipeStrategy,numbers:tuning ?? [:])
     }
