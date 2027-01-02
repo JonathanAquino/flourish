@@ -331,6 +331,7 @@ private struct BackupTransfer:View {
     @State private var output:BackupDocument?
     @State private var saving = false
     @State private var choosing = false
+    @State private var exportPreview = ""
     @State private var exportLabel = ""
     @State private var exportName = ""
     @State private var exportStatus = ""
@@ -362,6 +363,7 @@ private struct BackupTransfer:View {
 
     private func clearExportField() {
         output = nil
+        exportPreview = ""
         exportLabel = ""
         exportName = ""
         exportHash = ""
@@ -373,9 +375,10 @@ private struct BackupTransfer:View {
             let item = try FlourishBackup.preview(json)
             let compressed = try BackupFile.compress(json)
             output = BackupDocument(compressed)
+            exportPreview = String(json.prefix(160)).replacingOccurrences(of:"\n",with:" ")
             exportHash = item.hash
             exportName = "Flourish-\(item.hash.prefix(10)).json.gz"
-            exportLabel = item.backup.summary + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
+            exportLabel = item.label + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
         } catch { exportStatus = error.localizedDescription }
     }
     private func open(_ url:URL) {
@@ -404,17 +407,29 @@ private struct BackupTransfer:View {
         Section {
             TransferSteps.ListView(steps: TransferSteps.exporting).font(.callout)
             HStack(spacing:0) {
-                BackupReceiver(receive:receive)
-                    .frame(height:48)
-                    .overlay(alignment:.leading) {
-                        Text(output == nil ? "Open keyboard" : "Backup \(exportHash.prefix(10))")
-                            .foregroundStyle(.secondary).padding(.leading,12).allowsHitTesting(false)
-                    }
+                if output != nil {
+                    Color.clear.frame(maxWidth:.infinity).frame(height:48)
+                        .overlay(alignment:.leading) {
+                            Text(verbatim:exportPreview)
+                                .font(.system(.body,design:.monospaced))
+                                .fixedSize(horizontal:true,vertical:false)
+                                .padding(.leading,12)
+                                .accessibilityLabel("Backup JSON preview")
+                        }
+                        .clipped()
+                } else {
+                    BackupReceiver(receive:receive)
+                        .frame(height:48)
+                        .overlay(alignment:.leading) {
+                            Text("Open keyboard").foregroundStyle(.secondary)
+                                .padding(.leading,12).allowsHitTesting(false)
+                        }
+                }
                 if output != nil || !exportStatus.isEmpty {
                     Button(action:clearExportField) {
                         Image(systemName:"xmark.circle.fill")
                             .foregroundStyle(.secondary).frame(width:44,height:44)
-                    }.buttonStyle(.plain).accessibilityLabel("Clear export field")
+                    }.buttonStyle(.plain).fixedSize().accessibilityLabel("Clear export field")
                 }
             }
             .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:10))
