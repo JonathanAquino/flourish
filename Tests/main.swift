@@ -417,6 +417,15 @@ import Foundation
             result.names == h.names && result.picks == h.picks && result.shapes == h.shapes &&
             result.rejections == h.rejections && result.offset == h.offset && result.recent == h.recent &&
             result.recentAdditions == h.recentAdditions && result.themeID == 2)
+        fails { try FlourishBackup.deleteExport(gzip,expected:"changed") }
+        precondition(FileManager.default.fileExists(atPath:gzip.path))
+        try FlourishBackup.clear(probe)
+        precondition(FileManager.default.fileExists(atPath:gzip.path))
+        try FlourishBackup.stage(unpacked,expected:item.hash,at:probe)
+        try FlourishBackup.deleteExport(gzip,expected:item.hash)
+        precondition(!FileManager.default.fileExists(atPath:gzip.path))
+        let stillPending = try FlourishBackup.read(probe)
+        precondition(stillPending.hash == item.hash)
         try FlourishBackup.clear(probe)
         try FlourishBackup.clear(probe)
         fails { try receiver.restoreBackup(from:probe,expected:item.hash) }

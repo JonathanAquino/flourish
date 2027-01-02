@@ -334,6 +334,31 @@ private struct BackupTransfer:View {
     @State private var exportLabel = ""
     @State private var exportName = ""
     @State private var exportStatus = ""
+    @State private var pickingForDeletion = false
+    @State private var exportHash = ""
+    @State private var savedExport: (url:URL, hash:String)?
+    @State private var confirmingDeletion = false
+    @State private var deletionStatus = ""
+
+    private func deleteExport() {
+        guard let file = savedExport else { return }
+        let access = file.url.startAccessingSecurityScopedResource()
+        defer { if access { file.url.stopAccessingSecurityScopedResource() } }
+        do {
+            var coordinationError:NSError?
+            var removalError:Error?
+            NSFileCoordinator().coordinate(writingItemAt:file.url,options:.forDeleting,error:&coordinationError) { url in
+                do { try FlourishBackup.deleteExport(url,expected:file.hash) }
+                catch { removalError = error }
+            }
+            if let error = coordinationError ?? (removalError as NSError?) { throw error }
+            if exportHash == file.hash { output = nil; exportStatus = "" }
+            deletionStatus = "Deleted " + file.url.lastPathComponent
+        } catch {
+            deletionStatus = "Couldn’t delete the export. Check the file in Files. " + error.localizedDescription
+        }
+        savedExport = nil
+    }
 
     private func receive(_ json:String) {
         output = nil
@@ -342,6 +367,7 @@ private struct BackupTransfer:View {
             let item = try FlourishBackup.preview(json)
             let compressed = try BackupFile.compress(json)
             output = BackupDocument(compressed)
+            exportHash = item.hash
             exportName = "Flourish-\(item.hash.prefix(10)).json.gz"
             exportLabel = item.label + "\n" + ByteCountFormatter.string(fromByteCount:Int64(compressed.count),countStyle:.file) + " compressed"
         } catch { exportStatus = error.localizedDescription }
@@ -350,11 +376,20 @@ private struct BackupTransfer:View {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
+            if pickingForDeletion {
+                let item = try FlourishBackup.preview(BackupFile.read(url))
+                savedExport = (url,item.hash)
+                confirmingDeletion = true
+                return
+            }
             prepared = try FlourishBackup.importFile(url,pending:FlourishBackup.file(),preferences:KeyboardPreferences.file())
             pendingFile = true
+            if let prepared { savedExport = (url,prepared.hash) }
+            deletionStatus = ""
             PreferenceSync.shared.reconcile()
             message = "Settings imported. Open the keyboard to import your word lists."
         } catch {
+            if pickingForDeletion { deletionStatus = error.localizedDescription; return }
             message = error.localizedDescription
             load()
         }
@@ -371,8 +406,6 @@ private struct BackupTransfer:View {
             if output != nil { Text(exportLabel) }
             Button("Export to Files") { saving = true }
                 .disabled(output == nil)
-            Button("Start over") { output = nil; exportStatus = "" }
-                .disabled(output == nil && exportStatus.isEmpty)
             if !exportStatus.isEmpty { Text(exportStatus) }
         } header: { Text("Export") } footer: {
             Text("The compressed file contains your settings and learning. Anyone with the file can read it. Swipe logs are excluded.")
@@ -394,6 +427,7 @@ private struct BackupTransfer:View {
                 Text("Selecting a backup replaces settings. They can sync through iCloud. Lower limits can remove older words and pairs.").font(.footnote)
                 Button("Import from Files") {
                     message = ""
+                    pickingForDeletion = false
                     choosing = true
                 }.disabled(pendingFile)
                 if !message.isEmpty { Text(message).bold() }
@@ -403,21 +437,36 @@ private struct BackupTransfer:View {
                 }
                 TextField("Open keyboard",text:$field)
                     .disabled(prepared == nil)
-                Text("After importing, delete the temporary copy to import another backup. Your file stays in Files.").font(.footnote)
-                Button("Delete temporary copy",role:.destructive) {
+            }
+            Section("After import") {
+                Button("Delete temporary import copy",role:.destructive) {
                     do {
                         try FlourishBackup.clear(FlourishBackup.file())
                         prepared = nil
                         pendingFile = false
-                        message = "Temporary copy deleted. Your original file is unchanged."
+                        message = "Temporary import copy deleted."
                     } catch { message = error.localizedDescription }
                 }.disabled(!pendingFile)
+                Button("Delete export",role:.destructive) {
+                    deletionStatus = ""
+                    if savedExport != nil { confirmingDeletion = true }
+                    else { pickingForDeletion = true; choosing = true }
+                }.confirmationDialog("Delete " + (savedExport?.url.lastPathComponent ?? "export") + " from Files?",
+                                     isPresented:$confirmingDeletion,titleVisibility:.visible) {
+                    Button("Delete export",role:.destructive) { deleteExport() }
+                } message: {
+                    Text("This may be your only backup. Your keyboard settings and learned words will stay on this device.")
+                }
+                if !deletionStatus.isEmpty { Text(deletionStatus) }
+                Text("Delete the temporary import copy to import another backup. Delete export removes the saved file from Files.").font(.footnote)
             }
 
         }.fileExporter(isPresented:$saving,document:output,contentType:BackupDocument.type,
                        defaultFilename:exportName) { result in
             switch result {
             case .success(let url):
+                savedExport = (url,exportHash)
+                deletionStatus = ""
                 exportStatus = "Saved " + url.lastPathComponent
                 output = nil
             case .failure(let error): exportStatus = error.localizedDescription

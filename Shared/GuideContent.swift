@@ -5,7 +5,6 @@ struct TransferSteps: View {
     enum Location: String { case app = "Flourish app", keyboard = "Flourish keyboard", files = "Files" }
     typealias Step = (Location, String)
     static let exporting: [Step] = [
-        (.app, "In Flourish, tap Import / Export."),
         (.app, "Under Export, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
         (.keyboard, "Tap Export, then Confirm export."),
@@ -13,15 +12,16 @@ struct TransferSteps: View {
         (.files, "Choose a folder and tap Save.")
     ]
     static let importing: [Step] = [
-        (.app, "In Flourish, tap Import / Export."),
         (.app, "Tap Import from Files. Selecting the .json.gz file restores settings immediately."),
         (.app, "Under Import, tap Open keyboard."),
         (.keyboard, "On the Flourish keyboard, tap ••• → Import / Export."),
-        (.keyboard, "Tap Import to replace word lists and swipe learning.")
+        (.keyboard, "Tap Import to replace word lists and swipe learning."),
+        (.app, "After Import done, tap Delete temporary import copy in the app. If you no longer need the file in Files, tap Delete export too.")
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("In the Flourish app, open Import / Export.")
             Text("Export").bold()
             TransferSteps.ListView(steps: Self.exporting)
             Text("Import").bold()

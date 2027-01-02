@@ -477,6 +477,12 @@ struct FlourishBackup: Codable {
     static func read(_ url:URL) throws -> Preview {
         try preview(String(contentsOf:url,encoding:.utf8))
     }
+    static func deleteExport(_ url:URL, expected:String) throws {
+        let info = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true,
+              try preview(BackupFile.read(url)).hash == expected else { throw Problem.stale }
+        try FileManager.default.removeItem(at:url)
+    }
     static func clear(_ url:URL) throws {
         do { try FileManager.default.removeItem(at:url) }
         catch CocoaError.fileNoSuchFile {}
