@@ -7,7 +7,8 @@ Topbox works without Full Access. On supported iPhones, Apple’s on-device AI c
 [Topbox website and video demo](https://jonathanaquino.com/topbox/) · [Privacy policy](https://jonathanaquino.com/topbox/privacy/) · [Build from source](#build-from-source)
 
 <p align="center">
-  <a href="https://jonathanaquino.com/topbox/"><img src="docs/topbox-keyboard.png" width="320" alt="Topbox on iPhone with the swipe trail for screenshot, two rows of suggestions and the red cancel button"></a>
+  <a href="https://jonathanaquino.com/topbox/"><img src="docs/topbox-keyboard.png" width="47%" alt="Topbox on iPhone with the swipe trail for screenshot, two rows of suggestions and the red cancel button"></a>
+  <a href="https://jonathanaquino.com/topbox/"><img src="docs/topbox-themes.jpg" width="47%" alt="Topbox keyboard themes on iPhone with Sorbet selected"></a>
 </p>
 
 ## Set up Topbox on your iPhone
